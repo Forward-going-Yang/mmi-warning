@@ -22,6 +22,7 @@
 | [emotion-baseline.md](emotion-baseline.md) | 个人语音基线偏离（M1 离线）：特征/门控/基线/评分、阈值与已知局限、M2 接入建议 | 算法 / 研发 | M1 已验证 |
 | [emotion-baseline-pilot.md](emotion-baseline-pilot.md) | 情绪基线试点结论：数据、11/14 结果、能力边界与上线形态（归档） | 算法 / 研发 | 试点归档 |
 | [emotion-baseline-integration.md](emotion-baseline-integration.md) | 情绪模块替换：基线偏离接入 pipeline、持久化、判级参与与双端展示契约 | 算法 / 后端 / 前端 | 已上线 |
+| [emotion-demo.md](emotion-demo.md) | 本机录音 Demo：录基线 → 测试四维偏离/情绪倾向（不需要中心机） | 研发 / 售前 | 已实测 |
 | [aed-evaluation.md](aed-evaluation.md) | 声学事件评测：CED vs PANNs、32kHz 预处理坑、类别映射 | 算法 / 评审 | 已完成 |
 | [deployment.md](deployment.md) | 硬件清单、环境准备、安装与启动、配置项、自检 | 实施 / 运维 | 已定稿 |
 | [server-baseline.md](server-baseline.md) | 中心服务器实际交付状态、安全基线、运维手册、回滚点 | 运维 / 交接 | 已交付 |

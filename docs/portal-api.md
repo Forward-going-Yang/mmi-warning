@@ -108,6 +108,21 @@
 响应：`{"items":[DeviceWithInmate],"total":6}`
 `DeviceWithInmate` = `DeviceBrief` + `{inmate_no, inmate_name, area_name}`
 
+### GET /api/devices/{device_id}/baseline（需登录）
+响应：`{"device_id":"DV-001","key":"cell-07-bed-01","exists":true,
+"record":{"key","node_id","inmate_id","source","sample_count","quality","created_at","updated_at"},
+"dims":[{"name":"f0_median","label":"音高","unit":"Hz","median":125.1,"mad":6.7}, ...]}`
+（设备 ↔ 基线 1:1；key = `node_id`，缺省回退 IP；文件在 `sy_data/emotion_baselines/`）
+
+### PUT /api/devices/{device_id}/baseline（角色 root/leader）
+校准/覆盖基线，body 二选一：
+- 从 Demo 档案导入：`{"source":"profile","profile":"demo"}`
+- 上传 WAV 现场校准：`{"source":"wav","files":[{"name":"a.wav","b64":"<base64>"}]}`（1~10 段，单段 ≤8MB）
+响应：`{"ok":true,"device_id","key","record","dims","warning"}`；`warning` 非空表示样本不足 5 段。
+
+### DELETE /api/devices/{device_id}/baseline（角色 root/leader）
+响应：`{"ok":true,"device_id","key"}`；删除后流水线按无基线处理（不再产生偏离证据）。
+
 ### PUT /api/devices/{device_id}/bind（需登录，角色 root/leader）
 请求：`{"inmate_id":"P-002"}`（传 `null` 解绑）
 响应：更新后的 `DeviceWithInmate`；403 `E_FORBIDDEN`。
@@ -140,7 +155,16 @@
       "level": 1, "category": "suicide", "category_zh": "自杀风险",
       "inmate_id": "P-001", "inmate_name": "张某某",
       "device_id": "DV-001", "device_sn": "XIAO-S3-001", "node_id": "cell-07-bed-01",
-      "emotion": "sad",
+      "emotion": "低落",
+      "emotion_score": 9.52,
+      "emotion_detail": {
+        "version": 1, "primary": "悲伤", "confidence": 99.0,
+        "ranking": [{"state":"悲伤","confidence":99.0},{"state":"焦虑","confidence":0.5},{"state":"愤怒","confidence":0.1}],
+        "evidence": ["音高显著降低","语速降低","音量降低","语调降低"],
+        "dims": {"pitch":{"z":-4.0,"level":"显著降低","change":"-26.5%"},"rate":{"z":-3.4,"level":"显著降低","change":"-35.3%"},
+                 "loudness":{"z":-4.0,"level":"显著降低","change":"-8.0 dB"},"intonation":{"z":-1.8,"level":"降低","change":"-64.7%"}},
+        "deviation": 12.97, "level": "alarm", "tail_rise_hz": -3.2, "needs_text": false
+      },
       "slang": [{"term":"上路","meaning":"指自杀或寻短见"}],
       "clue_id": "C-000123", "is_read": false
     }
@@ -157,6 +181,8 @@
   "stats": {"l1": 5, "l2": 8, "l3": 20, "total": 33}
 }
 ```
+- `emotion_detail`（v10，2026-12-04）：情绪五分类倾向（`app.emotion_profile`）。无基线/旧数据为 `null`；
+  大屏只在 `primary !== "平静"` 时显示「悲伤 99%」这类徽标，完整排名/依据/四维放悬浮提示。
 - `stats`：最近 24 小时 `message` 按等级计数（大屏顶部/左栏汇总用）。
 - `verdicts`：最近 30 条三级判断，**时间倒序（最新在上）**。
 

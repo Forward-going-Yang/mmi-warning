@@ -86,6 +86,34 @@ sudo usermod -aG dialout $USER      # 重新登录生效
 sudo chmod 666 /dev/ttyACM0
 ```
 
+## 4.1 采基线：/record 接口（2026-12-04）
+
+固件新增一个只读接口，用来在**不插 USB** 的情况下从板子取一段原始音频：
+
+    GET http://<板子IP>/record?seconds=6     # seconds 1~20，默认 6
+
+返回 JSON（分块传输）：
+
+    {"node_id":"cell-07-bed-01","sample_rate":16000,"channels":1,
+     "audio_format":"pcm_s16le","seconds":6.00,"level_dbfs":-24.3,
+     "audio_b64":"<base64 PCM>"}
+
+行为与口径：
+
+- 采集走与流式上传**同一个 I2S 通道 + 同一个高通滤波 + 同一个固定增益 4.0x**，
+  所以用它采的基线可以给在线监测用；
+- 录制期间主循环被占用，**这几秒的流式切片会缺一段**（不会补发）；
+  人工采基线可接受，别在值守/演示时频繁触发；
+- 一次最长 20 秒（PSRAM：20s ≈ 640 KB），更长的请分段；
+- 只读，不改任何状态、不落盘、不影响触发与上报逻辑。
+
+电脑端直接用仓库里的 Demo 拉：
+
+    .venv-portal/bin/python scripts/emotion_demo.py --board http://192.168.1.100 --fetch 6
+
+**刷机只需一次**（USB-C），之后板子通电联网即可反复无线采集；
+本机没有串口设备时无法代刷，需在有板子的机器上执行 §4 的命令。
+
 ## 5. 联调验收（对着 `docs/node-integration.md` §8）
 
 | # | 操作 | 期望 |

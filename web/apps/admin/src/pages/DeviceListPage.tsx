@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tooltip } from "antd";
+import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tag, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import {
   ApiOutlined,
@@ -19,16 +19,27 @@ import { ErrorAlert } from "../components/ErrorAlert";
 import { emptyLocale } from "../components/EmptyState";
 import { DeviceStatusBadge } from "../components/badges";
 import { DeviceFormModal } from "../components/DeviceFormModal";
+import { BaselineModal, baselineQualityMeta, formatBaselineTime } from "../components/BaselineModal";
+import type { BaselineModalMode } from "../components/BaselineModal";
 import { useAreas } from "../hooks/useAreas";
 import { getUser } from "../lib/auth";
-import { deleteDevice, errorMessage, fetchDevices, probeDevices } from "../lib/portal";
-import type { DeviceWithInmate } from "@wscf/shared";
+import {
+  deleteDevice,
+  deleteDeviceBaseline,
+  errorMessage,
+  fetchDevices,
+  isForbidden,
+  probeDevices,
+} from "../lib/portal";
+import type { DeviceWithBaseline } from "../lib/portal";
 import "../styles/devices.css";
 
 /**
  * 设备管理（v2）。
  * - 设备类型统一「拾音终端」，展示固定 IP；类型列固定文案，不再提供类型筛选。
  * - 支持新增 / 编辑 / 删除 / 绑定犯人（设备 ↔ 犯人 1:1，见 DeviceFormModal）。
+ * - 每台设备最多一份「基准线」：列表列展示状态 / 段数 / quality / 更新时间，
+ *   弹窗内可查看 dims、从 Demo 档案导入或上传 WAV 校准、Popconfirm 删除（见 BaselineModal）。
  * - 仅 root / leader 可写；officer 只读（按钮隐藏 / 禁用）。
  * - 列表、筛选、URL 查询参数沿用 v1 习惯。
  */
@@ -50,8 +61,11 @@ export function DeviceListPage() {
   const [keyword, setKeyword] = useState(initialKeyword);
   const [bindFilter, setBindFilter] = useState<BindFilter>("all");
   const [formOpen, setFormOpen] = useState(false);
-  const [editingDevice, setEditingDevice] = useState<DeviceWithInmate | null>(null);
+  const [editingDevice, setEditingDevice] = useState<DeviceWithBaseline | null>(null);
   const [probing, setProbing] = useState(false);
+  const [baselineOpen, setBaselineOpen] = useState(false);
+  const [baselineMode, setBaselineMode] = useState<BaselineModalMode>("view");
+  const [baselineDevice, setBaselineDevice] = useState<DeviceWithBaseline | null>(null);
 
   const areasQuery = useAreas();
   const devicesQuery = useQuery({
@@ -127,7 +141,7 @@ export function DeviceListPage() {
     setFormOpen(true);
   };
 
-  const openEdit = (device: DeviceWithInmate) => {
+  const openEdit = (device: DeviceWithBaseline) => {
     setEditingDevice(device);
     setFormOpen(true);
   };
@@ -138,7 +152,7 @@ export function DeviceListPage() {
     refreshRelated();
   };
 
-  const handleDelete = async (device: DeviceWithInmate) => {
+  const handleDelete = async (device: DeviceWithBaseline) => {
     try {
       await deleteDevice(device.device_id);
       message.success("设备「" + device.device_sn + "」已删除");
@@ -148,7 +162,35 @@ export function DeviceListPage() {
     }
   };
 
-  const columns: TableColumnsType<DeviceWithInmate> = [
+  /* ---------------- 基准线 ---------------- */
+
+  const openBaseline = (device: DeviceWithBaseline, mode: BaselineModalMode) => {
+    setBaselineDevice(device);
+    setBaselineMode(mode);
+    setBaselineOpen(true);
+  };
+
+  /** 校准 / 删除成功后刷新设备列表（baseline 摘要随 GET /api/devices 一起返回）。 */
+  const handleBaselineChanged = () => {
+    void queryClient.invalidateQueries({ queryKey: ["devices"] });
+    void devicesQuery.refetch();
+  };
+
+  const handleDeleteBaseline = async (device: DeviceWithBaseline) => {
+    try {
+      await deleteDeviceBaseline(device.device_id);
+      message.success("已删除设备「" + device.device_sn + "」的基准线");
+      handleBaselineChanged();
+    } catch (error) {
+      message.error(
+        isForbidden(error)
+          ? "无权限：仅系统管理员（root）或带班领导（leader）可删除基准线"
+          : errorMessage(error),
+      );
+    }
+  };
+
+  const columns: TableColumnsType<DeviceWithBaseline> = [
     {
       title: "设备号",
       dataIndex: "device_sn",
@@ -213,6 +255,63 @@ export function DeviceListPage() {
       key: "status",
       width: 100,
       render: (_, record) => <DeviceStatusBadge status={record.status} online={record.online} />,
+    },
+    {
+      title: "基准线",
+      key: "baseline",
+      width: 300,
+      render: (_, record) => {
+        const baseline = record.baseline;
+        const quality = baselineQualityMeta(baseline?.quality);
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {baseline ? (
+                <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                  已建立
+                </Tag>
+              ) : (
+                <Tag style={{ marginInlineEnd: 0 }}>未建立</Tag>
+              )}
+              {baseline ? (
+                <span className="muted" style={{ fontSize: 11.5 }}>
+                  {baseline.sample_count} 段 · <span style={{ color: quality.color }}>{quality.text}</span> ·{" "}
+                  {formatBaselineTime(baseline.updated_at ?? baseline.created_at)}
+                </span>
+              ) : null}
+            </div>
+            <span className="dev-row-actions">
+              <Button type="link" size="small" onClick={() => openBaseline(record, "view")}>
+                查看
+              </Button>
+              {canWrite ? (
+                <Button type="link" size="small" onClick={() => openBaseline(record, "calibrate")}>
+                  校准
+                </Button>
+              ) : null}
+              {canWrite ? (
+                <Popconfirm
+                  title="删除基准线"
+                  description={
+                    "确认删除「" + (record.name || record.device_sn) + "」的基准线？删除后该设备不再产生偏离证据。"
+                  }
+                  okText="删除"
+                  cancelText="取消"
+                  okButtonProps={{ danger: true }}
+                  disabled={!baseline}
+                  onConfirm={() => {
+                    void handleDeleteBaseline(record);
+                  }}
+                >
+                  <Button type="link" size="small" danger icon={<DeleteOutlined />} disabled={!baseline}>
+                    删除
+                  </Button>
+                </Popconfirm>
+              ) : null}
+            </span>
+          </div>
+        );
+      },
     },
     {
       title: "操作",
@@ -383,7 +482,7 @@ export function DeviceListPage() {
         {devicesQuery.isError ? (
           <ErrorAlert error={devicesQuery.error} onRetry={() => devicesQuery.refetch()} title="设备列表加载失败" />
         ) : null}
-        <Table<DeviceWithInmate>
+        <Table<DeviceWithBaseline>
           rowKey="device_id"
           size="middle"
           columns={columns}
@@ -391,9 +490,21 @@ export function DeviceListPage() {
           loading={devicesQuery.isLoading}
           pagination={false}
           locale={emptyLocale(filterActive ? "没有匹配的设备" : "暂无设备数据")}
-          scroll={{ x: 1290 }}
+          scroll={{ x: 1620 }}
         />
       </div>
+
+      <BaselineModal
+        open={baselineOpen}
+        initialMode={baselineMode}
+        device={baselineDevice}
+        canWrite={canWrite}
+        onClose={() => {
+          setBaselineOpen(false);
+          setBaselineDevice(null);
+        }}
+        onChanged={handleBaselineChanged}
+      />
 
       <DeviceFormModal
         open={formOpen}

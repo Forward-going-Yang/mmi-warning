@@ -196,13 +196,14 @@ CREATE INDEX IF NOT EXISTS idx_users_police ON users(police_id);
 
 -- 演示模式：所有片段的转写（不出线索的普通片段也存，供大屏 B 区实时显示）
 CREATE TABLE IF NOT EXISTS transcripts (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    node_id       TEXT NOT NULL,
-    ts            INTEGER NOT NULL,
-    text          TEXT NOT NULL,
-    emotion_label TEXT,
-    emotion_score REAL,
-    created_at    INTEGER NOT NULL
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id        TEXT NOT NULL,
+    ts             INTEGER NOT NULL,
+    text           TEXT NOT NULL,
+    emotion_label  TEXT,
+    emotion_score  REAL,
+    emotion_detail TEXT,   -- v10：五分类倾向 JSON（主分类/置信度/依据/四维），大屏用
+    created_at     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_transcripts_node_ts ON transcripts(node_id, ts);
 """
@@ -210,7 +211,8 @@ CREATE INDEX IF NOT EXISTS idx_transcripts_node_ts ON transcripts(node_id, ts);
 # schema 版本守卫：仅使用 SQLite 内置 PRAGMA user_version，不额外建表，保持 data-model 表结构不变
 # v2：新增分级推送 4 张表（staff / devices / pushes / acks，见 docs/push-design.md §5）。
 # 旧库（user_version=1）启动时由幂等 DDL 自动补建新表后升到 2，无需手工迁移。
-SCHEMA_VERSION = 9
+# v10：transcripts.emotion_detail（情绪五分类倾向 JSON）
+SCHEMA_VERSION = 10
 
 
 CLUE_STATUSES = ("new", "reviewing", "closed", "dismissed")
@@ -329,6 +331,12 @@ class Database:
                                 conn.execute(
                                     "ALTER TABLE clues ADD COLUMN %s INTEGER NOT NULL DEFAULT 0" % col
                                 )
+                        # v10：transcripts 增加 emotion_detail（旧库补列）
+                        transcript_columns = {
+                            row[1] for row in conn.execute("PRAGMA table_info(transcripts)")
+                        }
+                        if "emotion_detail" not in transcript_columns:
+                            conn.execute("ALTER TABLE transcripts ADD COLUMN emotion_detail TEXT")
                         # v6：users 增加 staff_id / room_scope（旧库补列）
                         user_columns = {
                             row[1] for row in conn.execute("PRAGMA table_info(users)")
@@ -484,18 +492,24 @@ class Database:
         text: str,
         emotion_label: str = "",
         emotion_score: float = 0.0,
+        emotion_detail: Optional[str] = None,
     ) -> None:
-        """记录片段转写（演示模式全量，供大屏实时显示）。"""
+        """记录片段转写（演示模式全量，供大屏实时显示）。
+
+        emotion_detail：情绪五分类倾向的 JSON 字符串（可为 None），
+        由 app.emotion_profile 生成，大屏/后台按需解析展示。
+        """
         with self._tx() as conn:
             conn.execute(
                 "INSERT INTO transcripts (node_id, ts, text, emotion_label, emotion_score, "
-                "created_at) VALUES (?,?,?,?,?,?)",
+                "emotion_detail, created_at) VALUES (?,?,?,?,?,?,?)",
                 (
                     str(node_id or ""),
                     int(ts),
                     str(text or ""),
                     str(emotion_label or ""),
                     float(emotion_score or 0.0),
+                    emotion_detail,
                     now_ms(),
                 ),
             )

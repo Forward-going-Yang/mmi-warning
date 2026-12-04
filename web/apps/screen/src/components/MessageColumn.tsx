@@ -5,10 +5,11 @@ import {
   type ScreenInmate,
 } from "@wscf/shared";
 import { useMemo } from "react";
-import { deviationOf, isDeviation } from "../lib/emotion";
+import { deviationOf, isDeviation, tendencyOf } from "../lib/emotion";
 import { parseLevel } from "../lib/level";
 import { PanelDock, PanelWindowButtons, usePanelWindow } from "../lib/panelWindow";
 import { DeviationBadge } from "./DeviationBadge";
+import { EmotionTendency } from "./EmotionTendency";
 import { LevelBadge } from "./LevelBadge";
 import { Panel } from "./Panel";
 import { SlangText } from "./SlangText";
@@ -110,6 +111,9 @@ function MessageCard({ message, showInmate }: MessageCardProps) {
   const meta = level ? LEVEL_META[level] : null;
   const slang = message.slang ?? [];
   const deviation = deviationOf(message);
+  // 2026-12-04 用户口径：情绪只显示「最高且置信度 >50% 的非平静分类」；
+  // 平静不显示徽标，也不再挂悬浮提示。
+  const tendency = tendencyOf(message);
 
   return (
     <article className={"msg lv" + (level ?? 0)}>
@@ -117,6 +121,7 @@ function MessageCard({ message, showInmate }: MessageCardProps) {
         <span className="msg-time">{formatTs(message.ts, false)}</span>
         {level ? <LevelBadge level={level} size="sm" /> : null}
         {isDeviation(deviation) ? <DeviationBadge deviation={deviation} size="sm" /> : null}
+        <EmotionTendency tendency={tendency} size="sm" />
         {showInmate && message.inmate_name ? (
           <span className="msg-inmate">{message.inmate_name}</span>
         ) : null}

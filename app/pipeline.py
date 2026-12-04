@@ -14,7 +14,7 @@ from typing import Annotated, Any, Callable, Dict, List, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app import emotion_baseline, emotion_store, grading
+from app import emotion_baseline, emotion_profile, emotion_store, grading
 from app.adapters.emotion import EmotionNotReady, get_emotion
 from app.adapters.llm import LLMError, LLMNotReady, get_llm
 from app.adapters.vector import VectorNotReady, get_vector
@@ -110,6 +110,19 @@ def _baseline_label(direction: Optional[float], level: Any = None) -> str:
     if direction <= -BASELINE_DIRECTION_THRESHOLD:
         return BASELINE_LABEL_LOW
     return BASELINE_LABEL_NORMAL
+
+
+def _build_emotion_detail(
+    features: Dict[str, Any],
+    baseline: Dict[str, Any],
+    audio_path: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """五分类倾向（含依据/置信度/四维），展示层信息；失败不影响判级。"""
+    try:
+        return emotion_profile.build_detail(features, baseline, audio_path)
+    except Exception as exc:  # pragma: no cover
+        logger.warning("情绪倾向计算失败: %s", exc)
+        return None
 
 
 def _baseline_hit(assessment: Optional[Dict[str, Any]]) -> bool:
@@ -611,6 +624,8 @@ class CenterPipeline:
                     or assessment["baseline_sample_count"]
                     or 0
                 ),
+                # 五分类倾向（含依据/置信度/四维），大屏与后台展示用；失败不影响判级
+                "emotion_detail": _build_emotion_detail(features, baseline, audio_path),
             }
         )
         return assessment
@@ -795,7 +810,7 @@ class CenterPipeline:
         else:
             # 新路径：个人基线偏离。usable 且 warn/alarm 才作为声学辅助证据参与判级。
             baseline_assessment = dict(state.get("baseline_assessment") or {})
-            # 2026-12-03 方向门：usable + warn/alarm + abs(direction)>=1.0 才算命中；
+            # 2026-12-03 方向门：usable + warn/alarm + abs(direction)>=2.0 才算命中；
             # 平坦方向的偏离不算声学证据（不出 L3、不写情绪标签、不参与时段/累计）。
             baseline_hit = _baseline_hit(baseline_assessment)
             if baseline_hit:
@@ -955,6 +970,7 @@ class CenterPipeline:
             # 转写落库的 emotion 字段（复用现有列承载偏离三态）：
             #   baseline 模式：label=亢奋/低落/正常，score=偏离分（保留两位小数）；
             #   无基线时写空字符串和 0。
+            transcript_emotion_detail: Optional[str] = None
             if legacy_mode:
                 transcript_emotion_label = str(
                     (state.get("emotion") or {}).get("label") or ""
@@ -967,8 +983,13 @@ class CenterPipeline:
                 transcript_emotion_label = str(baseline_for_tx.get("label") or "")
                 deviation_for_tx = baseline_for_tx.get("deviation")
                 # 与 baseline_hit 同一口径：usable + warn/alarm + 方向明确才算「有偏离」。
-                # 平坦方向（abs(direction) < 1.0）即使 deviation 很高也写空：
+                # 平坦方向（abs(direction) < 2.0）即使 deviation 很高也写空：
                 # 不落亢奋/低落/正常任何标签，level 走白字路径（仅记录转写）。
+                detail_for_tx = baseline_for_tx.get("emotion_detail")
+                if isinstance(detail_for_tx, dict) and detail_for_tx.get("primary"):
+                    transcript_emotion_detail = json.dumps(
+                        detail_for_tx, ensure_ascii=False, separators=(",", ":")
+                    )
                 if not baseline_hit or deviation_for_tx is None:
                     transcript_emotion_label = ""
                     transcript_emotion_score = 0.0
@@ -983,6 +1004,7 @@ class CenterPipeline:
                     text=str(state.get("transcript") or ""),
                     emotion_label=transcript_emotion_label,
                     emotion_score=transcript_emotion_score,
+                    emotion_detail=transcript_emotion_detail,
                 )
             except Exception as exc:
                 logger.warning("转写落库失败: %s", exc)

@@ -117,6 +117,39 @@ export interface SlangHit {
   meaning: string;
 }
 
+/** 情绪五分类倾向（v10，来自 app/emotion_profile.py + pipeline 落库）。 */
+export interface EmotionDim {
+  /** 相对个人基线的稳健 z（单维截断在 ±4）。 */
+  z: number | null;
+  /** 接近基准 / 升高 / 显著升高 / 降低 / 显著降低 / 无数据。 */
+  level: string;
+  /** 相对变化文案，如 "+17.4%" / "+6.6 dB"。 */
+  change: string | null;
+}
+
+export interface EmotionRankRow {
+  state: string;
+  /** 相对匹配度（softmax 后百分数，不是概率）。 */
+  confidence: number;
+}
+
+export interface EmotionDetail {
+  version?: number;
+  /** 主分类：愤怒 / 喜悦 / 悲伤 / 焦虑 / 平静。 */
+  primary: string;
+  /** 主分类置信度（0~100）。 */
+  confidence: number | null;
+  /** 前 3 名：悲伤 99% ＞ 焦虑 0% ＞ 愤怒 0%。 */
+  ranking: EmotionRankRow[];
+  /** 依据：音高显著降低、语速降低 …… */
+  evidence: string[];
+  dims?: Record<string, EmotionDim>;
+  deviation?: number | null;
+  level?: string | null;
+  tail_rise_hz?: number | null;
+  needs_text?: boolean;
+}
+
 export interface MessageItem {
   message_id: number;
   ts: number;
@@ -131,6 +164,8 @@ export interface MessageItem {
   node_id: string | null;
   emotion: string | null;
   emotion_score: number | null;
+  /** 情绪五分类倾向；无基线/旧数据为 null。 */
+  emotion_detail?: EmotionDetail | null;
   slang: SlangHit[];
   clue_id: string | null;
   is_read: boolean;

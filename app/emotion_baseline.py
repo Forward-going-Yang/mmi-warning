@@ -24,7 +24,7 @@
 --------
 extract_features(wav_path=None, wav_bytes=None, text=None, duration_ms=None) -> dict
 build_baseline(feature_list) -> dict
-score_features(features, baseline, warn_threshold=2.5, alarm_threshold=3.5) -> dict
+score_features(features, baseline, warn_threshold=5.0, alarm_threshold=7.0) -> dict
 save_baseline(db_path, node_id, inmate_id, baseline) / load_baseline / list_baselines
 
 CLI
@@ -1330,16 +1330,16 @@ def build_parser() -> argparse.ArgumentParser:
     score.add_argument("--node", required=True, help="节点 ID")
     score.add_argument("--wav", required=True, help="待打分 WAV")
     score.add_argument("--db", default=None, help="SQLite 数据库路径（默认 %s）" % DEFAULT_DB_PATH)
-    score.add_argument("--warn", type=float, default=DEFAULT_WARN_THRESHOLD, help="warn 阈值（默认 4.0）")
-    score.add_argument("--alarm", type=float, default=DEFAULT_ALARM_THRESHOLD, help="alarm 阈值（默认 5.0）")
+    score.add_argument("--warn", type=float, default=DEFAULT_WARN_THRESHOLD, help="warn 阈值（默认 5.0）")
+    score.add_argument("--alarm", type=float, default=DEFAULT_ALARM_THRESHOLD, help="alarm 阈值（默认 7.0）")
     score.set_defaults(func=_cmd_score)
 
     evaluate = subparsers.add_parser("eval", help="按 manifest（文件<TAB>标签）离线评测")
     evaluate.add_argument("--db", required=True, help="SQLite 数据库路径")
     evaluate.add_argument("--node", required=True, help="节点 ID")
     evaluate.add_argument("--manifest", required=True, help="TSV：文件路径<TAB>标签")
-    evaluate.add_argument("--warn", type=float, default=DEFAULT_WARN_THRESHOLD, help="warn 阈值（默认 4.0）")
-    evaluate.add_argument("--alarm", type=float, default=DEFAULT_ALARM_THRESHOLD, help="alarm 阈值（默认 5.0）")
+    evaluate.add_argument("--warn", type=float, default=DEFAULT_WARN_THRESHOLD, help="warn 阈值（默认 5.0）")
+    evaluate.add_argument("--alarm", type=float, default=DEFAULT_ALARM_THRESHOLD, help="alarm 阈值（默认 7.0）")
     evaluate.set_defaults(func=_cmd_eval)
 
     list_parser = subparsers.add_parser("list", help="列出全部节点基线")

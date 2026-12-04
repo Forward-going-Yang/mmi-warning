@@ -4,6 +4,33 @@
 
 ---
 
+### 情绪倾向上大屏 + 设备基准线管理 + 数据根迁 sy_data（2026-12-04）
+
+- **数据根**：基准线与 Demo 档案统一放项目下 `sy_data/`（emotion_baselines / emotion_demo），旧 `data/` 下的数据首次启动自动迁移；`.gitignore` 只放行 `sy_data/README.md`；
+- **流水线**：新增 `app.emotion_profile.build_detail()`，每段有基线的音频产出五分类倾向 JSON（primary/confidence/ranking/evidence/dims/deviation/level），失败不影响判级；
+- **存储**：SQLite `transcripts.emotion_detail`（v10，启动自动补列）+ PG `message.emotion_detail JSONB`（`migrate_v3.sql`，portal 启动也会 ALTER 兜底）；ingest 原样同步；
+- **设备管理页（8501）**：设备表新增「基准线」列 + 查看/校准/删除；校准支持「从 Demo 档案导入」与「上传 1~10 段 WAV」；设备 ↔ 基线严格 1:1（key=device.node_id）；
+- **大屏（8502）**：消息卡新增一行情绪徽标「悲伤 99%」（愤怒橙红/喜悦金黄/悲伤蓝/焦虑紫），悬浮显示排名 `悲伤 99% ＞ 焦虑 0% ＞ 愤怒 0%`、依据、四维偏离、免责声明；
+  展示门槛（2026-12-04 用户口径）：**只显示排名第一的分类，置信度 >50% 才显示，`平静` 不显示**（shouldDisplayTendency，8 项单测覆盖 50% 边界，含 60/50/49.9 三档）；
+- **接口**：新增 `GET/PUT/DELETE /api/devices/{id}/baseline`、`GET /api/devices/baseline-profiles`；`GET /api/devices` 每行附带 `baseline` 摘要；
+- **测试**：新增 `scripts/test_emotion_integration.py`（32 项：build_detail / SQLite 迁移 / ingest SQL / 存储迁移 / 设备页辅助 / 设备基线接口 / portal 映射 / 端到端）；
+- **已部署中心机 192.168.1.142（2026-12-04 13:50）**：PG migrate_v3 + SQLite v10 + 4 服务重启 + 前端 web-dist 替换，线上验收 17 项通过；
+  DV-008 的 node_id 对齐为 `cell-07-bed-01` 并导入 `ycy` 基线（7 段 ok），注入事件后大屏接口可见「悲伤 34% + 依据」。
+
+---
+
+### 情绪 Demo 与四维画像：emotion_profile + 本机录音 Demo（2026-12-04）
+
+- 新增 `app/emotion_profile.py`：四维（音高/语速/音量/语调）画像 + 情绪倾向规则（愤怒/喜悦/悲伤/焦虑/平静），只依赖 numpy，纯 CPU；
+- 新增 `scripts/emotion_demo.py`：录音→建基线→测试的交互 Demo，支持静音检测、WAV 导入、合成音频自检（`--selftest`）、样本列表/删除/重录/暂停；
+- 板子固件新增 `GET /record?seconds=N`：ESP32 上电联网后即可无线取 WAV（分块返回 base64 PCM，与流式同一增益口径），采基线不必插 USB；详见 [../firmware/README.md](../firmware/README.md) §4.1；
+- Demo 支持**多档案**（profiles/<名字>/）：每人一套样本+基线，可新建/切换/改名/删除/导出/导入（JSON，可选打包 WAV），旧布局首次运行自动迁移到 profiles/default；详见 [emotion-demo.md](emotion-demo.md) §4.1；
+- 修复：切换/新建到「没有基线」的档案后仍停留在测试模式，导致 f / 回车只打分不入库（表现为"板子录到了但列表还是空"）；现在会自动回到采集模式，测试阶段的 a 也会先问本机麦还是板子；新增对应回归测试；
+- 新增 `scripts/run_emotion_demo.sh`：自动挑选带 numpy 的解释器；
+- 文档：新增 [emotion-demo.md](emotion-demo.md)；修正 [emotion-baseline.md](emotion-baseline.md)、[capability-boundary.md](capability-boundary.md) 中过时的情绪口径（warn 5.0 / alarm 7.0、方向 ±2.0）。
+
+---
+
 ### 分级与采集调整：L3=偏离、正常白字、边缘 5s 静音合并、/live 连续 VAD（2026-12-03）
 
 - L3 语义改为「只有个人基线偏离」：每次偏离 +2 分并出 L3（绿），窗口内 5 次（或与 L2 词合计跨 10 分）升 L1；正常不建 clue；

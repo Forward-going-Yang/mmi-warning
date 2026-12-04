@@ -12,6 +12,7 @@
 #include <ESP_I2S.h>
 #include <mbedtls/base64.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <WebServer.h>   // 板载 HTTP 状态页（ESP32 没有 SSH，用 /status 代替）
 
 // ---------------- 配置 ----------------
@@ -466,6 +467,76 @@ void setup() {
     json += "}";
     g_web.send(200, "application/json", json);
   });
+  // 现场采基线用：GET /record?seconds=6
+  // 返回 JSON（audio_b64，pcm_s16le / 16k / 单声道），Python 端解码成 WAV 即可。
+  // 唯一代价：录制这几秒时主循环被占用，流式切片会出现一个空档（人工采基线可接受）。
+  g_web.on("/record", []() {
+    int seconds = g_web.hasArg("seconds") ? g_web.arg("seconds").toInt() : 6;
+    if (seconds < 1) seconds = 1;
+    if (seconds > 20) seconds = 20;   // 20 s = 640 KB PSRAM，留足余量
+    size_t want = (size_t)SAMPLE_RATE * (size_t)seconds;
+    int16_t *buf = (int16_t *)heap_caps_malloc(want * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    if (!buf) {
+      g_web.send(503, "application/json", "{\"error\":\"psram_alloc_failed\"}");
+      return;
+    }
+    size_t got = 0;
+    unsigned long t0 = millis();
+    unsigned long budget = (unsigned long)seconds * 1000UL + 3000UL;
+    while (got < want && (millis() - t0) < budget) {
+      int16_t frame[FRAME_SAMPLES];
+      if (!i2s.readBytes((char *)frame, sizeof(frame))) { delay(2); continue; }
+      for (size_t i = 0; i < FRAME_SAMPLES; i++) frame[i] = (int16_t)hp_process((float)frame[i]);
+      size_t n = (want - got) < (size_t)FRAME_SAMPLES ? (want - got) : (size_t)FRAME_SAMPLES;
+      memcpy(buf + got, frame, n * sizeof(int16_t));
+      got += n;
+      esp_task_wdt_reset();   // 长阻塞期间喂狗（未订阅时是安全空操作）
+    }
+    // 与流式链路同一固定增益，保证「采基线」和「在线监测」口径一致
+    apply_gain(buf, got, FIXED_GAIN);
+    float level_db = frame_dbfs(buf, got);
+    size_t b64_len = 0;
+    mbedtls_base64_encode(nullptr, 0, &b64_len, (const unsigned char *)buf, got * sizeof(int16_t));
+    char *b64 = (char *)heap_caps_malloc(b64_len + 4, MALLOC_CAP_SPIRAM);
+    if (!b64) {
+      free(buf);
+      g_web.send(503, "application/json", "{\"error\":\"psram_alloc_failed\"}");
+      return;
+    }
+    int rc = mbedtls_base64_encode((unsigned char *)b64, b64_len + 4, &b64_len,
+                                   (const unsigned char *)buf, got * sizeof(int16_t));
+    free(buf);
+    if (rc != 0) {
+      free(b64);
+      g_web.send(500, "application/json", "{\"error\":\"base64_failed\"}");
+      return;
+    }
+    char head[256];
+    snprintf(head, sizeof(head),
+             "{\"node_id\":\"%s\",\"sample_rate\":16000,\"channels\":1,"
+             "\"audio_format\":\"pcm_s16le\",\"seconds\":%.2f,\"level_dbfs\":%.1f,"
+             "\"audio_b64\":\"",
+             NODE_ID, got / (float)SAMPLE_RATE, level_db);
+    // 分块发送：几十万字节的 String 会撑爆内部 RAM，这里走 chunked
+    g_web.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    g_web.send(200, "application/json", "");
+    g_web.sendContent(head);
+    // 注意：绝不能在这里开 8 KB 的栈上缓冲——WebServer 的 handler 跑在 loop 任务上
+    // （默认栈约 8 KB），会直接栈溢出重启（2026-12-04 实测踩过）。
+    // 用 sendContent(ptr, len) 直接从 PSRAM 分片发出，不复制。
+    const size_t slice = 4096;
+    for (size_t off = 0; off < b64_len; off += slice) {
+      size_t n = (b64_len - off) < slice ? (b64_len - off) : slice;
+      g_web.sendContent((const char *)(b64 + off), n);
+      esp_task_wdt_reset();
+    }
+    free(b64);
+    g_web.sendContent("\"}");
+    g_web.sendContent("", 0);
+    Serial.printf("[rec] /record %d s -> %u 采样（%.2f s），level %.1f dBFS\n",
+                  seconds, (unsigned)got, got / (float)SAMPLE_RATE, level_db);
+  });
+
   // 重启必须显式确认，避免浏览器预取/误触：GET /reboot?confirm=1
   g_web.on("/reboot", []() {
     if (!g_web.hasArg("confirm") || g_web.arg("confirm") != "1") {

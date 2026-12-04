@@ -1,6 +1,6 @@
 # 个人语音基线偏离（emotion baseline，M1 离线验证）
 
-状态：M1 离线验证（未接入 pipeline） | 版本：1.0 | 日期：2026-12-02 | 责任人：研发组
+状态：已接入主链路（2026-12-03，见 emotion-baseline-integration.md）；M1 离线模块仍在，用于标定与 eval | 版本：1.0 | 日期：2026-12-02 | 责任人：研发组
 
 ## 1. 背景与定位
 
@@ -85,8 +85,8 @@ WAV --(16bit PCM, 单/立体声, 任意采样率)--> 16kHz 单声道
 - `deviation` = 绝对 z 最大的 3 项均值（多特征联合偏离，抑制单特征偶发噪声）；
 - `direction = 0.40*z(rms_db_mean) + 0.35*z(f0_median) + 0.25*z(syllable_rate)`（可用项归一化）：
   **正 = 激活偏高**（更响/更高/更快），**负 = 抑制/低沉**；`|direction| < 0.5` 记 flat；
-- `level`：`deviation >= alarm(3.5)` → alarm，`>= warn(3.0)` → warn，否则 normal；
-  （2026-12-03 由 warn 2.5 提高到 3.0：15 句校准时留出正常话平均偏离 2.19，2.5 会频繁误入 warn）
+- `level`：`deviation >= alarm(7.0)` → alarm，`>= warn(5.0)` → warn，否则 normal；
+  （2026-12-03 由 2.5/3.5 收紧为 warn=5.0/alarm=7.0：15 句校准留出正常话 deviation 上限 4.30，5.0 才 0 误报；依据 app/emotion_baseline.py:133-134）
   质量门控不过或基线 `sample_count < 5` → `invalid`；
 - 输出字段：`usable`、`reason`、`deviation`、`direction`、`direction_label`、`level`、
   `top_features`（前三 `name/z/direction`）、`feature_z`、`baseline_quality`、
@@ -98,7 +98,7 @@ WAV --(16bit PCM, 单/立体声, 任意采样率)--> 16kHz 单声道
 零方差，因此显式排除（仍保留在特征与基线统计里，便于排查）。
 
 **阈值选择理由**：稳健 z 近似以 σ 为单位，单特征 `|z| >= 2.5` 已属少见；取 top3 均值要求
-“多个特征同时偏离”才升 warn，降低单一特征抖动误报。2.5/3.5 是工程初值，**尚未标定**：
+“多个特征同时偏离”才升 warn，降低单一特征抖动误报。5.0/7.0 是工程初值，**尚未用现场标注数据标定**：
 M2 建议用现场正常样本 deviation 的 95/99 分位确定 warn/alarm，再用人工标注异常片段校准召回。
 
 ## 7. SQLite 存储
@@ -182,7 +182,7 @@ anomaly `direction=+2.114 (high)`，top_features：`rms_db_std z=+7.32`、`peak_
 3. **单段基线**：enroll 片段与待打分片段的长度、内容分布可能不同；虽然 duration_s 已排除，
    但 `voiced_ratio/pause_ratio/rms_db_std` 仍受片段内容影响。建议每节点用 20~40 段、
    覆盖不同时段与说话内容的样本建基线，不要只用一条 clip。
-4. **阈值未标定**：2.5/3.5 是初值；真实正常样本 deviation 上限已到 2.4（n=18），需要更多样本
+4. **阈值未标定**：5.0/7.0 是初值；真实正常样本 deviation 上限已到 2.4（n=18），需要更多样本
    估计分位数。M2 必须用现场数据重新标定，并按节点/在押人员分层检查误报。
 5. **漂移**：同一人长期声音会变（感冒、疲劳、持续低落），房间/麦克风也会变；建议基线按周期
    （如 30 天或每 N 条新样本）滚动更新，并在换设备/换监室时重建。
@@ -195,7 +195,7 @@ anomaly `direction=+2.114 (high)`，top_features：`rms_db_std z=+7.32`、`peak_
 
 1. **配置**（config.yaml `grading` 或新 `emotion_baseline` 段）：
    `enabled`（默认 false）、`db_path`（默认 `~/wscf/data/wscf.db`）、
-   `warn_threshold`（2.5）、`alarm_threshold`（3.5）、`min_baseline_samples`（5）、
+   `warn_threshold`（5.0）、`alarm_threshold`（7.0）、`min_baseline_samples`（5）、
    `baseline_cache_ttl_s`、`max_abs_reliability`（如 0.6，沿用情绪证据上限）。
 2. **计算位置**：在现有 `pipeline._node_emotion_infer` 并行节点内追加（与 categorical 情绪同一
    节点、互不阻塞）：`base = load_baseline(db, node_id)`（进程内按 node 缓存）→
@@ -207,11 +207,11 @@ anomaly `direction=+2.114 (high)`，top_features：`rms_db_std z=+7.32`、`peak_
    ```json
    {
      "usable": true, "reason": null, "level": "warn",
-     "deviation": 2.73, "direction": 1.42, "direction_label": "high",
+     "deviation": 5.73, "direction": 2.42, "direction_label": "high",
      "top_features": [{"name": "rms_db_mean", "z": 3.21, "direction": "up"}],
      "feature_z": {"rms_db_mean": 3.21, "f0_median": 2.1},
      "baseline_quality": "ok", "baseline_sample_count": 36,
-     "thresholds": {"warn": 2.5, "alarm": 3.5},
+     "thresholds": {"warn": 5.0, "alarm": 7.0},
      "snr_proxy_db": 16.3, "voiced_ratio": 0.52, "duration_s": 4.0
    }
    ```

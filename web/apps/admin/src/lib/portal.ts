@@ -163,15 +163,119 @@ export function fetchInmateDetail(inmateId: string, signal?: AbortSignal): Promi
 
 /* ---------------- 设备 ---------------- */
 
+/** 设备基线摘要（GET /api/devices 每台设备内联的 baseline 字段，未建立时为 null）。 */
+export interface DeviceBaseline {
+  key: string;
+  node_id: string | null;
+  inmate_id: string | null;
+  /** 建立来源，如 device-page:profile:demo / device-page:upload。 */
+  source: string | null;
+  sample_count: number;
+  /** ok / insufficient 等，非 ok 时列表用 warning 色提示。 */
+  quality: string;
+  created_at: number | null;
+  updated_at: number | null;
+}
+
+/** 基线特征维（median / mad 是稳健中位数与绝对中位差）。 */
+export interface BaselineDim {
+  name: string;
+  label: string;
+  unit: string;
+  median: number | null;
+  mad: number | null;
+}
+
+/** sy_data/emotion_demo/profiles 下可导入的 Demo 档案。 */
+export interface BaselineProfile {
+  name: string;
+  samples: number;
+  usable: number;
+  quality: string;
+}
+
+/** 设备列表项：后端在 DeviceWithInmate 基础上内联 baseline 摘要。 */
+export type DeviceWithBaseline = DeviceWithInmate & { baseline: DeviceBaseline | null };
+
+/** GET /api/devices/{device_id}/baseline 响应。 */
+export interface DeviceBaselineDetail {
+  device_id: string;
+  key: string;
+  exists: boolean;
+  record: DeviceBaseline | null;
+  dims: BaselineDim[];
+}
+
+/** GET /api/devices/baseline-profiles 响应。 */
+export interface BaselineProfilesResponse {
+  items: BaselineProfile[];
+  total: number;
+  root: string;
+}
+
+/** PUT /api/devices/{device_id}/baseline 响应；warning 非空时需 message.warning。 */
+export interface BaselineSaveResult {
+  ok: boolean;
+  device_id: string;
+  key: string;
+  record: DeviceBaseline | null;
+  dims: BaselineDim[];
+  warning: string | null;
+}
+
+/** 校准上传的单段 WAV（base64 不含 data: 前缀，单段 <= 8MB，最多 10 段）。 */
+export interface BaselineWavFile {
+  name: string;
+  b64: string;
+}
+
 export function fetchDevices(
   params: { q?: string; inmate_id?: string | null; area_id?: string | null },
   signal?: AbortSignal,
-): Promise<ItemsResponse<DeviceWithInmate>> {
-  return request<ItemsResponse<DeviceWithInmate>>("GET", "/api/devices" + buildQuery(params), undefined, signal);
+): Promise<ItemsResponse<DeviceWithBaseline>> {
+  return request<ItemsResponse<DeviceWithBaseline>>("GET", "/api/devices" + buildQuery(params), undefined, signal);
 }
 
 export function bindDevice(deviceId: string, inmateId: string | null): Promise<DeviceWithInmate> {
   return request<DeviceWithInmate>("PUT", "/api/devices/" + encodeURIComponent(deviceId) + "/bind", { inmate_id: inmateId });
+}
+
+/* ---------------- 设备基准线（查看 / 校准 / 删除） ---------------- */
+
+export function fetchDeviceBaseline(deviceId: string, signal?: AbortSignal): Promise<DeviceBaselineDetail> {
+  return request<DeviceBaselineDetail>(
+    "GET",
+    "/api/devices/" + encodeURIComponent(deviceId) + "/baseline",
+    undefined,
+    signal,
+  );
+}
+
+export function fetchBaselineProfiles(signal?: AbortSignal): Promise<BaselineProfilesResponse> {
+  return request<BaselineProfilesResponse>("GET", "/api/devices/baseline-profiles", undefined, signal);
+}
+
+/** 从 Demo 档案导入基线。 */
+export function saveDeviceBaselineFromProfile(deviceId: string, profile: string): Promise<BaselineSaveResult> {
+  return request<BaselineSaveResult>("PUT", "/api/devices/" + encodeURIComponent(deviceId) + "/baseline", {
+    source: "profile",
+    profile,
+  });
+}
+
+/** 用 1~10 段 WAV（base64）现场校准基线。 */
+export function saveDeviceBaselineFromWav(
+  deviceId: string,
+  files: BaselineWavFile[],
+): Promise<BaselineSaveResult> {
+  return request<BaselineSaveResult>("PUT", "/api/devices/" + encodeURIComponent(deviceId) + "/baseline", {
+    source: "wav",
+    files,
+  });
+}
+
+export function deleteDeviceBaseline(deviceId: string): Promise<OkResponse> {
+  return request<OkResponse>("DELETE", "/api/devices/" + encodeURIComponent(deviceId) + "/baseline");
 }
 
 /* ---------------- 管理端 CRUD（v2：真实业务逻辑） ---------------- */

@@ -48,6 +48,19 @@ class PortalState:
 
     def start(self) -> None:
         self.db.open(wait_s=2.0)
+        self._ensure_schema_extensions()
+
+    def _ensure_schema_extensions(self) -> None:
+        """把新增列补到已建好的库上（幂等，失败只告警不影响启动）。
+
+        与 app/portal/sql/migrate_v3.sql 等价；放在启动时做，避免升级包漏跑 SQL。
+        """
+        try:
+            self.db.execute(
+                "ALTER TABLE message ADD COLUMN IF NOT EXISTS emotion_detail JSONB"
+            )
+        except Exception as exc:  # pragma: no cover - 库不可用由各接口统一返回 503
+            logger.warning("message.emotion_detail 补列失败（可手工执行 migrate_v3.sql）: %s", exc)
 
     def stop(self) -> None:
         self.db.close()

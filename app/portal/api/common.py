@@ -306,7 +306,8 @@ DEVICE_SELECT = (
 
 MESSAGE_SELECT = (
     "SELECT m.message_id, m.ts, m.text, m.level, m.category, m.category_zh, "
-    "m.inmate_id, m.device_id, m.node_id, m.emotion, m.emotion_score, m.slang, "
+    "m.inmate_id, m.device_id, m.node_id, m.emotion, m.emotion_score, "
+    "m.emotion_detail, m.slang, "
     "m.clue_id, m.is_read, "
     "i.name AS inmate_name, d.device_sn "
     "FROM message m "
@@ -393,6 +394,8 @@ def message_item(row: Dict[str, Any]) -> Dict[str, Any]:
         "node_id": row.get("node_id"),
         "emotion": row.get("emotion"),
         "emotion_score": float(row.get("emotion_score")) if row.get("emotion_score") is not None else None,
+        # 情绪五分类倾向（v10）：{primary, confidence, ranking, evidence, dims, ...}
+        "emotion_detail": row.get("emotion_detail") if isinstance(row.get("emotion_detail"), (dict, list)) else None,
         "slang": slang_list(row.get("slang")),
         "clue_id": row.get("clue_id"),
         "is_read": bool(row.get("is_read")),

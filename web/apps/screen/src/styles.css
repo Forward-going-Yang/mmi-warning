@@ -827,6 +827,42 @@ button {
   opacity: 0.9;
 }
 
+/* ---------- 情绪倾向徽标（五分类：愤怒 / 喜悦 / 悲伤 / 焦虑 / 平静） ---------- */
+
+.emo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 0 7px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.emo-badge--xs {
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.emo-badge-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  opacity: 0.9;
+}
+
 /* ---------- 右栏：时钟 ---------- */
 
 .clock-hero {
@@ -1227,6 +1263,11 @@ button {
 }
 
 .panel:fullscreen .dev-badge {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.panel:fullscreen .emo-badge {
   font-size: 12px;
   line-height: 18px;
 }

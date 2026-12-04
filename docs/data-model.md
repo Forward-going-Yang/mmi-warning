@@ -295,6 +295,18 @@ CREATE INDEX idx_suppressed_node ON suppressed(node_id, ts DESC);
 
 前后端分离后新增独立库 `wscf_portal`（中心机 127.0.0.1:5432），**与流水线 SQLite 分离**：portal 只读同步 SQLite 的 transcripts/clues/rules，不回写原库。
 
+### 情绪倾向字段（v10，2026-12-04）
+
+| 库 | 表.列 | 说明 |
+|---|---|---|
+| SQLite（流水线） | `transcripts.emotion_detail` TEXT | 情绪五分类 JSON（`app.emotion_profile.build_detail`）：primary/confidence/ranking/evidence/dims/deviation/level |
+| PostgreSQL（portal） | `message.emotion_detail` JSONB | 由 ingest 从 transcripts 原样同步；大屏/后台读取 |
+
+- 迁移：SQLite 由 `app/db.py` 启动时 `PRAGMA`/ALTER 自动补列（user_version=10）；
+  PG 用 `app/portal/sql/migrate_v3.sql`，portal 启动也会 `ADD COLUMN IF NOT EXISTS` 兜底。
+- 设备基线文件：`sy_data/emotion_baselines/<sha1(key)[:20]>.json`（key=device.node_id），
+  一台设备一份，由设备管理页或 /live 校准，流水线只读。
+
 | 表 | 说明 | 关键约束 |
 |---|---|---|
 | prison_area | 监区 | code 未删除内唯一；deleted_at 软删 |

@@ -8,6 +8,9 @@ node_id 自动 = ip_address；设备↔犯人严格 1:1；删除为软删（dele
 
 from __future__ import annotations
 
+import base64
+import json
+import os
 import re
 import socket
 import subprocess
@@ -17,6 +20,8 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, field_validator
+
+from app import emotion_baseline, emotion_store
 
 from ..auth import CurrentUser, RequireManager
 from ..errors import PortalError
@@ -165,6 +170,14 @@ def list_devices(
     items = common.list_devices(
         common.get_db(request), q=q, inmate_id=inmate_id, area_id=area_id
     )
+    # 附带基准线摘要（列表一次取全，避免每行一次 IO）
+    try:
+        records = {str(row.get("key")): row for row in emotion_store.list_records()}
+    except Exception:
+        records = {}
+    for item in items:
+        key = _baseline_key(item)
+        item["baseline"] = _baseline_summary(records.get(key)) if key else None
     return {"items": items, "total": len(items)}
 
 
@@ -569,3 +582,283 @@ def delete_device(
         db, user.get("sub"), "device.delete", device_id, {"deleted": True}
     )
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# 基准线（device ↔ baseline 1:1，2026-12-04）
+#
+# 数据位置：<cwd>/sy_data/emotion_baselines/（由 app.emotion_store 统一管理）
+# key：device.node_id（缺省回退 ip_address / device_id），与流水线
+#      app.pipeline.baseline_key_for_event 的口径一致。
+# 校准来源两种：
+#   ① 上传 1~10 段 WAV（base64 JSON，避免引入 python-multipart 新依赖）
+#   ② 从 sy_data/emotion_demo/profiles/<名字>/baseline.json 导入（Demo 采的档案）
+# ---------------------------------------------------------------------------
+
+BASELINE_FEATURE_META: Dict[str, Dict[str, str]] = {
+    "f0_median": {"label": "音高", "unit": "Hz"},
+    "f0_iqr": {"label": "语调起伏", "unit": "Hz"},
+    "f0_std": {"label": "音高波动", "unit": "Hz"},
+    "syllable_rate": {"label": "语速", "unit": "个/秒"},
+    "rms_db_mean": {"label": "音量", "unit": "dB"},
+    "rms_db_std": {"label": "音量波动", "unit": "dB"},
+    "pause_ratio": {"label": "停顿占比", "unit": "比例"},
+    "voiced_ratio": {"label": "有声占比", "unit": "比例"},
+    "spectral_centroid_mean": {"label": "音色亮度", "unit": "Hz"},
+    "peak_db": {"label": "峰值", "unit": "dBFS"},
+    "clipping_ratio": {"label": "削波占比", "unit": "比例"},
+    "duration_s": {"label": "片段时长", "unit": "s"},
+    "char_rate": {"label": "字速", "unit": "字/秒"},
+}
+BASELINE_MAX_FILES = 10
+BASELINE_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _baseline_key(device: Dict[str, Any]) -> str:
+    """设备 -> 基线 key（与流水线一致：node_id 优先，其次 ip，最后 device_id）。"""
+    return str(
+        device.get("node_id") or device.get("ip_address") or device.get("device_id") or ""
+    ).strip()
+
+
+def _baseline_summary(record: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not record:
+        return None
+    return {
+        "key": record.get("key"),
+        "node_id": record.get("node_id"),
+        "inmate_id": record.get("inmate_id"),
+        "source": record.get("source"),
+        "sample_count": int(record.get("sample_count") or 0),
+        "quality": record.get("quality") or "",
+        "created_at": record.get("created_at"),
+        "updated_at": record.get("updated_at"),
+    }
+
+
+def _baseline_dims(baseline: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """基线 feature_stats -> 可读的四维/全部特征行（给设备页弹窗看）。"""
+    stats = (baseline or {}).get("feature_stats") or {}
+    rows: List[Dict[str, Any]] = []
+    if not isinstance(stats, dict):
+        return rows
+    for name, stat in stats.items():
+        if not isinstance(stat, dict):
+            continue
+        meta = BASELINE_FEATURE_META.get(name) or {"label": name, "unit": ""}
+        rows.append(
+            {
+                "name": name,
+                "label": meta["label"],
+                "unit": meta["unit"],
+                "median": stat.get("median"),
+                "mad": stat.get("mad"),
+            }
+        )
+    order = {name: index for index, name in enumerate(BASELINE_FEATURE_META)}
+    rows.sort(key=lambda row: order.get(str(row["name"]), 99))
+    return rows
+
+
+def _demo_profiles_root() -> str:
+    return os.path.abspath(os.path.join(os.getcwd(), "sy_data", "emotion_demo", "profiles"))
+
+
+def _demo_profile_dir(name: str) -> str:
+    safe = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]", "_", str(name or "")).strip("_")[:48]
+    if not safe:
+        raise PortalError("E_INVALID", "档案名不合法", 400)
+    root = _demo_profiles_root()
+    path = os.path.abspath(os.path.join(root, safe))
+    if path != root and not path.startswith(root + os.sep):
+        raise PortalError("E_INVALID", "档案名不合法", 400)
+    return path
+
+
+class BaselineWavItem(BaseModel):
+    """一段 WAV 的 base64（调用方读文件后转 base64 放进来）。"""
+
+    name: Optional[str] = None
+    b64: str
+
+
+class BaselinePayload(BaseModel):
+    """PUT /api/devices/{id}/baseline 请求体。"""
+
+    #: profile = 从 Demo 档案导入；wav = 上传若干段 WAV 现场校准
+    source: str = "profile"
+    profile: Optional[str] = None
+    files: Optional[List[BaselineWavItem]] = None
+
+
+@router.get("/baseline-profiles")
+def list_baseline_profiles(
+    request: Request,
+    user: CurrentUser,
+) -> dict:
+    """可导入的 Demo 档案列表（sy_data/emotion_demo/profiles）。"""
+    root = _demo_profiles_root()
+    items: List[Dict[str, Any]] = []
+    if os.path.isdir(root):
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            if not os.path.isdir(folder):
+                continue
+            samples = usable = 0
+            jsonl = os.path.join(folder, "samples.jsonl")
+            if os.path.exists(jsonl):
+                try:
+                    with open(jsonl, "r", encoding="utf-8") as handle:
+                        for line in handle:
+                            line = line.strip()
+                            if not line:
+                                continue
+                            samples += 1
+                            try:
+                                if bool((json.loads(line).get("features") or {}).get("usable")):
+                                    usable += 1
+                            except ValueError:
+                                continue
+                except OSError:
+                    pass
+            quality = "-"
+            baseline_path = os.path.join(folder, "baseline.json")
+            if os.path.exists(baseline_path):
+                try:
+                    with open(baseline_path, "r", encoding="utf-8") as handle:
+                        quality = str((json.load(handle).get("baseline") or {}).get("quality") or "-")
+                except (OSError, ValueError):
+                    quality = "?"
+            items.append(
+                {"name": name, "samples": samples, "usable": usable, "quality": quality}
+            )
+    return {"items": items, "total": len(items), "root": root}
+
+
+@router.get("/{device_id}/baseline")
+def get_device_baseline(
+    device_id: str,
+    request: Request,
+    user: CurrentUser,
+) -> dict:
+    """查看一台设备的基准线（一台设备最多一份）。"""
+    db = common.get_db(request)
+    device = common.get_device(db, device_id)
+    if device is None:
+        raise PortalError("E_NOT_FOUND", "设备不存在或已删除", 404)
+    key = _baseline_key(device)
+    record = emotion_store.load_record(key) if key else None
+    return {
+        "device_id": device_id,
+        "key": key,
+        "exists": bool(record),
+        "record": _baseline_summary(record),
+        "dims": _baseline_dims((record or {}).get("baseline")),
+    }
+
+
+@router.put("/{device_id}/baseline")
+def save_device_baseline(
+    device_id: str,
+    body: BaselinePayload,
+    request: Request,
+    user: Dict[str, Any] = RequireManager,
+) -> dict:
+    """校准（新建/覆盖）一台设备的基准线。"""
+    db = common.get_db(request)
+    device = common.get_device(db, device_id)
+    if device is None:
+        raise PortalError("E_NOT_FOUND", "设备不存在或已删除", 404)
+    key = _baseline_key(device)
+    if not key:
+        raise PortalError("E_INVALID", "设备缺少 node_id/IP，无法绑定基准线", 400)
+
+    source = str(body.source or "").strip().lower()
+    origin = ""
+    if source == "profile":
+        name = str(body.profile or "").strip()
+        if not name:
+            raise PortalError("E_INVALID", "请选择要导入的档案", 400)
+        folder = _demo_profile_dir(name)
+        baseline_path = os.path.join(folder, "baseline.json")
+        if not os.path.exists(baseline_path):
+            raise PortalError("E_NOT_FOUND", "档案不存在或还没建基线：%s" % name, 404)
+        try:
+            with open(baseline_path, "r", encoding="utf-8") as handle:
+                baseline = (json.load(handle) or {}).get("baseline")
+        except (OSError, ValueError) as exc:
+            raise PortalError("E_INVALID", "档案基线读取失败：%s" % exc, 400)
+        if not isinstance(baseline, dict):
+            raise PortalError("E_INVALID", "档案基线格式不对", 400)
+        origin = "profile:%s" % name
+    elif source == "wav":
+        files = body.files or []
+        if not files:
+            raise PortalError("E_INVALID", "至少上传 1 段 WAV", 400)
+        if len(files) > BASELINE_MAX_FILES:
+            raise PortalError("E_INVALID", "一次最多 %d 段" % BASELINE_MAX_FILES, 400)
+        features: List[Dict[str, Any]] = []
+        for index, item in enumerate(files):
+            try:
+                raw = base64.b64decode(item.b64 or "", validate=False)
+            except Exception:
+                raise PortalError("E_INVALID", "第 %d 段 base64 解码失败" % (index + 1), 400)
+            if not raw:
+                raise PortalError("E_INVALID", "第 %d 段是空文件" % (index + 1), 400)
+            if len(raw) > BASELINE_MAX_BYTES:
+                raise PortalError("E_INVALID", "第 %d 段超过 %d MB" % (index + 1, BASELINE_MAX_BYTES // 1024 // 1024), 400)
+            try:
+                features.append(emotion_baseline.extract_features(wav_bytes=raw))
+            except Exception as exc:
+                raise PortalError("E_INVALID", "第 %d 段解析失败：%s" % (index + 1, exc), 400)
+        baseline = emotion_baseline.build_baseline(features)
+        origin = "upload"
+    else:
+        raise PortalError("E_INVALID", "source 只能是 profile 或 wav", 400)
+
+    stats = baseline.get("feature_stats") or {}
+    if not stats:
+        raise PortalError("E_INVALID", "没有可用样本（检查时长/有声比/信噪比）", 400)
+    record = emotion_store.save_baseline(
+        key,
+        baseline,
+        node_id=str(device.get("node_id") or key),
+        inmate_id=str(device.get("inmate_id") or ""),
+        source="device-page:%s" % origin,
+    )
+    common.audit(
+        db,
+        user.get("sub"),
+        "device.baseline.save",
+        device_id,
+        {"key": key, "source": origin, "sample_count": record.get("sample_count")},
+    )
+    return {
+        "ok": True,
+        "device_id": device_id,
+        "key": key,
+        "record": _baseline_summary(record),
+        "dims": _baseline_dims(baseline),
+        "warning": None
+        if record.get("quality") == "ok"
+        else "可用样本少于 5 段，基线只能作参考（quality=%s）" % record.get("quality"),
+    }
+
+
+@router.delete("/{device_id}/baseline")
+def delete_device_baseline(
+    device_id: str,
+    request: Request,
+    user: Dict[str, Any] = RequireManager,
+) -> dict:
+    """删除设备基准线；删除后该设备不再产生偏离证据（流水线按无基线处理）。"""
+    db = common.get_db(request)
+    device = common.get_device(db, device_id)
+    if device is None:
+        raise PortalError("E_NOT_FOUND", "设备不存在或已删除", 404)
+    key = _baseline_key(device)
+    if not key or emotion_store.load_record(key) is None:
+        raise PortalError("E_NOT_FOUND", "该设备还没有基准线", 404)
+    emotion_store.delete_baseline(key)
+    common.audit(db, user.get("sub"), "device.baseline.delete", device_id, {"key": key})
+    return {"ok": True, "device_id": device_id, "key": key}

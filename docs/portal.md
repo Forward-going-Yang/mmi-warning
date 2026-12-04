@@ -128,6 +128,7 @@ tar xzf ~/wscf/deploy/web-dist.tar.gz -C ~/wscf
 set -a; . config/portal.env; set +a
 psql "$WSCF_PORTAL_DSN" -v ON_ERROR_STOP=1 -f app/portal/sql/schema.sql
 psql "$WSCF_PORTAL_DSN" -v ON_ERROR_STOP=1 -f app/portal/sql/migrate_v2.sql
+psql "$WSCF_PORTAL_DSN" -v ON_ERROR_STOP=1 -f app/portal/sql/migrate_v3.sql   # 2026-12-04：message.emotion_detail
 sudo systemctl restart wscf-portal-admin wscf-portal-screen wscf-portal-ingest
 bash scripts/portal/smoke_test.sh 127.0.0.1
 ```
@@ -192,4 +193,4 @@ sudo systemctl enable --now wscf-console
 | 模型页 | 打开默认 6 张全红「未上线」；点击「一键上线」6/6 变绿「全部上线」（center 6 模型 + edge 均健康，GPU 77%） |
 | 真实音频链路 | 注入 6.4s WAV，`node_id=192.168.1.101`（IP 即节点标识）→ 边缘 KWS → 中心转写「救命啊，别打了…」→ L1「言语关键词」→ 大屏出现并映射到张某某（DV-001），设备状态在线 |
 | 数据 | 演示/测试的 message/verdict 已清空（0 条），基础数据保留可编辑；同步游标保留，不回放旧数据 |
-| 迁移 | 中心库已应用 `app/portal/sql/schema.sql` + `migrate_v2.sql`（可重复执行） |
+| 迁移 | 中心库已应用 `app/portal/sql/schema.sql` + `migrate_v2.sql` + `migrate_v3.sql`（可重复执行；portal 启动也会自动补 emotion_detail 列） |

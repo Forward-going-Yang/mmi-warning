@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS message (
   category_zh  TEXT,
   emotion      TEXT,
   emotion_score REAL,
+  -- v10（2026-12-04）：情绪五分类倾向 JSON {primary,confidence,ranking,evidence,dims,...}
+  emotion_detail JSONB,
   slang        JSONB NOT NULL DEFAULT '[]'::jsonb,
   clue_id      TEXT,
   is_read      BOOLEAN NOT NULL DEFAULT FALSE,

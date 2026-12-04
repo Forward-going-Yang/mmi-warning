@@ -1,7 +1,8 @@
 """个人基线偏离：基线文件的跨进程存储。
 
 portal（8501）负责“校准/录入”并写文件；wscf-api 流水线（8080）只读加载并打分。
-同一台中心机、同一用户，文件路径默认 <cwd>/data/emotion_baselines/。
+同一台中心机、同一用户，文件路径默认 <cwd>/sy_data/emotion_baselines/
+（2026-12-04 起；旧 data/emotion_baselines/ 首次访问自动迁移）。
 
 设计目标：
 - 不侵入现有 SQLite schema（不新增表、不加写锁）；
@@ -26,17 +27,42 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ENV_DIR = "WSCF_EMOTION_BASELINE_DIR"
-DEFAULT_SUBDIR = os.path.join("data", "emotion_baselines")
+#: 数据根统一放项目下的 sy_data/（2026-12-04 起）：现场数据与代码分离，备份/迁移只看这一个目录。
+DEFAULT_SUBDIR = os.path.join("sy_data", "emotion_baselines")
+#: 旧位置，首次访问时自动迁移（只搬文件，不删旧目录以外的任何东西）。
+LEGACY_SUBDIR = os.path.join("data", "emotion_baselines")
 
 _CACHE: Dict[str, Dict[str, Any]] = {}
 _CACHE_LOCK = threading.RLock()
 
 
+def _migrate_legacy_dir(target: Path) -> None:
+    """把 data/emotion_baselines 下的 *.json 搬到 sy_data/emotion_baselines（只搬一次）。"""
+    if os.environ.get(ENV_DIR):
+        return  # 用户显式指定了目录，不猜
+    legacy = Path(os.path.expanduser(os.path.join(os.getcwd(), LEGACY_SUBDIR))).resolve()
+    if not legacy.is_dir() or legacy == target:
+        return
+    moved = 0
+    for item in legacy.glob("*.json"):
+        dest = target / item.name
+        if dest.exists():
+            continue
+        try:
+            os.replace(str(item), str(dest))
+            moved += 1
+        except OSError:
+            continue
+    if moved:
+        print("[emotion_store] 已把 %d 份基线从 %s 迁移到 %s" % (moved, legacy, target))
+
+
 def baseline_dir() -> str:
-    """基线目录（可用 WSCF_EMOTION_BASELINE_DIR 覆盖；进程间必须一致）。"""
+    """基线目录（默认 <cwd>/sy_data/emotion_baselines，可用 WSCF_EMOTION_BASELINE_DIR 覆盖）。"""
     raw = os.environ.get(ENV_DIR) or os.path.join(os.getcwd(), DEFAULT_SUBDIR)
     path = Path(os.path.expanduser(str(raw))).resolve()
     path.mkdir(parents=True, exist_ok=True)
+    _migrate_legacy_dir(path)
     return str(path)
 
 

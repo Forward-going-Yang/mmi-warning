@@ -208,10 +208,21 @@ class IngestWorker:
 
     # ---------- 主循环 ----------
 
+    def _ensure_schema_extensions(self) -> None:
+        """确保 message.emotion_detail 存在（v3 迁移）；失败只告警，等重试。"""
+        try:
+            self.pg.execute(
+                "ALTER TABLE message ADD COLUMN IF NOT EXISTS emotion_detail JSONB"
+            )
+        except Exception as exc:
+            logger.warning("message.emotion_detail 补列失败（可手工执行 migrate_v3.sql）: %s", exc)
+
     def run(self, once: bool = False) -> None:
         ready = self.pg.open(wait_s=5.0)
         if not ready:
             logger.warning("PostgreSQL 暂不可用，同步将每 10 秒重试")
+        else:
+            self._ensure_schema_extensions()
         while True:
             try:
                 self.cycle()
@@ -465,7 +476,8 @@ class IngestWorker:
     # ---------- transcripts -> message ----------
 
     TRANSCRIPT_SQL = (
-        "SELECT id, node_id, ts, text, emotion_label, emotion_score FROM transcripts"
+        "SELECT id, node_id, ts, text, emotion_label, emotion_score, emotion_detail "
+        "FROM transcripts"
     )
 
     def _sync_transcripts(
@@ -525,12 +537,13 @@ class IngestWorker:
         else:
             category, category_zh = DEVIATION_CATEGORY, DEVIATION_CATEGORY_ZH
         slang = match_slang(text, self._lexicon)
+        detail = _json_load(row["emotion_detail"]) if "emotion_detail" in row.keys() else None
         sql = (
             "INSERT INTO message (source, source_id, node_id, device_id, inmate_id, "
-            "ts, text, level, category, category_zh, emotion, emotion_score, slang, "
-            "clue_id, is_read, created_at) "
+            "ts, text, level, category, category_zh, emotion, emotion_score, "
+            "emotion_detail, slang, clue_id, is_read, created_at) "
             "VALUES ('transcript', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-            "NULL, FALSE, %s) "
+            "%s, NULL, FALSE, %s) "
             "ON CONFLICT (source, source_id) DO NOTHING"
         )
         return int(
@@ -548,6 +561,7 @@ class IngestWorker:
                     category_zh,
                     emotion,
                     emotion_score,
+                    Jsonb(detail) if isinstance(detail, (dict, list)) else None,
                     Jsonb(slang),
                     now_ms(),
                 ),

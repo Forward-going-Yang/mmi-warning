@@ -7,7 +7,7 @@
 - 只给提示、不做情绪分类、不自动报警；文案固定「仅供参考，需人工复核」。
 - 校准样本与评分仍在**进程内存**（最多 100 个会话）；校准完成第 5 段时，若带
   node_key 则把基线持久化到 app.emotion_store 的共享文件存储
-  （默认 data/emotion_baselines/，可用 WSCF_EMOTION_BASELINE_DIR 覆盖）。
+  （默认 sy_data/emotion_baselines/，可用 WSCF_EMOTION_BASELINE_DIR 覆盖）。
   portal 与 wscf-api 流水线同机同用户、同 cwd，流水线据此读取基线参与判级；
   页面刷新/服务重启后，score 仍可按同一 node_key 从磁盘加载基线继续监测。
 
@@ -669,7 +669,7 @@ def list_live_baselines(
         default=None, description="可选：按设备节点标识精确过滤"
     ),
 ) -> Dict[str, Any]:
-    """列出已持久化的设备基线（与流水线共享 data/emotion_baselines 目录）。
+    """列出已持久化的设备基线（与流水线共享 sy_data/emotion_baselines 目录）。
 
     只返回摘要元信息，不含 baseline 特征本体；created_at/updated_at 为 Unix 毫秒。
     """
