@@ -1,0 +1,48 @@
+# WSCF 边缘推理服务 systemd 单元模板
+# 安装：
+#   sudo cp deploy/wscf-edge.service /etc/systemd/system/wscf-edge.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wscf-edge
+# 前置：
+#   mkdir -p /home/uw/wscf/logs
+#   cp /home/uw/wscf/edge.yaml.example /home/uw/wscf/edge.yaml 并修改
+#   mkdir -p /home/uw/.config/wscf && chmod 700 /home/uw/.config/wscf
+#   printf 'WSCF_CACHE_KEY=<64 位十六进制>\n' > /home/uw/.config/wscf/edge.env
+#   chmod 600 /home/uw/.config/wscf/edge.env
+# 部署后用户/路径变更时同步修改 User/Group/WorkingDirectory/ExecStart。
+
+[Unit]
+Description=WSCF edge inference service (KWS + CED acoustic events)
+Documentation=file:/home/uw/wscf/docs/edge-deployment.md
+After=network-online.target sound.target
+Wants=network-online.target
+# 采集设备/网络未就绪时允许较快重启，但限制抖动
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=uw
+Group=uw
+# 访问 /dev/snd 需要 audio 组（uw 需已加入：sudo usermod -aG audio uw）
+SupplementaryGroups=audio
+WorkingDirectory=/home/uw/wscf
+Environment=HOME=/home/uw
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/home/uw/.local/bin:/usr/local/bin:/usr/bin:/bin
+# 配置路径也可放在 EnvironmentFile 中；这里显式传给入口
+Environment=WSCF_EDGE_CONFIG=/home/uw/wscf/edge.yaml
+# AES-256-GCM 缓存密钥只放环境文件（仓库外，权限 600）；缺失时服务明确报错退出
+EnvironmentFile=-/home/uw/.config/wscf/edge.env
+ExecStart=/usr/bin/python3 -m edge.main --config /home/uw/wscf/edge.yaml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+# 停止时先 SIGTERM，让主循环收尾当前片段并补发 outbox
+KillSignal=SIGTERM
+# 日志统一落 ~/wscf/logs/（logrotate 另行配置）
+StandardOutput=append:/home/uw/wscf/logs/edge.log
+StandardError=append:/home/uw/wscf/logs/edge.log
+
+[Install]
+WantedBy=multi-user.target

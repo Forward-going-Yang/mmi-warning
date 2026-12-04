@@ -1,0 +1,22 @@
+[Unit]
+Description=WSCF portal ingest (SQLite transcripts/clues -> PostgreSQL)
+After=network-online.target postgresql.service wscf-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xb
+Group=xb
+WorkingDirectory=/home/xb/wscf
+Environment=HOME=/home/xb
+Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
+Environment=CUDA_VISIBLE_DEVICES=
+EnvironmentFile=/home/xb/wscf/config/portal.env
+ExecStart=/home/xb/wscf/.venv/bin/python -m app.portal.ingest
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/xb/wscf/logs/portal-ingest.log
+StandardError=append:/home/xb/wscf/logs/portal-ingest.err.log
+
+[Install]
+WantedBy=multi-user.target

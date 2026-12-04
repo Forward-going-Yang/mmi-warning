@@ -1,0 +1,21 @@
+[Unit]
+Description=WSCF SVN server (git 镜像，只读)
+Documentation=file:/home/Nain_an/Games/WSCF/docs/version-control.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+WorkingDirectory=/home/Nain_an/Games/WSCF
+PIDFile=/home/Nain_an/Games/WSCF/.svn-repo/svnserve.pid
+ExecStart=/usr/bin/svnserve -d \
+    -r /home/Nain_an/Games/WSCF/.svn-repo \
+    --listen-host 192.168.1.177 --listen-port 3690 \
+    --log-file /home/Nain_an/Games/WSCF/.svn-repo/svnserve.log \
+    --pid-file /home/Nain_an/Games/WSCF/.svn-repo/svnserve.pid \
+    -R
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

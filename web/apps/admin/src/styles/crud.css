@@ -1,0 +1,84 @@
+/* ============================================================
+   WSCF 后台 v2 · 管理页 CRUD 共用样式
+   表格操作列 / 新增编辑弹窗 / 只读提示
+   （由狱警、监区、犯人三个列表页 import，不改动 styles.css）
+   ============================================================ */
+
+/* ------------------------------ 表格操作列 ------------------------------ */
+
+.crud-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  white-space: nowrap;
+}
+.crud-actions .ant-btn.ant-btn-link {
+  height: 26px;
+  padding-inline: 7px;
+  font-size: 12.5px;
+}
+.crud-actions .ant-btn.ant-btn-link:not(:disabled):hover {
+  border-radius: 6px;
+  background: rgba(77, 163, 255, 0.1);
+}
+.crud-actions .ant-btn.ant-btn-link.ant-btn-dangerous:not(:disabled):hover {
+  background: rgba(255, 93, 93, 0.1);
+}
+
+/* ------------------------------ 弹窗表单 ------------------------------ */
+
+.crud-modal .ant-modal-content {
+  border: 1px solid var(--line);
+}
+.crud-modal .ant-modal-header {
+  margin-bottom: 14px;
+  background: transparent;
+}
+.crud-modal .ant-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.crud-modal .ant-modal-body {
+  max-height: min(64vh, 620px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.crud-modal .ant-form-item {
+  margin-bottom: 16px;
+}
+.crud-modal .ant-form-item-label > label {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.crud-modal .ant-input-number,
+.crud-modal .ant-picker {
+  width: 100%;
+}
+
+.crud-alert {
+  margin-bottom: 16px;
+}
+.crud-form-hint {
+  margin: -2px 0 4px;
+  color: #64778f;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* ------------------------------ 只读提示 ------------------------------ */
+
+.crud-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--amber);
+  font-size: 12.5px;
+}
+
+@media (max-width: 720px) {
+  .crud-modal .ant-modal-body {
+    max-height: 70vh;
+  }
+}

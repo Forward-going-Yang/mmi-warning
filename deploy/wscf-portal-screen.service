@@ -1,0 +1,25 @@
+[Unit]
+Description=WSCF portal screen (FastAPI + React big screen, :8502)
+After=network-online.target postgresql.service wscf-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xb
+Group=xb
+WorkingDirectory=/home/xb/wscf
+Environment=HOME=/home/xb
+Environment=WSCF_PORTAL_MODE=screen
+Environment=WSCF_PORTAL_WEB_DIST=/home/xb/wscf/web-dist/screen
+Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
+Environment=CUDA_VISIBLE_DEVICES=
+EnvironmentFile=/home/xb/wscf/config/portal.env
+ExecStart=/home/xb/wscf/.venv/bin/uvicorn app.portal.main:app --host 0.0.0.0 --port 8502
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+StandardOutput=append:/home/xb/wscf/logs/portal-screen.log
+StandardError=append:/home/xb/wscf/logs/portal-screen.err.log
+
+[Install]
+WantedBy=multi-user.target

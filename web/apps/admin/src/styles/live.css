@@ -1,0 +1,478 @@
+/* ============================================================
+   实时偏离监测（试验）页
+   - 校准 / 监测 / 最近记录三块；颜色沿用 styles.css 暗色主题变量
+   - 只展示「相对个人正常水平的偏离」：亢奋（橙红）/ 低落（蓝）/ 正常（绿）
+   ============================================================ */
+
+.live-page .ant-card {
+  background: linear-gradient(165deg, rgba(24, 35, 51, 0.82), rgba(13, 20, 32, 0.95));
+}
+
+.live-card {
+  height: 100%;
+}
+
+.live-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.live-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-session {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.live-help {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* ------------------------------ 校准 ------------------------------ */
+
+.live-calib {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.live-calib-count {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.live-calib-count strong {
+  font-size: 28px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-calib-count span {
+  font-size: 13px;
+}
+
+.live-calib-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-calib-status {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.live-ok {
+  color: var(--green);
+}
+
+.live-calib-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.live-calib-meta {
+  color: #5d7090;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-inline-alert {
+  border-radius: 10px;
+}
+
+.live-actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* ------------------------------ 大字结果 ------------------------------ */
+
+.live-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 168px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(36, 50, 71, 0.9);
+  background:
+    radial-gradient(420px 160px at 50% -30%, rgba(77, 163, 255, 0.12), transparent 70%),
+    rgba(9, 14, 23, 0.72);
+  text-align: center;
+  transition: background 240ms ease, border-color 240ms ease;
+}
+
+.live-big-label {
+  font-size: 62px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  color: #8ea0b8;
+  text-shadow: 0 0 26px rgba(77, 163, 255, 0.18);
+}
+
+.live-big-hint {
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.live-big-high {
+  border-color: rgba(255, 122, 69, 0.55);
+  background:
+    radial-gradient(460px 190px at 50% -20%, rgba(255, 122, 69, 0.24), transparent 72%),
+    rgba(26, 16, 12, 0.72);
+}
+.live-big-high .live-big-label {
+  color: #ff7a45;
+  text-shadow: 0 0 32px rgba(255, 122, 69, 0.55);
+}
+
+.live-big-low {
+  border-color: rgba(77, 163, 255, 0.55);
+  background:
+    radial-gradient(460px 190px at 50% -20%, rgba(77, 163, 255, 0.22), transparent 72%),
+    rgba(12, 20, 32, 0.72);
+}
+.live-big-low .live-big-label {
+  color: #4da3ff;
+  text-shadow: 0 0 32px rgba(77, 163, 255, 0.55);
+}
+
+.live-big-normal {
+  border-color: rgba(61, 220, 151, 0.5);
+  background:
+    radial-gradient(460px 190px at 50% -20%, rgba(61, 220, 151, 0.18), transparent 72%),
+    rgba(10, 24, 20, 0.72);
+}
+.live-big-normal .live-big-label {
+  color: #3ddc97;
+  text-shadow: 0 0 32px rgba(61, 220, 151, 0.5);
+}
+
+.live-big-idle {
+  border-style: dashed;
+}
+
+/* ------------------------------ 指标 ------------------------------ */
+
+.live-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.live-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(16, 24, 39, 0.72);
+  min-width: 0;
+}
+
+.live-metric-label {
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-metric-value {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-threshold-note {
+  color: #5d7090;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.live-top-features {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.live-top-title {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.live-sent-note {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------ 历史记录标签 ------------------------------ */
+
+.live-chip {
+  display: inline-block;
+  min-width: 54px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.live-chip-high {
+  color: #ff7a45;
+  background: rgba(255, 122, 69, 0.12);
+  border-color: rgba(255, 122, 69, 0.4);
+}
+
+.live-chip-low {
+  color: #4da3ff;
+  background: rgba(77, 163, 255, 0.12);
+  border-color: rgba(77, 163, 255, 0.4);
+}
+
+.live-chip-normal {
+  color: #3ddc97;
+  background: rgba(61, 220, 151, 0.1);
+  border-color: rgba(61, 220, 151, 0.35);
+}
+
+/* ------------------------------ 连续 VAD 状态条 ------------------------------ */
+
+.live-vad-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(16, 24, 39, 0.72);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.live-vad-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #5d7090;
+  box-shadow: 0 0 0 3px rgba(93, 112, 144, 0.15);
+  flex: none;
+}
+
+.live-vad-dot-listening {
+  background: #4da3ff;
+  box-shadow: 0 0 0 3px rgba(77, 163, 255, 0.18);
+  animation: live-vad-pulse 1.6s ease-in-out infinite;
+}
+
+.live-vad-dot-recording {
+  background: #ff7a45;
+  box-shadow: 0 0 0 3px rgba(255, 122, 69, 0.22);
+  animation: live-vad-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes live-vad-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-vad-state {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-vad-db,
+.live-vad-threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.live-vad-db .mono {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-vad-input {
+  width: 92px;
+}
+
+.live-vad-spec {
+  color: #64778f;
+  font-size: 12px;
+}
+
+.live-vad-skip {
+  color: var(--amber);
+  font-size: 12px;
+}
+
+/* ------------------------------ 响应式 ------------------------------ */
+
+@media (max-width: 1200px) {
+  .live-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------ 绑定设备（node_key） ------------------------------ */
+
+.live-device-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 18px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(520px 120px at 0% 0%, rgba(77, 163, 255, 0.12), transparent 70%),
+    linear-gradient(160deg, rgba(22, 32, 47, 0.82), rgba(13, 20, 32, 0.94));
+}
+
+.live-device-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.live-device-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.live-device-label .anticon {
+  color: var(--blue);
+}
+
+.live-device-select {
+  flex: 1;
+  min-width: 280px;
+  max-width: 620px;
+}
+
+.live-device-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.live-device-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.live-device-saved {
+  color: var(--green) !important;
+}
+
+.live-device-saved .anticon {
+  font-size: 12px;
+}
+
+.live-calib-device {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.live-action-hint {
+  color: var(--amber);
+  font-size: 12px;
+}
+
+/* ------------------------------ 设备基线列表 / 重置弹窗 ------------------------------ */
+
+.live-baseline-card .ant-card-head {
+  align-items: flex-start;
+}
+
+.live-baseline-row-active > td {
+  background: rgba(61, 220, 151, 0.06) !important;
+}
+
+.live-reset-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.live-reset-desc,
+.live-reset-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.live-reset-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-reset-hint {
+  color: #64778f;
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .live-calib {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .live-big-label {
+    font-size: 48px;
+  }
+
+  .live-metrics {
+    grid-template-columns: 1fr;
+  }
+}

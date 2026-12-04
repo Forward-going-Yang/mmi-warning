@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1250" viewBox="0 0 2040 1250">
+<defs><marker id="ah" markerWidth="11" markerHeight="9" refX="10" refY="4.5" orient="auto"><path d="M0,0 L11,4.5 L0,9 z" fill="#5b7aa6"/></marker></defs>
+<rect width="2040" height="1250" fill="#0b1220"/>
+<text x="60" y="52" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="700">WSCF 三幕技术流程</text>
+<text x="60" y="82" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16">第一幕 听见（关键词+声学） · 第二幕 听懂（语义+情绪） · 第三幕 听懂话外（黑话+时间+季节）</text>
+<text x="60" y="150" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">第一幕 听见：关键词 + 声学事件</text>
+<text x="60" y="176" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15">目标：从连续音频里挑出「有危险声音的片段」，不做语义</text>
+<text x="1760" y="150" fill="#3ddc97" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" text-anchor="end">✅ 已上线</text>
+<rect x="60" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#4da3ff" stroke-width="2"/>
+<rect x="70" y="202" width="6" height="108" rx="3" fill="#4da3ff"/>
+<text x="86" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">节点分片</text>
+<text x="86" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">PDM 16 kHz/16-bit</text>
+<text x="86" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">4 s 一片 HTTP ≈341 kbit/s</text>
+<rect x="377" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#3ddc97" stroke-width="2"/>
+<rect x="387" y="202" width="6" height="108" rx="3" fill="#3ddc97"/>
+<text x="403" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">滚动缓冲</text>
+<text x="403" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">每节点留 2 s 尾部</text>
+<text x="403" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">KWS 用 6 s 重叠窗</text>
+<line x1="337" y1="256" x2="373" y2="256" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="694" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#3ddc97" stroke-width="2"/>
+<rect x="704" y="202" width="6" height="108" rx="3" fill="#3ddc97"/>
+<text x="720" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">KWS</text>
+<text x="720" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">Zipformer 3.3M（wenetspeech）</text>
+<text x="720" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">拼音词表 248 · 阈值 0.25</text>
+<line x1="654" y1="256" x2="690" y2="256" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1011" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#3ddc97" stroke-width="2"/>
+<rect x="1021" y="202" width="6" height="108" rx="3" fill="#3ddc97"/>
+<text x="1037" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">AED</text>
+<text x="1037" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">PANNs CNN14 · 527→4 类</text>
+<text x="1037" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">min_conf 0.5 · Speech 当 VAD</text>
+<line x1="971" y1="256" x2="1007" y2="256" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1328" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#f5b83d" stroke-width="2"/>
+<rect x="1338" y="202" width="6" height="108" rx="3" fill="#f5b83d"/>
+<text x="1354" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">三分类门控</text>
+<text x="1354" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">keyword / acoustic 必报</text>
+<text x="1354" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">segment 有人声也报 · drop 丢弃</text>
+<line x1="1288" y1="256" x2="1324" y2="256" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1645" y="190" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff8f5d" stroke-width="2"/>
+<rect x="1655" y="202" width="6" height="108" rx="3" fill="#ff8f5d"/>
+<text x="1671" y="220" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">上报中心</text>
+<text x="1671" y="244" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">type=keyword|acoustic</text>
+<text x="1671" y="264" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">带音频 + kws[]/aed[]/speech_prob</text>
+<line x1="1605" y1="256" x2="1641" y2="256" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="60" y="430" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">第二幕 听懂：语义识别 + 情绪</text>
+<text x="60" y="456" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15">目标：知道这句话在什么语境里说、说话的人什么状态</text>
+<text x="1760" y="430" fill="#f5b83d" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" text-anchor="end">✅ 已上线  ⚠ 语境门控只覆盖硬信号路</text>
+<rect x="60" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#f5b83d" stroke-width="2"/>
+<rect x="70" y="482" width="6" height="108" rx="3" fill="#f5b83d"/>
+<text x="86" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">整句转写</text>
+<text x="86" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">FunASR SenseVoice-Small</text>
+<text x="86" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">CPU · 中文 · ITN</text>
+<rect x="377" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#f5b83d" stroke-width="2"/>
+<rect x="387" y="482" width="6" height="108" rx="3" fill="#f5b83d"/>
+<text x="403" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">情绪识别</text>
+<text x="403" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">emotion2vec_plus_base</text>
+<text x="403" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">只认 angry/fearful · ≥0.85</text>
+<line x1="337" y1="536" x2="373" y2="536" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="694" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#f5b83d" stroke-width="2"/>
+<rect x="704" y="482" width="6" height="108" rx="3" fill="#f5b83d"/>
+<text x="720" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">三员投票</text>
+<text x="720" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">Qwen2.5-7B-Instruct-AWQ</text>
+<text x="720" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">语义/感知/反误报 · 3 persona</text>
+<line x1="654" y1="536" x2="690" y2="536" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1011" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff8f5d" stroke-width="2"/>
+<rect x="1021" y="482" width="6" height="108" rx="3" fill="#ff8f5d"/>
+<text x="1037" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">语境门控</text>
+<text x="1037" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">影视/新闻/歌词/否定/转述</text>
+<text x="1037" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">→ 降级为弱线索（⚠ 两级词表未覆盖）</text>
+<line x1="971" y1="536" x2="1007" y2="536" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1328" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff5d5d" stroke-width="2"/>
+<rect x="1338" y="482" width="6" height="108" rx="3" fill="#ff5d5d"/>
+<text x="1354" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">定级</text>
+<text x="1354" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">L1词10 / L2词5 / 情绪2</text>
+<text x="1354" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">300 s 窗口 ≥10 推送 · 硬信号直通 L1</text>
+<line x1="1288" y1="536" x2="1324" y2="536" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1645" y="470" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff5d5d" stroke-width="2"/>
+<rect x="1655" y="482" width="6" height="108" rx="3" fill="#ff5d5d"/>
+<text x="1671" y="500" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">处置</text>
+<text x="1671" y="524" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">L1 推送+签收 / L2 留档</text>
+<text x="1671" y="544" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">L3 仅负面情绪留档 · 满 5 次升 L1</text>
+<line x1="1605" y1="536" x2="1641" y2="536" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="60" y="710" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">第三幕 听懂话外：黑话 + 时间 + 季节</text>
+<text x="60" y="736" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15">目标：词面正常但语境不对的信息（暗语、夜间、季节性场景）</text>
+<text x="1760" y="710" fill="#ff8f5d" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" text-anchor="end">✅ 黑话  ⚠ 时间未参与演示定级  ❌ 季节未实现</text>
+<rect x="60" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#4da3ff" stroke-width="2"/>
+<rect x="70" y="762" width="6" height="108" rx="3" fill="#4da3ff"/>
+<text x="86" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">bge-m3 编码</text>
+<text x="86" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">768 维向量 · CPU</text>
+<text x="86" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">词条/句子编码</text>
+<rect x="377" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#4da3ff" stroke-width="2"/>
+<rect x="387" y="762" width="6" height="108" rx="3" fill="#4da3ff"/>
+<text x="403" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">FAISS 检索</text>
+<text x="403" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">内积 top5 · 语义门 0.82</text>
+<text x="403" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">原词出现 vs 语义兜底</text>
+<line x1="337" y1="816" x2="373" y2="816" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="694" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff8f5d" stroke-width="2"/>
+<rect x="704" y="762" width="6" height="108" rx="3" fill="#ff8f5d"/>
+<text x="720" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">黑话探针</text>
+<text x="720" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">15 条（开饭/老地方/上山…）</text>
+<text x="720" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">只放行不计分，交语义判断</text>
+<line x1="654" y1="816" x2="690" y2="816" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1011" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff8f5d" stroke-width="2"/>
+<rect x="1021" y="762" width="6" height="108" rx="3" fill="#ff8f5d"/>
+<text x="1037" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">时间语境</text>
+<text x="1037" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">夜间词表 + 作息窗口</text>
+<text x="1037" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">lights_out/wake 默认 21:00–06:00</text>
+<line x1="971" y1="816" x2="1007" y2="816" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1328" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff8f5d" stroke-width="2"/>
+<rect x="1338" y="762" width="6" height="108" rx="3" fill="#ff8f5d"/>
+<text x="1354" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">时段修正</text>
+<text x="1354" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">allowed_hours 短语级窗口</text>
+<text x="1354" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">时段内降档 · 时段外仅弱线索升 L2</text>
+<line x1="1288" y1="816" x2="1324" y2="816" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1645" y="750" width="275" height="132" rx="10" fill="#121c2c" stroke="#ff5d5d" stroke-width="2"/>
+<rect x="1655" y="762" width="6" height="108" rx="3" fill="#ff5d5d"/>
+<text x="1671" y="780" fill="#e9eff8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">季节</text>
+<text x="1671" y="804" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">❌ 当前无实现</text>
+<text x="1671" y="824" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">扩展：季节性作息 + 季节词表/事件</text>
+<line x1="1605" y1="816" x2="1641" y2="816" stroke="#5b7aa6" stroke-width="2.5" marker-end="url(#ah)"/>
+<text x="60" y="1010" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">第一幕：等长分片 + 2 s 重叠窗，保证不把词切丢；AED 用同一遍推理的 Speech 概率当 VAD，不新增模型。</text>
+<text x="60" y="1036" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">第二幕：演示模式定级是加分制，三员投票只做「≥2 票 → 至少 L2」兜底；投票直接定级只在非演示模式生效。</text>
+<text x="60" y="1062" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">第三幕：黑话命中 + 时段异常 → 至少 L2 的规则在演示模式下被跳过（slang_time_risk 仅非 demo 生效），需打开才演示得出来。</text>
+<text x="60" y="1088" fill="#8ea0b8" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13">季节：代码里没有 season 概念；建议把季节写进作息配置（夏季/冬季作息）+ 季节词表，作为 time_context 的扩展维度。</text>
+</svg>

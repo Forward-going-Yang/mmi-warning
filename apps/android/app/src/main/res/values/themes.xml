@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 基于 Material3 的浅色/深色自适应主题，无 ActionBar（界面自己画标题） -->
+    <style name="Theme.WscfPush" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/wscf_primary</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="android:statusBarColor">@color/wscf_primary_dark</item>
+        <item name="android:windowBackground">@color/wscf_bg</item>
+    </style>
+</resources>

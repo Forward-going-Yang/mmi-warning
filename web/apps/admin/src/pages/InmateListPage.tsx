@@ -1,0 +1,291 @@
+import { useState } from "react";
+import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tag } from "antd";
+import type { TableColumnsType } from "antd";
+import { PlusOutlined, SearchOutlined, UserOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { ApiError } from "@wscf/shared";
+import type { DeviceBrief, InmateWithDevices } from "@wscf/shared";
+import { PageHeader } from "../components/PageHeader";
+import { ErrorAlert } from "../components/ErrorAlert";
+import { emptyLocale } from "../components/EmptyState";
+import { InmateDrawer } from "../components/InmateDrawer";
+import { InmateFormModal } from "../components/InmateFormModal";
+import { LevelBadge, PersonCell, RiskBadge, UnreadCount } from "../components/badges";
+import { useAreas } from "../hooks/useAreas";
+import { getUser } from "../lib/auth";
+import { joinRoom } from "../lib/labels";
+import { deleteInmate, errorMessage, fetchInmates, isForbidden } from "../lib/portal";
+import "../styles/crud.css";
+
+interface EditorState {
+  mode: "create" | "edit";
+  inmate: InmateWithDevices | null;
+}
+
+export function InmateListPage() {
+  const queryClient = useQueryClient();
+  const { message } = AntdApp.useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialAreaId = searchParams.get("area_id") ?? undefined;
+  const initialKeyword = searchParams.get("q") ?? "";
+
+  const [areaId, setAreaId] = useState<string | undefined>(initialAreaId);
+  const [inputValue, setInputValue] = useState(initialKeyword);
+  const [keyword, setKeyword] = useState(initialKeyword);
+  const [activeInmateId, setActiveInmateId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+
+  const role = getUser()?.role;
+  const canWrite = role === "root" || role === "leader";
+
+  const areasQuery = useAreas();
+
+  const inmatesQuery = useQuery({
+    queryKey: ["inmates", "list", areaId ?? "", keyword],
+    queryFn: ({ signal }) => fetchInmates({ q: keyword, area_id: areaId }, signal),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (inmate: InmateWithDevices) => deleteInmate(inmate.inmate_id),
+    onSuccess: (_result, inmate) => {
+      message.success("已删除犯人「" + inmate.name + "」");
+      void queryClient.invalidateQueries({ queryKey: ["inmates"] });
+      void queryClient.invalidateQueries({ queryKey: ["inmate"] });
+      void queryClient.invalidateQueries({ queryKey: ["areas"] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && (error.code === "E_INMATE_HAS_DEVICE" || error.status === 409)) {
+        message.error("该犯人仍绑定设备，请先在设备管理解绑");
+        return;
+      }
+      message.error(
+        isForbidden(error)
+          ? "当前账号为只读权限（officer 仅可查看），无法删除犯人"
+          : errorMessage(error),
+      );
+    },
+  });
+
+  const items = inmatesQuery.data?.items ?? [];
+  const total = inmatesQuery.data?.total ?? items.length;
+  const unreadTotal = items.reduce((sum, inmate) => sum + inmate.unread_count, 0);
+  const highRiskCount = items.filter((inmate) => inmate.risk_level === "high").length;
+
+  const areaOptions = (areasQuery.data?.items ?? []).map((area) => ({ value: area.area_id, label: area.name }));
+
+  const syncSearchParams = (nextAreaId: string | undefined, nextKeyword: string) => {
+    const params = new URLSearchParams();
+    if (nextAreaId) params.set("area_id", nextAreaId);
+    if (nextKeyword) params.set("q", nextKeyword);
+    setSearchParams(params, { replace: true });
+  };
+
+  const handleAreaChange = (value?: string) => {
+    setAreaId(value);
+    syncSearchParams(value, keyword);
+  };
+
+  const handleSearch = (value: string) => {
+    const next = value.trim();
+    setInputValue(next);
+    setKeyword(next);
+    syncSearchParams(areaId, next);
+  };
+
+  const handleReset = () => {
+    setAreaId(undefined);
+    setInputValue("");
+    setKeyword("");
+    syncSearchParams(undefined, "");
+  };
+
+  const columns: TableColumnsType<InmateWithDevices> = [
+    {
+      title: "编号",
+      dataIndex: "inmate_no",
+      width: 110,
+      render: (value: string) => <span className="mono">{value}</span>,
+    },
+    { title: "姓名", dataIndex: "name", width: 120, render: (value: string) => <PersonCell name={value} /> },
+    {
+      title: "监区",
+      dataIndex: "area_name",
+      width: 110,
+      render: (value: string | null) => value || <span className="muted">-</span>,
+    },
+    {
+      title: "监室",
+      key: "room",
+      width: 130,
+      render: (_, record) => joinRoom(record.room, record.bed),
+    },
+    {
+      title: "罪名",
+      dataIndex: "crime",
+      ellipsis: true,
+      render: (value: string | null) => value || <span className="muted">-</span>,
+    },
+    {
+      title: "风险",
+      dataIndex: "risk_level",
+      width: 100,
+      render: (value: string | null) => <RiskBadge level={value} />,
+    },
+    {
+      title: "设备",
+      dataIndex: "devices",
+      width: 80,
+      align: "right",
+      render: (value: DeviceBrief[]) => value.length,
+    },
+    {
+      title: "等级",
+      dataIndex: "last_level",
+      width: 90,
+      render: (value: InmateWithDevices["last_level"]) => <LevelBadge level={value} compact />,
+    },
+    {
+      title: "未读",
+      dataIndex: "unread_count",
+      width: 80,
+      align: "right",
+      render: (value: number) => <UnreadCount count={value} />,
+    },
+    {
+      title: "操作",
+      key: "action",
+      width: canWrite ? 200 : 80,
+      align: "right",
+      render: (_, record) => (
+        <span className="crud-actions" onClick={(event) => event.stopPropagation()}>
+          {canWrite ? (
+            <Button type="link" size="small" onClick={() => setEditor({ mode: "edit", inmate: record })}>
+              编辑
+            </Button>
+          ) : null}
+          <Button type="link" size="small" onClick={() => setActiveInmateId(record.inmate_id)}>
+            详情
+          </Button>
+          {canWrite ? (
+            <Popconfirm
+              title={"删除犯人「" + record.name + "」"}
+              description="仍绑定设备的犯人无法删除，确认继续？"
+              okText="删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => removeMutation.mutate(record)}
+            >
+              <Button
+                type="link"
+                size="small"
+                danger
+                loading={removeMutation.isPending && removeMutation.variables?.inmate_id === record.inmate_id}
+              >
+                删除
+              </Button>
+            </Popconfirm>
+          ) : null}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="page-stack">
+      <PageHeader
+        title="犯人管理"
+        subtitle={
+          <>
+            <span>共 {total} 名犯人</span>
+            <span className={highRiskCount > 0 ? "danger" : ""}>高风险 {highRiskCount} 人</span>
+            <span className={unreadTotal > 0 ? "danger" : ""}>未读消息 {unreadTotal} 条</span>
+            <span>点击行查看详情 / 绑定设备 / 最近消息与判断</span>
+            <span className={canWrite ? "" : "crud-readonly"}>
+              {canWrite ? "当前角色可新增 / 编辑 / 删除犯人" : "当前账号为只读权限，仅可查看"}
+            </span>
+          </>
+        }
+        extra={
+          canWrite ? (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ mode: "create", inmate: null })}>
+              新增犯人
+            </Button>
+          ) : (
+            <Tag>只读账号</Tag>
+          )
+        }
+      />
+      <div className="panel">
+        <div className="panel-head">
+          <span className="panel-title">
+            <UserOutlined /> 犯人列表
+            <span className="count">共 {total} 人</span>
+          </span>
+        </div>
+        <div className="filter-bar">
+          <Select
+            className="filter-select"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder="全部监区"
+            value={areaId}
+            options={areaOptions}
+            loading={areasQuery.isLoading}
+            onChange={handleAreaChange}
+          />
+          <Input
+            className="filter-search"
+            allowClear
+            value={inputValue}
+            prefix={<SearchOutlined className="muted" />}
+            placeholder="搜索编号 / 姓名 / 罪名"
+            onChange={(event) => setInputValue(event.target.value)}
+            onPressEnter={() => handleSearch(inputValue)}
+            onClear={() => handleSearch("")}
+          />
+          <Button type="primary" onClick={() => handleSearch(inputValue)}>
+            查询
+          </Button>
+          {areaId || keyword ? (
+            <Button type="link" onClick={handleReset}>
+              清除筛选
+            </Button>
+          ) : null}
+        </div>
+        {inmatesQuery.isError ? (
+          <ErrorAlert error={inmatesQuery.error} onRetry={() => inmatesQuery.refetch()} title="犯人列表加载失败" />
+        ) : null}
+        <Table<InmateWithDevices>
+          rowKey="inmate_id"
+          columns={columns}
+          dataSource={items}
+          loading={inmatesQuery.isLoading}
+          pagination={false}
+          locale={emptyLocale(areaId || keyword ? "没有匹配的犯人" : "暂无犯人数据")}
+          scroll={{ x: canWrite ? 1120 : 1000 }}
+          rowClassName="clickable-row"
+          onRow={(record) => ({ onClick: () => setActiveInmateId(record.inmate_id) })}
+        />
+      </div>
+
+      <InmateDrawer inmateId={activeInmateId} open={Boolean(activeInmateId)} onClose={() => setActiveInmateId(null)} />
+
+      <InmateFormModal
+        open={Boolean(editor)}
+        mode={editor?.mode ?? "create"}
+        inmate={editor?.inmate ?? null}
+        areaOptions={areaOptions}
+        areaLoading={areasQuery.isLoading}
+        onClose={() => setEditor(null)}
+        onSaved={() => {
+          setEditor(null);
+          void queryClient.invalidateQueries({ queryKey: ["inmates"] });
+          void queryClient.invalidateQueries({ queryKey: ["inmate"] });
+          void queryClient.invalidateQueries({ queryKey: ["areas"] });
+        }}
+      />
+    </div>
+  );
+}

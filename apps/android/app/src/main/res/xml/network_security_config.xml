@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  局域网演示环境：允许明文 HTTP（默认中心地址 http://192.168.1.142:8080）。
+  生产环境务必改成 HTTPS：
+    1) 中心上 TLS（反向代理，或 uvicorn 的 ssl-keyfile / ssl-certfile 参数）；
+    2) App 里把服务器地址改成 https 开头；
+    3) 把下面 base-config 的 cleartextTrafficPermitted 改为 false。
+  如果用了自签证书，需要在 trust-anchors 里加 certificates 节点指向 @raw 下的 CA；
+  或直接用系统信任的证书（推荐）。详见 README「安全与待确认项」。
+
+  注意：XML 注释内不允许出现连续两个短横线，所以参数名不要带双横线写法。
+-->
+<network-security-config>
+    <!-- 默认对所有地址放行明文（仅限内网演示） -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- 显式列出演示用的局域网地址，方便一眼看出允许了谁 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.1.142</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

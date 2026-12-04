@@ -1,0 +1,230 @@
+# 历史备份（旧版 227 条，2026-11-29 起不再使用）
+# 现行词表：config/keywords.zh.txt（233 条，两级：L1=10分 / L2=5分）
+
+j iù m ìng @救命
+j iù m ìng a @救命啊
+j iù j iù w ǒ @救救我
+k uài j iù w ǒ @快救我
+l ái r én @来人
+l ái r én a @来人啊
+k uài l ái r én @快来人
+y ǒu r én m a @有人吗
+y ǒu m éi y ǒu r én @有没有人
+b āng b āng w ǒ @帮帮我
+k uài b āng w ǒ @快帮我
+q iú q iú n ǐ @求求你
+q iú n ǐ l e @求你了
+k uài b ào j ǐng @快报警
+b ào j ǐng @报警
+j iào r én @叫人
+k uài j iào r én @快叫人
+j iào y ī sh ēng @叫医生
+k uài g uò l ái @快过来
+w ǒ b ù x íng l e @我不行了
+ch ēng b ú zh ù l e @撑不住了
+k uài j iù w ǒ ch ū q ù @快救我出去
+j iù h uǒ @救火
+k uài l ái j iù r én @快来救人
+k uài d iǎn l ái r én @快点来人
+k uài j iù m ìng @快救命
+k uài l ái b āng m áng @快来帮忙
+k uài d ǎ d iàn h uà @快打电话
+d ǎ y ī y ī l íng @打一一零
+d ǎ y ī èr l íng @打一二零
+sh uí j iù w ǒ @谁救我
+k uài h ǎn r én @快喊人
+j iù w ǒ a @救我啊
+b āng w ǒ j iào r én @帮我叫人
+k uài g uò l ái b āng m áng @快过来帮忙
+y ǒu r én m a y ǒu r én m a @有人吗有人吗
+k uài b ào j ǐng a @快报警啊
+j iào r én j iù m ìng @叫人救命
+b ié d ǎ l e @别打了
+b ié d ǎ w ǒ @别打我
+b ié d ǎ t ā @别打他
+b ié t ī l e @别踢了
+d ǎ s ǐ r én l e @打死人了
+d ǎ s ǐ w ǒ l e @打死我了
+d ǎ s ǐ t ā @打死他
+sh ā r én l e @杀人了
+y ào sh ā w ǒ @要杀我
+f àng k āi w ǒ @放开我
+f àng k āi t ā @放开他
+s ōng sh ǒu @松手
+zh ù sh ǒu @住手
+b ié d òng @别动
+b ié g uò l ái @别过来
+b ú y ào g uò l ái @不要过来
+n ǐ b ié g uò l ái @你别过来
+g ǔn k āi @滚开
+d ǎ q ǐ l ái l e @打起来了
+y ǒu r én d ǎ j ià @有人打架
+ch ū r én m ìng l e @出人命了
+j iàn x uè l e @见血了
+l iú x iě l e @流血了
+n òng s ǐ n ǐ @弄死你
+d ǎ s ǐ n ǐ @打死你
+z òu s ǐ n ǐ @揍死你
+b ié z òu w ǒ @别揍我
+b ié t uī w ǒ @别推我
+n ǐ g ǎn @你敢
+n ǐ g ǎn d òng @你敢动
+w ǒ c uò l e @我错了
+r áo l e w ǒ @饶了我
+b ié sh ā w ǒ @别杀我
+b ié p èng w ǒ @别碰我
+b ié q iǎng w ǒ @别抢我
+b ǎ d āo f àng x ià @把刀放下
+f àng x ià d āo @放下刀
+t ā n á d āo @他拿刀
+y ǒu d āo @有刀
+b ié t ī w ǒ @别踢我
+b ié q iā w ǒ @别掐我
+q iā w ǒ b ó z i @掐我脖子
+ch uài w ǒ @踹我
+t ā d ǎ w ǒ @他打我
+t ā m en d ǎ w ǒ @他们打我
+d ǎ w ǒ t óu @打我头
+n á g ùn z i @拿棍子
+y ǒu g ùn z i @有棍子
+y ǒu t iě q ì @有铁器
+b ié y òng d āo @别用刀
+k uài l án zh ù @快拦住
+b ié r àng t ā d ǎ @别让他打
+t ā d òng sh ǒu l e @他动手了
+b ǎ w ǒ àn d ào @把我按倒
+q iā b ó z i @掐脖子
+l ēi w ǒ b ó z i @勒我脖子
+w ǒ b ù x iǎng h uó l e @我不想活了
+x iǎng s ǐ @想死
+w ǒ x iǎng s ǐ @我想死
+q ù s ǐ @去死
+r àng w ǒ s ǐ @让我死
+z ì sh ā @自杀
+w ǒ y ào z ì sh ā @我要自杀
+t iào l óu @跳楼
+t iào x ià q ù @跳下去
+g ē w àn @割腕
+sh àng d iào @上吊
+y ī l iǎo b ǎi l iǎo @一了百了
+h uó zh e m éi y ì s i @活着没意思
+h uó zh e t ài l èi @活着太累
+s ǐ l e s uàn l e @死了算了
+j ié sh ù sh ēng m ìng @结束生命
+y í sh ū @遗书
+y í y án @遗言
+y ǒng b ié @永别
+j iě t uō @解脱
+x ún s ǐ @寻死
+b ù x iǎng h uó @不想活
+b ù r ú s ǐ l e @不如死了
+b ié l án w ǒ @别拦我
+r àng w ǒ s ǐ b a @让我死吧
+w ǒ q ù s ǐ @我去死
+w ǒ q ù t iào l óu @我去跳楼
+w ǒ x iǎng t iào l óu @我想跳楼
+w ǒ y ào s ǐ l e @我要死了
+h uó zh e m éi y ì y ì @活着没意义
+b ù r ú q ù s ǐ @不如去死
+w ǒ x iǎng j ié sh ù @我想结束
+b ié z ài g uǎn w ǒ @别再管我
+w ǒ z ǒu l e s uàn l e @我走了算了
+y í sh ū x iě h ǎo l e @遗书写好了
+w ǒ sh àng d iào l e @我上吊了
+w ǒ g ē w àn l e @我割腕了
+w ǒ t ūn y ào l e @我吞药了
+ch ī y ào l e @吃药了
+w ǒ h ē y ào l e @我喝药了
+w ǒ h ài p à @我害怕
+h ǎo p à @好怕
+b ié sh āng h ài w ǒ @别伤害我
+w ǒ b ù g ǎn l e @我不敢了
+f àng g uò w ǒ @放过我
+w ǒ h ěn p à @我很怕
+b ié d ǎ w ǒ l iǎn @别打我脸
+b ié d ǎ w ǒ t óu @别打我头
+w ǒ b ù g ǎn sh uō @我不敢说
+b ié b ī w ǒ @别逼我
+w ǒ sh òu b ù l iǎo l e @我受不了了
+b ēng k uì l e @崩溃了
+b ié x ià w ǒ @别吓我
+w ǒ p à @我怕
+b ié g uò l ái b ié g uò l ái @别过来别过来
+w ǒ p à t ā @我怕他
+t ā w ēi x ié w ǒ @他威胁我
+t ā q iā w ǒ @他掐我
+b ié l ēi s ǐ w ǒ @别勒死我
+w ǒ k uài b ù x íng l e @我快不行了
+ch uǎn b ù sh àng q ì @喘不上气
+w ǒ h ài p à t ā @我害怕他
+w ǒ b ù g ǎn sh uì @我不敢睡
+w ǒ p à b èi sh ā @我怕被杀
+zh áo h uǒ l e @着火了
+q ǐ h uǒ l e @起火了
+m ào y ān l e @冒烟了
+b ào zh à l e @爆炸了
+y ǒu r én d ǎo x ià @有人倒下
+y ǒu r én y ūn d ǎo @有人晕倒
+y ǒu r én ch ōu l e @有人抽了
+f àn b ìng l e @犯病了
+t ù x iě l e @吐血了
+k uài j iù r én @快救人
+j iào j iù h ù ch ē @叫救护车
+ch ù d iàn l e @触电了
+l òu d iàn l e @漏电了
+m éi q ì l òu l e @煤气漏了
+sh āo q ǐ l ái l e @烧起来了
+k uài p ǎo @快跑
+zh áo h uǒ l e k uài p ǎo @着火了快跑
+y ān h ěn d à @烟很大
+h uǒ h ěn d à @火很大
+k uài m iè h uǒ @快灭火
+zh áo h uǒ l a @着火啦
+y ǒu j iāo w èi @有焦味
+d uǎn l ù l e @短路了
+y ǒu r én ch ù d iàn @有人触电
+sh āo zh e l e @烧着了
+k uài q ù m iè h uǒ @快去灭火
+y uè y ù @越狱
+t áo p ǎo @逃跑
+y ǒu r én t áo p ǎo @有人逃跑
+c áng d ōng x ī @藏东西
+c áng d āo @藏刀
+n á d āo @拿刀
+j iàn x uè @见血
+ch ū x iě l e @出血了
+zh uāng b ìng @装病
+y ǒu r én sh òu sh āng @有人受伤
+b ào g ào g uǎn j iào @报告管教
+b ào g ào d uì zh ǎng @报告队长
+g uǎn j iào j iù w ǒ @管教救我
+ch ū sh ì l e @出事了
+ch ū d à sh ì l e @出大事了
+k uài l ái r én a @快来人啊
+t ā y ào sh ā w ǒ @他要杀我
+y ǒu r én y ào sh ā w ǒ @有人要杀我
+w ǒ b ù h uó l e @我不活了
+d ǎ j ià l e @打架了
+y ǒu r én d ǎ r én @有人打人
+k uài l án zh e @快拦着
+b ié r àng t ā p ǎo @别让他跑
+j ǔ b ào @举报
+y ǒu r én c áng d āo @有人藏刀
+y ǒu r én z ài ch uán d ōng x ī @有人在传东西
+y ǒu r én q iào m én @有人撬门
+q iào s uǒ @撬锁
+z á m én @砸门
+zh uàng m én @撞门
+y ǒu r én sh àng d iào @有人上吊
+y ǒu r én z ì sh ā @有人自杀
+f ā x iàn y í sh ū @发现遗书
+y ǒu r én t áo @有人逃
+y uè y ù l e @越狱了
+f ān q iáng @翻墙
+w ǒ y ào b ào g ào zh èng f ǔ @我要报告政府
+w ǒ y ào j iàn g uǎn j iào @我要见管教
+b ào g ào j ǐng g uān @报告警官
+w ǒ y ào j ǔ b ào @我要举报
+y ǒu r én x ī d ú @有人吸毒
+y ǒu w éi j ìn p ǐn @有违禁品
+t ā z ài c áng d ōng x ī @他在藏东西

@@ -1,0 +1,170 @@
+# WSCF 边缘服务配置（复制为 edge.yaml 后按现场修改）
+# 复制：cp edge.yaml.example edge.yaml
+# 键名对齐 docs/deployment.md §5.2；扩展键在下方注释说明。
+# 相对路径按“启动进程的工作目录”解析，systemd 使用 WorkingDirectory=/home/uw/wscf。
+# 密钥不写在本文件：见 crypto.key_env 与 ~/.config/wscf/edge.env（systemd EnvironmentFile）。
+
+# 中心上报地址（只允许内网/回环；公网 IP 需 reporter.allow_public_ip 显式放行）
+center_url: http://192.168.1.142:8080
+# 感知节点编号（事件 node_id）
+node_id: cell-07-bed-01
+# 边缘盒编号（事件 box_id，同时用于 clip_ref 与 event_id 前缀）
+box_id: BOX01
+
+audio:
+  # none：只收节点 HTTP 上传（现场/演示都用这个，避免回放假音频掩盖真实节点）
+  # file：循环读 wav（离线演示/批处理）；mic：USB 采集设备实时输入
+  source: none
+  # 文件模式：wav 路径、目录或通配符；--once 只处理第一个匹配文件
+  input: "demo-inputs/audio/*.wav"
+  # 麦克风 ALSA 设备：arecord -l 中 card 1 / device 0 即 hw:1,0
+  device: hw:1,0
+  # mic 后端：arecord（默认，零额外依赖）或 sounddevice（需 pip --user sounddevice）
+  mic_backend: arecord
+  # 固定 16 kHz；KWS/AED 模型均按 16 kHz 训练，改这个值会被配置校验拒绝
+  sample_rate: 16000
+  # 文件模式是否循环播放（常驻演示 true；--once 强制 false）
+  loop: true
+  # 文件模式是否按真实时间节奏送帧（演示 true；批处理 false）
+  realtime: false
+
+kws:
+  enabled: true
+  # sherpa-onnx KWS zipformer wenetspeech 3.3M 模型目录
+  model_dir: "~/wscf/models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+  # 关键词文件：每行“拼音 token 序列 @中文显示词”，token 需在模型 tokens.txt 中
+  keywords: config/keywords.zh.txt
+  # 模型文件名前缀（另可为 epoch-99-avg-1-chunk-16-left-64）
+  model_prefix: epoch-12-avg-2-chunk-16-left-64
+  # 使用 *.int8.onnx（体积/速度优先，精度略降）
+  int8: false
+  provider: cpu
+  # 实测（2026-11-26）：单线程与双线程吞吐相同（≈5 片段/s/核），
+  # 单线程只占 1 核，多路并发时每路约 0.07–0.16 核，因此默认用 1。
+  num_threads: 1
+  # 关键词加权分：越大越容易进入 beam
+  keywords_score: 1.0
+  # 触发阈值：越大越难触发（0~1）
+  keywords_threshold: 0.25
+  max_active_paths: 4
+  num_trailing_blanks: 1
+  # sherpa-onnx 2.0.3 的 get_result() 不返回后验分，kws[].conf 取该标称值
+  default_conf: 0.8
+  # chunk-16/left-64 模型的大致检测滞后，用于估算 kws[].offset_ms
+  detection_latency_ms: 640
+
+aed:
+  enabled: true
+  # PANNs CNN14（AudioSet mAP=0.431，Apache-2.0）ONNX 模型；填目录会自动找 model.onnx
+  # 模型输入 32 kHz 波形、图内含 64 维 log-mel 前端；边缘 16 kHz 采集由引擎内部 2 倍重采样
+  # 实测（2026-11-26）：权重 327 MB；4 s 片段 4 线程 ≈295 ms（2 线程 ≈366 ms）
+  model: "~/wscf/models/panns-cnn14-audioset/model.onnx"
+  # AudioSet 527 类标签；留空则取 model 同目录 class_labels_indices.csv
+  labels: ""
+  # 滑窗步长；窗长固定 960 ms
+  hop_ms: 300
+  top_k: 10
+  # 低于该置信度不写入 aed[]；必须与中心 acoustic_hit 阈值（>=0.5）一致，
+  # 否则 0.35~0.49 会出现"边缘命中、中心不算证据"的死区。叮当类内部用 0.30（只记日志）
+  min_conf: 0.5
+  provider: cpu
+  num_threads: 4
+  # 只分析快通道前 4 s，避免 60 s 长片段阻塞采集线程（阻塞 >2.4 s 会丢音频）
+  # ingest 上传路径会在调用期间临时放宽到 30 s，不影响这里
+  max_audio_s: 4.0
+
+cache:
+  # 加密缓存目录（片段 + 断线事件），建议绝对路径；默认相对仓库根目录
+  dir: data/cache
+  # 滚动清理天数（C-06 要求 7 天）
+  retain_days: 7
+  # 兼容 docs/deployment.md §5.2 的旧键名 cache.key_env，可在此写密钥变量名；
+  # 推荐使用下方 crypto.key_env。两者同时存在时以 crypto.key_env 为准。
+  # key_env: WSCF_CACHE_KEY
+
+crypto:
+  # AES-256-GCM 密钥所在环境变量名；密钥缺失或长度不符时服务拒绝启动
+  key_env: WSCF_CACHE_KEY
+
+trigger:
+  # 能量帧长；采集块长与之一致
+  frame_ms: 30
+  # 预录/触发后时长，快通道共 4 s
+  pre_roll_s: 2.0
+  post_roll_s: 2.0
+  # 持续超释放门限时续传，最长 60 s 封顶
+  max_clip_s: 60.0
+  # 噪声地板 = 最近 floor_window_s 内 RMS dB 的 P20
+  noise_floor_percentile: 20
+  floor_window_s: 5.0
+  # 素材开始时安静帧不足 0.5 s，用该值作初始地板
+  initial_floor_db: -55.0
+  # 触发门限 = 地板 + open_db（建议 6~12 dB）
+  open_db: 10.0
+  # 释放门限 = 地板 + close_db，必须小于 open_db（双门限迟滞）
+  close_db: 6.0
+  # 连续超过触发门限的帧数（3~5）
+  trigger_frames: 4
+  # 连续低于释放门限的帧数后收尾（15 帧 × 30 ms = 0.45 s）
+  release_frames: 15
+
+reporter:
+  # 事件是否附带音频（中心 ASR/情绪/黑话/转写全靠它；关闭则中心只能看到元数据）
+  upload_audio: true
+  timeout_s: 5.0
+  # 发送尝试次数（含首次）；仅网络错误与 5xx/408/425/429 重试
+  retries: 3
+  backoff_s: 1.0
+  # 默认只允许内网/回环中心地址
+  allow_public_ip: false
+  # 网络不可达/5xx 的事件写入加密 outbox，恢复后按时间补发
+  outbox_enabled: true
+  outbox_max: 500
+  # 补发检查周期（秒）
+  flush_interval_s: 300
+
+# 只允许一个 ingest: 段（YAML 重复键会被后者静默覆盖，改这里才生效）
+ingest:
+  # 边缘三分类门控：关键词/声学命中 → 上报；只有人声（Speech 概率 >= 0.30）→ 也上报，
+  # 供中心做转写/情绪/黑话；纯静音在边缘丢弃。关掉它 = 中心的 L3（仅负面情绪）永远没输入。
+  report_all: true
+  # 节点音频接入服务（python3 -m edge.ingest_server）开关；关闭时该服务拒绝启动
+  enabled: true
+  # 监听地址；0.0.0.0 表示对边缘内网开放，只给本机模拟节点用可改 127.0.0.1
+  host: 0.0.0.0
+  # 监听端口；模拟节点脚本默认连 http://127.0.0.1:8765
+  port: 8765
+  # 单个请求体上限（字节），默认 4 MiB；超过返回 413
+  max_bytes: 4194304
+  # 来源 IP 白名单（CIDR）。默认本机回环 + 192.168.1.0/24 节点网段
+  allow_cidrs:
+    - 127.0.0.1/32
+    - 192.168.1.0/24
+  # 线程模型：true=整个请求串行（含解码，默认）；false=解码可并行、识别链路仍串行
+  # （sherpa-onnx 引擎与 EdgeService 计数器非线程安全，handle_segment 始终串行）
+  serialize: true
+  # 两级回传：节点首传 4 秒，命中后续传，最长 60 秒（节点必须声明 supports_continuation）
+  # continuation_ttl_s 要 >= 节点续传最长耗时（默认 65 秒）
+  # 注意：report_all=true 时不再挂起等续传（收到即报），节点侧用持续分片模式即可。
+  continuation_enabled: true
+  continuation_max_s: 60.0
+  continuation_ttl_s: 65.0
+  continuation_max_pending: 32
+
+inference:
+  # 识别线程模型（2026-11-27 修复「采集缓冲吃满丢音频」）：
+  # true=采集线程只读块/触发/入队，KWS/AED/缓存/上报由独立推理线程消费；
+  # false=回退旧行为（识别在采集线程同步执行，长片段会阻塞 arecord 管道丢音频）。
+  enabled: true
+  # 推理线程数。单路识别已够快，默认 1；handle_segment 内部有串行锁保护非线程安全的
+  # sherpa-onnx/onnxruntime 引擎，因此 workers>1 不会让识别并行，只作扩缩容预留。
+  workers: 1
+  # 有界队列长度（防内存爆）。默认 32；60 s 长片段约 3.8 MB/个，32 个最坏约 122 MB。
+  # 队列满时按 drop_policy 丢弃并计数（segments_dropped），日志会限频告警。
+  queue_max: 32
+  # oldest=丢最旧片段（默认，保留刚发生的事，避免错过现场）；newest=丢新到片段。
+  drop_policy: oldest
+
+log:
+  level: INFO
+

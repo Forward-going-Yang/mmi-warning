@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wscf_primary">#B3261E</color>
+    <color name="wscf_primary_dark">#7F1D18</color>
+    <color name="wscf_l1">#D32F2F</color>
+    <color name="wscf_l2">#1976D2</color>
+    <color name="wscf_bg">#FFF8F8</color>
+    <color name="wscf_text_primary">#1F1B1B</color>
+    <color name="wscf_text_secondary">#5F5A5A</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

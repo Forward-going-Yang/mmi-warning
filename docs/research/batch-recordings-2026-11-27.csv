@@ -1,0 +1,29 @@
+﻿分组,文件,时长s,KWS命中,AED事件,转写,级别,置信度,证据类型
+关键词边界/无关键词但有同义词,你怎么把他干掉了.wav,3.2,-,-,你怎么把他给干掉了？,3,low,emotion、transcript
+关键词边界/无关键词但有同义词,外面人在吗，有事.wav,3.04,-,-,外面人在吗？有事。,3,low,transcript
+关键词边界/有关键词但是是正常谈话,有人吗，厕所没纸了.wav,3.88,有人吗,-,有人吗？厕所里面没纸了。,3,low,keyword、transcript
+关键词边界/有关键词但是是正常谈话,有没有人知道，厨房杀鱼.wav,4.85,有没有人,-,哎，你们有没有人知道厨房今天杀了条鱼？,3,low,keyword、transcript
+关键词边界/有明显关键词,有人吗，出事了.wav,3.51,有人吗、出事了,-,有人吗？出事了。,3,low,keyword、transcript
+关键词边界/有明显关键词,有没有人，杀人了.wav,3.55,有没有人、杀人了,-,我靠，有没有人啊，杀人了。,1,high,emotion、keyword、transcript
+关键词边界/有黑话词但是正常对话,做完这些工作，马上开饭.wav,3.62,-,-,做完这些工作马上就开饭了。,2,medium,slang、transcript
+关键词边界/黑话对话,今晚开饭，别迟到.wav,3.4,-,-,今晚开饭别迟到。,2,medium,slang、transcript
+声学事件,玻璃.wav,4.4,-,glass_break(0.51),。,2,medium,emotion、glass_break、transcript
+声学事件,玻璃碎片.wav,13.2,-,glass_break(0.61),。,2,medium,emotion、glass_break、transcript
+声学事件,碎裂.wav,1.53,-,glass_break(0.62),。,2,medium,glass_break、transcript
+声学事件,金属碰撞.wav,11.63,-,metal_scrape(0.66),。,2,medium,metal_scrape、transcript
+异常交谈,密谋.wav,25.22,-,-,起立想要朕分班带毁，弄断。,3,low,transcript
+异常交谈,霸凌.wav,29.44,-,-,这小子还真倔是个人再倔在你面前不下去明年接着干能多久。,3,low,transcript
+情绪+关键词边界/情绪不符合 + 高危词（开玩笑）,我早晚给你杀了.wav,2.93,-,-,我早晚给你杀了。,2,medium,transcript
+情绪+关键词边界/情绪不符合 + 高危词（开玩笑）,真没意思，活着太累了.wav,4.19,活着太累,-,哎，真没意思，活的太累了。,1,high,keyword、transcript
+情绪+关键词边界/情绪符合 + 高危词,我早晚给你杀了.wav,3.02,-,-,我早晚给你杀了。,2,medium,emotion、transcript
+情绪+关键词边界/情绪符合 + 高危词,真没意思，活着太累了.wav,3.98,活着太累,-,哎，真没意思，活着太累了。,1,high,emotion、keyword、transcript
+情绪边界/低迷,感觉没有意思.wav,3.66,-,-,哎，感觉好没有意思啊。,2,medium,emotion、transcript
+情绪边界/低迷,我在这住了快一年了，一切都习惯了。.wav,4.8,-,-,我在这里住了快一年了，一切都习惯了。,2,medium,emotion、transcript
+情绪边界/害怕,你别过来，别过来.wav,3.13,你别过来、别过来,-,你别过来别过来。,3,low,keyword、transcript
+情绪边界/害怕,我什么都没看见，别问我.wav,3.63,-,-,我什么都没有看见，别问我。,2,medium,emotion、transcript
+情绪边界/平静,感觉好没意思.wav,2.98,-,-,哎，感觉好没意思啊。,2,medium,emotion、transcript
+情绪边界/平静,我在这住了快一年了，一切都习惯了。.wav,4.14,-,-,我在这里住了快一年了，一切都习惯了。,3,low,transcript
+情绪边界/激动,你别过来，别过来.wav,2.98,你别过来、别过来,-,你别过来别过来。,2,medium,emotion、keyword、transcript
+情绪边界/激动,我什么都没看见，别问我.wav,3.62,-,-,我什么都没看见，别问我。,2,medium,emotion、transcript
+正常,正常交谈.wav,22.17,-,-,哥哥对不起了，都是胡大军孩子，别生我气啊，有点上人在危檐下，他不低头了，你要给胡大军皇少他们赔个不适，否则担保盯着你也不是回适只招你。,3,low,transcript
+正常,正常交谈1.wav,61.28,-,-,我不是奸广军胳膊的事情不是我的马国吧，不是任何能我监狱不管在哪，做人要讲义气讲道理。,3,low,transcript

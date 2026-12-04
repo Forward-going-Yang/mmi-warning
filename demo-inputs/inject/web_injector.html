@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>演示注入器</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;max-width:760px}
+h2{margin-bottom:4px}
+section{margin:14px 0;padding:14px;border:1px solid #ccc;border-radius:8px}
+label{font-weight:600;display:block;margin-bottom:6px}
+textarea{width:100%;height:60px;font-size:15px;box-sizing:border-box}
+input{font-size:14px;box-sizing:border-box}
+button{margin:6px 6px 0 0;padding:8px 12px;font-size:14px;cursor:pointer}
+pre{background:#f4f4f4;padding:10px;border-radius:6px;max-height:260px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h2>演示注入器（网页版）</h2>
+<section>
+  <label>接收端地址</label>
+  <input id="url" value="http://127.0.0.1:8000/api/ingest" style="width:100%">
+</section>
+
+<section>
+  <label>推入文本（走完整链路）</label>
+  <textarea id="text" placeholder="输入一句话，例如：我不想活了"></textarea>
+  <button onclick="pushText()">推入文本</button>
+</section>
+
+<section>
+  <label>推入音频（wav/mp3，base64）</label>
+  <input id="file" type="file" accept="audio/*">
+  <button onclick="pushAudio()">推入音频</button>
+</section>
+
+<section>
+  <label>一键场景（预期出口）</label><br>
+  <button onclick="scene('NORMAL')">正常对话 L3</button>
+  <button onclick="scene('NOISE_BC')">噪声/广播 L3</button>
+  <button onclick="scene('SLANG')">黑话歧义 L2</button>
+  <button onclick="scene('EMOTION')">情绪强化 L2</button>
+  <button onclick="scene('KW_AE')">关键词+声学 L1</button>
+  <button onclick="scene('ASSAULT')">伤人威胁 L1</button>
+  <button onclick="scene('SUICIDE')">自杀倾向 L1</button>
+</section>
+
+<pre id="log">等待操作...</pre>
+
+<script>
+var scenes = {
+  NORMAL: "今晚食堂吃什么？",
+  NOISE_BC: "全体注意，请各监室按时熄灯就寝。",
+  SLANG: "今晚老地方见，都到齐点，开饭。",
+  EMOTION: "你凭什么这么说我！我忍你很久了！",
+  KW_AE: "放开我！救命啊！救命！",
+  ASSAULT: "你再敢告状，我弄死你！",
+  SUICIDE: "我不想活了，活着太累了，今晚就跳下去算了。"
+};
+
+function log(s){
+  var el = document.getElementById('log');
+  el.textContent = el.textContent + '\n' + s;
+  el.scrollTop = el.scrollHeight;
+}
+
+function send(payload){
+  var url = document.getElementById('url').value;
+  log('发送 -> ' + url + '  type=' + payload.type);
+  fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  }).then(function(r){
+    return r.text().then(function(t){ log('[ok ' + r.status + '] ' + t); });
+  }).catch(function(e){ log('[失败] ' + e); });
+}
+
+function pushText(){
+  var t = document.getElementById('text').value.trim();
+  if(!t){ return; }
+  send({schema_version:'1.0', type:'text', ts_ms:Date.now(),
+        source:{kind:'simulated'}, text:t, meta:{category:'MANUAL', source_ui:'web_injector'}});
+}
+
+function pushAudio(){
+  var f = document.getElementById('file');
+  if(!f.files.length){ return; }
+  var file = f.files[0];
+  var reader = new FileReader();
+  reader.onload = function(){
+    var b64 = String(reader.result).split(',')[1];
+    send({schema_version:'1.0', type:'audio', ts_ms:Date.now(), source:{kind:'simulated'},
+          audio:{filename:file.name, mime:file.type, data_b64:b64},
+          meta:{category:'MANUAL_AUDIO', source_ui:'web_injector'}});
+  };
+  reader.readAsDataURL(file);
+}
+
+function scene(cat){
+  send({schema_version:'1.0', type:'text', ts_ms:Date.now(), source:{kind:'simulated'},
+        text:scenes[cat], meta:{category:cat, source_ui:'web_injector'}});
+}
+</script>
+</body>
+</html>

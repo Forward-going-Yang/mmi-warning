@@ -1,0 +1,27 @@
+[Unit]
+Description=WSCF portal live monitor (FastAPI + React live UI, :8503)
+After=network-online.target postgresql.service wscf-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xb
+Group=xb
+WorkingDirectory=/home/xb/wscf
+Environment=HOME=/home/xb
+# 与后台共用同一 FastAPI 应用与 portal.env（DSN/JWT/中心 API 一致），仅静态目录不同：
+# mode=admin 只影响缺省目录提示；WSCF_PORTAL_WEB_DIST 指向 live/ 后根路径 / 即监控页。
+Environment=WSCF_PORTAL_MODE=admin
+Environment=WSCF_PORTAL_WEB_DIST=/home/xb/wscf/web-dist/live
+Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
+Environment=CUDA_VISIBLE_DEVICES=
+EnvironmentFile=/home/xb/wscf/config/portal.env
+ExecStart=/home/xb/wscf/.venv/bin/uvicorn app.portal.main:app --host 0.0.0.0 --port 8503
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+StandardOutput=append:/home/xb/wscf/logs/portal-live.log
+StandardError=append:/home/xb/wscf/logs/portal-live.err.log
+
+[Install]
+WantedBy=multi-user.target

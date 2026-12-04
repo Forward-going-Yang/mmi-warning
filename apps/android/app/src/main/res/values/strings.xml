@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">警务通指挥中心</string>
+    <string name="main_title">警务通指挥中心</string>
+    <string name="main_desc">固定演示身份（值班民警 900003），无需登录。打开即自动注册设备并保持推送连接，收到 L1 线索后在通知栏或详情页直接签收（L2/L3 不推送到手机）。</string>
+
+    <!-- 固定身份卡 -->
+    <string name="label_identity">当前身份</string>
+    <string name="identity_card_format">%1$s · %2$s · 警号 %3$s · 在岗</string>
+    <string name="identity_card_placeholder">演示值班员 · 值班民警 · 警号 900003 · 在岗</string>
+
+    <!-- 连接状态 -->
+    <string name="label_status">连接状态</string>
+    <string name="status_idle">未启动</string>
+    <string name="status_registering">正在注册设备（固定身份 %1$s）…</string>
+    <string name="status_register_ok">注册成功，设备已绑定固定身份 900003</string>
+    <string name="status_register_failed">注册失败：</string>
+    <string name="status_service_starting">已请求启动前台推送服务…</string>
+    <string name="status_service_failed">启动前台服务失败：</string>
+    <string name="status_from_push">从推送打开：</string>
+
+    <!-- 设备信息 -->
+    <string name="label_device_info">设备信息</string>
+    <string name="device_id_prefix">设备 ID：</string>
+    <string name="client_id_prefix">本机标识：</string>
+    <string name="token_none">设备令牌：尚未注册</string>
+    <string name="token_prefix">设备令牌：</string>
+
+    <!-- 通知权限 -->
+    <string name="label_permission">通知权限</string>
+    <string name="hint_notification_granted">通知权限已开启，L1 会横幅 + 响铃 + 震动。</string>
+    <string name="hint_notification_missing">通知权限未授予：Android 13+ 必须允许通知，否则收不到任何告警。</string>
+    <string name="btn_grant_notification">开启通知</string>
+    <string name="btn_notification_settings">通知设置</string>
+    <string name="hint_open_notification_settings">请到系统设置里手动允许本应用通知</string>
+
+    <!-- 排障 -->
+    <string name="label_troubleshoot">排障</string>
+    <string name="btn_reregister">重新注册并重连</string>
+    <string name="hint_vendor">国产 ROM 请把本应用加入「自启动 / 后台运行 / 电池优化」白名单，否则前台服务仍可能被系统清理（详见 README）。</string>
+    <string name="hint_need_register">还没有设备令牌，请点「重新注册并重连」</string>
+    <string name="error_unknown">未知错误</string>
+
+    <!-- 推送详情页 -->
+    <string name="detail_title">推送详情</string>
+    <string name="detail_label_level">等级</string>
+    <string name="detail_label_confidence">置信度</string>
+    <string name="detail_label_risk">风险方向</string>
+    <string name="detail_label_location">位置</string>
+    <string name="detail_label_time">时间</string>
+    <string name="detail_label_push_id">推送编号</string>
+    <string name="detail_label_clue_id">线索编号</string>
+    <string name="detail_label_summary">摘要</string>
+    <string name="detail_label_evidence">证据</string>
+    <string name="detail_empty">—</string>
+    <string name="detail_evidence_empty">（无证据摘要）</string>
+    <string name="detail_summary_empty">（无摘要）</string>
+    <string name="detail_location_unknown">未知位置</string>
+    <string name="detail_error_payload_missing">打开详情失败：没有收到推送内容</string>
+    <string name="detail_error_payload_invalid">打开详情失败：推送内容解析失败</string>
+    <string name="btn_detail_accept">签收</string>
+    <string name="btn_detail_dismiss">忽略</string>
+    <string name="detail_ack_no_push">推送编号缺失，无法签收</string>
+    <string name="detail_ack_ok_accept">已签收</string>
+    <string name="detail_ack_ok_dismiss">已忽略</string>
+    <string name="detail_ack_failed">操作失败：</string>
+</resources>

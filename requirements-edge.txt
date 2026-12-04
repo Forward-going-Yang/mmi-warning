@@ -1,0 +1,8 @@
+# 边缘服务依赖（Ubuntu 22.04 / Python 3.10，实测版本 2026-11-25）
+# 安装：python3 -m pip install --user -r requirements-edge.txt
+# 国内源：-i https://pypi.tuna.tsinghua.edu.cn/simple
+sherpa-onnx==2.0.3
+onnxruntime==1.23.2
+numpy==2.2.6
+soundfile==0.14.0
+PyYAML>=6.0

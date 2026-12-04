@@ -1,0 +1,80 @@
+# 中心服务配置示例（复制为 config.yaml 后按环境修改）
+# 键名与 docs/deployment.md §5.1 对齐；带“扩展”注释的键为代码实现所需补充项。
+# 路径类配置支持 ~ 与环境变量。相对路径统一相对“启动进程的工作目录”，
+# 例如在 ~/wscf 下启动时，data/wscf.db = /home/xb/wscf/data/wscf.db；不会落到配置文件所在子目录。
+# 如需固定基准目录，可设置环境变量 WSCF_BASE_DIR=/home/xb/wscf。
+# 环境变量覆盖：WSCF_LLM_BASE_URL / WSCF_LLM__BASE_URL、WSCF_DB_PATH 等，详见 app/config.py。
+
+llm:
+  base_url: http://127.0.0.1:8000/v1     # vLLM 地址（服务只监听 127.0.0.1）
+  model: qwen2.5-7b-instruct-awq        # 与 vllm serve --served-model-name 一致
+  max_tokens: 1024                      # 单次生成上限
+  context_limit: 2048                   # 扩展：vLLM --max-model-len，硬边界
+  timeout_s: 60                         # 扩展：单次请求超时
+  temperature: 0.2                      # 扩展：投票需要稳定输出，取低温度
+  max_retries: 2                        # 扩展：传输失败重试次数
+
+asr:
+  device: cpu                           # 固定 CPU，见 ADR-0002
+  model_dir: ~/wscf/models/SenseVoiceSmall   # 扩展；任务书旧称 sensevoice-small，代码自动兼容
+  language: zh                          # 扩展
+  use_itn: true                         # 扩展：数字/时间规范化
+
+emotion:
+  device: cpu                           # 固定 CPU
+  model_dir: ~/wscf/models/emotion2vec_plus_base  # 扩展；兼容 emotion2vec-base 别名
+  min_score: 0.5                        # 扩展：情绪作为声学路证据的最低分
+
+vector:
+  device: cpu                           # 固定 CPU
+  model_dir: ~/wscf/models/bge-m3       # 扩展
+  index_dir: ~/wscf/data/faiss          # 扩展：FAISS 索引持久化目录（绝对路径，避免受启动目录影响）
+  top_k: 5                              # 扩展：黑话召回条数
+  semantic_gate: 0.82                   # 扩展：未命中原词时启用语义召回的相似度门槛
+
+db:
+  path: ~/wscf/data/wscf.db             # SQLite 单文件（推荐绝对路径；相对路径相对启动工作目录）
+
+media:
+  root: ~/wscf/data/clips               # 音频切片目录（中心只存切片与转写文本；同上）
+
+grading:
+  l1_rules: [button, tamper, explicit_danger]  # 硬信号规则：按键 / 防拆 / 显式危险词
+  high_risk_rooms: [监室, 禁闭, 独居, 洗漱, 厕所, 谈话室]  # 扩展：高危场景房间关键字
+  night_hours: [21, 6]                  # 扩展：夜间时段（含 21 点后与 6 点前）
+  min_emotion_score: 0.5                # 扩展：声学情绪构成证据的最低分
+  # ===== 演示模式（docs/demo-mode.md）=====
+  demo_mode: false                      # true=L1 关键词一级/情绪高频；L2 关键词二级留档；L3 仅负面情绪
+  demo_use_llm: false                   # 演示模式是否保留三员语义投票（true 每条多约 1-2 秒）
+  emotion_window_s: 300                 # 记分窗口（秒）：L1词10/L2词5/情绪2，同类累计≥10推送
+  demo_emotion_min_score: 0.85          # 情绪计分：仅 angry/fearful + 置信度≥此值 + 有人声；sad/disgusted 不计分
+  force_l3_markers: [电影, 电视剧]        # 转写命中即强制 L3 只留档（不推送、不计分、不参与升级）
+  force_l3_phrases: [我想走了]             # 短语交替：第 1 次正常忽略、第 2 次异常 L3（清空数据后重置计数）
+  force_l3_alternate_window_s: 300        # 交替统计窗口（秒）
+  edge_kws_text_levels: [1, 2]          # 边缘 KWS 命中可作弱文本证据的词条等级
+
+alarm:
+  enabled: true                         # 是否触发声光（SSE alarm.triggered）
+
+push:                                   # 分级推送（WebSocket，见 docs/push-design.md）
+  enabled: true                         # 是否启用推送与升级定时器
+  l1_ack_timeout_s: 60                  # L1 未签收超时（秒），超时升级带班领导
+  escalate_timeout_s: 120               # 升级后再等（秒）仍无人签收则标记 expired
+  escalation_enabled: true              # 演示模式建议 false：单一身份，不升级、不追加专项路由
+  replay_on_connect: false              # WS 连上是否补发历史未签收；false=只推连上之后的新消息（演示口径）
+  # routes:                             # 可选：覆盖默认角色路由；默认 L1=[duty_officer]，L2=[]（仅留档）
+  #   1: [duty_officer]
+  #   2: []
+
+server:
+  host: 0.0.0.0                         # 扩展
+  port: 8080                            # 扩展
+  ingest_rate_limit: 120                # 扩展：每分钟事件注入上限
+  known_nodes: []                       # 扩展：为空表示不校验节点；填写后未注册节点返回 E_UNKNOWN_NODE
+  stream_heartbeat_s: 15                # 扩展：SSE 心跳间隔
+
+console:
+  api_base: http://127.0.0.1:8080       # 扩展：Streamlit 看板访问的中心地址（可用 CENTER_API_URL 覆盖）
+  edge_admin_url: http://192.168.1.164:8765   # 边缘盒管理地址，看板用它控制边缘采集开关
+  node_status_url: http://192.168.1.100/status  # 感知节点状态页，看板「设备上线」探测节点用
+  edge_admin_url: http://192.168.1.164:8765  # 扩展：边缘盒节点音频接入服务管理地址（可用 WSCF_EDGE_ADMIN_URL 覆盖）

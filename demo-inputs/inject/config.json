@@ -1,0 +1,13 @@
+{
+  "ingest_url": "http://192.168.1.142:8080/v1/ingest",
+  "_note": "中心 API 地址。在中心本机跑时改为 http://127.0.0.1:8080/v1/ingest",
+  "timeout_s": 90,
+  "source": {
+    "node_id": "SIM-N01",
+    "edge_id": "EDGE-01",
+    "room_id": "监室-101",
+    "kind": "simulated"
+  },
+  "samples_json": "../samples/samples.json",
+  "audio_dir": "../audio"
+}

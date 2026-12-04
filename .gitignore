@@ -1,0 +1,109 @@
+# 环境
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 模型权重
+models/
+
+# 运行时数据
+data/
+*.db
+*.db-journal
+*.log
+*.jsonl
+
+# 生成的音频
+demo-inputs/audio/*.mp3
+demo-inputs/audio/*.wav
+demo-inputs/received_log.jsonl
+
+# 密钥
+.env
+*.key
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.deploy/
+
+# 运行期配置（由 config.yaml.example 复制生成）
+config/config.yaml
+edge.yaml
+
+# 安卓构建产物与本地工具链
+apps/android/.gradle/
+apps/android/app/build/
+apps/android/build/
+apps/android/local.properties
+dist/*.apk
+
+# 子代理临时工作目录
+/.aed_bench/
+/.emotion_audit/
+/af_work/
+/remote-src/
+/scripts/audit_*.sh
+/scripts/bench_*.py
+/scripts/conv16k.py
+/scripts/probe_threads.py
+/scripts/wait_quiet.sh
+
+# 大型临时产物
+.deploy/edge-models.tar.gz
+
+# SVN 工作副本与同步日志
+.svn/
+~/svn/
+
+# SVN 仓库与工作副本（工作区内，git 不跟踪）
+/.svn-repo/
+/.svn-wc/
+
+# 子代理临时目录（禁止提交）
+.eval_tmp/
+.tele_work/
+.wscf_tmp/
+
+# 词表备份等本地备份
+*.bak
+
+# 部署产物与边缘本地文件
+deploy/wscf.bundle
+edge-test.yaml
+edge.yaml.bak-*
+*.bak-*
+.cache/
+
+# 边缘 KWS 过滤注释后的运行时副本
+config/keywords.prepared.txt
+
+# 本地工具链与固件构建产物
+.tools/
+build/
+
+# 本地审查临时取证（不提交）
+.review/
+dist/*.pptx
+
+# portal 前后端分离（本地开发/运行期，不提交）
+.venv-portal/
+web/node_modules/
+web/apps/*/dist/
+web-dist/
+config/portal.env
+.pnpm-store/
+.dev-data/
+.screenshot/
+.tmp-*/
+
+# JS 依赖（任何层级）
+node_modules/
+
+.tmp_*
+
+# 现场录音样本（隐私，不提交）
+test-data/

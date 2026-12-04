@@ -1,0 +1,44 @@
+# WSCF 节点音频接入服务 systemd 单元模板（节点 --HTTP 音频--> 边缘）
+# 安装：
+#   sudo cp deploy/wscf-edge-ingest.service /etc/systemd/system/wscf-edge-ingest.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wscf-edge-ingest
+# 前置：
+#   mkdir -p /home/uw/wscf/logs
+#   cp /home/uw/wscf/edge.yaml.example /home/uw/wscf/edge.yaml 并修改（ingest.enabled=true）
+#   ~/.config/wscf/edge.env 已包含 WSCF_CACHE_KEY（与 wscf-edge 共用）
+# 说明：
+#   - 本服务只接收节点上传的 WAV/PCM，复用 wscf-edge 的 KWS/AED 模型、加密缓存与上报链路；
+#   - 与 wscf-edge 相互独立，可同时运行；两者共用 data/cache 与密钥，请勿混用不同密钥；
+#   - 部署后用户/路径变更时同步修改 User/Group/WorkingDirectory/ExecStart。
+
+[Unit]
+Description=WSCF edge node-audio ingest service (HTTP -> KWS/AED -> center)
+Documentation=file:/home/uw/wscf/docs/edge-deployment.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=uw
+Group=uw
+WorkingDirectory=/home/uw/wscf
+Environment=HOME=/home/uw
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/home/uw/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=WSCF_EDGE_CONFIG=/home/uw/wscf/edge.yaml
+# AES-256-GCM 缓存密钥与 wscf-edge 共用同一 EnvironmentFile（仓库外，权限 600）
+EnvironmentFile=-/home/uw/.config/wscf/edge.env
+ExecStart=/usr/bin/python3 -m edge.ingest_server --config /home/uw/wscf/edge.yaml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+# 日志统一落 ~/wscf/logs/（logrotate 另行配置）
+StandardOutput=append:/home/uw/wscf/logs/edge-ingest.log
+StandardError=append:/home/uw/wscf/logs/edge-ingest.log
+
+[Install]
+WantedBy=multi-user.target

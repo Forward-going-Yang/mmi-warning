@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 局域网访问中心服务 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Android 13+ 通知运行时权限（不授予就收不到告警） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 前台服务：Android 8+ 需要 FOREGROUND_SERVICE；Android 14+ 需要声明类型权限 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- 通知震动 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@drawable/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.WscfPush"
+        android:usesCleartextTraffic="true">
+
+        <!-- 唯一页面（启动页）：固定演示身份，无登录页 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 推送详情页：从通知点击进入，展示完整线索并支持签收 / 忽略（不对外导出） -->
+        <activity
+            android:name=".PushDetailActivity"
+            android:exported="false"
+            android:label="@string/detail_title"
+            android:parentActivityName=".MainActivity" />
+
+        <!-- 前台服务：WebSocket 长连接 + 通知 -->
+        <service
+            android:name=".PushService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="false" />
+
+        <!-- 通知栏「签收 / 忽略」按钮的接收器：不打开 App 直接调 ack -->
+        <receiver
+            android:name=".AckReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.wscf.push.action.ACK" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

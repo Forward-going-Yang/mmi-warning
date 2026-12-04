@@ -1,0 +1,16 @@
+{
+  "name": "wscf-portal-web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev:admin": "pnpm --filter @wscf/admin dev",
+    "dev:screen": "pnpm --filter @wscf/screen dev",
+    "build:admin": "pnpm --filter @wscf/admin build",
+    "build:screen": "pnpm --filter @wscf/screen build",
+    "build": "pnpm run build:admin && pnpm run build:screen",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.3"
+  }
+}
