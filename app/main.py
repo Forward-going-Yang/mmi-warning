@@ -38,7 +38,7 @@ from app.push import (
 logger = logging.getLogger(__name__)
 
 # segment：演示模式全量上报的无命中片段
-EVENT_TYPES = ("keyword", "acoustic", "help", "tamper", "fall", "heart", "segment")
+EVENT_TYPES = ("keyword", "acoustic", "segment")  # 传感器类事件（help/tamper/fall/heart）已于 2026-12-05 删除
 AED_EVENTS = ("scream", "impact", "glass_break", "metal_scrape")
 RULE_KINDS = ("keyword", "slang", "threshold", "schedule")
 
@@ -99,14 +99,6 @@ class AedIn(BaseModel):
         return value
 
 
-class SensorIn(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    accel_peak_g: Optional[float] = None
-    hr_bpm: Optional[int] = None
-    tamper: bool = False
-    button: bool = False
-
-
 class EventIn(BaseModel):
     model_config = ConfigDict(extra="allow")
     event_id: str = Field(min_length=1)
@@ -119,7 +111,6 @@ class EventIn(BaseModel):
     audio: AudioIn
     kws: List[KwsIn] = Field(default_factory=list)
     aed: List[AedIn] = Field(default_factory=list)
-    sensor: Optional[SensorIn] = None
     meta: Dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("type")
@@ -673,7 +664,6 @@ def _build_ingest_event(
         "audio": audio,
         "kws": list(payload.get("kws") or []),
         "aed": list(payload.get("aed") or []),
-        "sensor": dict(payload.get("sensor") or {}),
         "meta": meta,
     }
     return {"event": event, "transcript": transcript, "audio_path": audio_path, "raw": payload}
@@ -695,7 +685,6 @@ def _event_from_row(row: Dict[str, Any]) -> Dict[str, Any]:
             "audio": dict(raw_dict.get("audio") or {}),
             "kws": list(raw_dict.get("kws") or []),
             "aed": list(raw_dict.get("aed") or []),
-            "sensor": dict(raw_dict.get("sensor") or {}),
             "meta": dict(raw_dict.get("meta") or {}),
         }
     return {
@@ -713,7 +702,6 @@ def _event_from_row(row: Dict[str, Any]) -> Dict[str, Any]:
         },
         "kws": list(raw_dict.get("kws") or []),
         "aed": list(raw_dict.get("aed") or []),
-        "sensor": dict(raw_dict.get("sensor") or {}),
         "meta": dict(raw_dict.get("meta") or {}),
     }
 
@@ -834,7 +822,8 @@ def post_event(request: Request, event: EventIn) -> JSONResponse:
     raw_audio = dict(raw_for_db.get("audio") or {})
     raw_audio.pop("data_b64", None)
     raw_for_db["audio"] = raw_audio
-    clue = _process_event(state, data, None, resolve_audio_path(
+    # 边缘已做转写时（事件带 text），直接用边缘文本，中心不再跑 ASR
+    clue = _process_event(state, data, _transcript_from_raw(raw_for_db), resolve_audio_path(
         state.config.media.root, data.get("audio", {}).get("clip_ref", "")
     ), raw=raw_for_db)
     return ok(_clue_brief(clue), status_code=201)

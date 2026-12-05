@@ -19,8 +19,6 @@ RISK_DIRS = ("suicide", "self_harm", "assault", "none")
 
 # 硬信号规则：命中即直通 L1，不依赖 LLM 判断（architecture §6.3）
 HARD_RULES: Dict[str, Dict[str, str]] = {
-    "button": {"name": "按键求助", "description": "节点按键求助事件，直接 L1"},
-    "tamper": {"name": "防拆断开", "description": "设备防拆触发，直接 L1 并生成设备工单"},
     "explicit_danger": {
         "name": "显式危险词",
         "description": "转写或边缘命中显式自杀/自伤/伤人/求救表述，直接 L1",
@@ -582,30 +580,6 @@ def detect_hard_signal(
     event = event or {}
     enabled = set(enabled_rules) if enabled_rules is not None else set(HARD_RULES)
 
-    sensor = event.get("sensor") or {}
-    event_type = str(event.get("type") or "")
-
-    if "button" in enabled and (sensor.get("button") or event_type == "help"):
-        return HardSignal(
-            rule_id="button",
-            rule_name=HARD_RULES["button"]["name"],
-            risk_dir="none",
-            reason="检测到按键求助信号，按硬信号规则直接升级 L1",
-            matched=["button/help"],
-            reliability=0.99,
-        )
-
-    if "tamper" in enabled and (sensor.get("tamper") or event_type == "tamper"):
-        return HardSignal(
-            rule_id="tamper",
-            rule_name=HARD_RULES["tamper"]["name"],
-            risk_dir="none",
-            reason="检测到防拆断开信号，按硬信号规则直接升级 L1，并生成设备工单",
-            matched=["tamper"],
-            device_ticket=True,
-            reliability=0.99,
-        )
-
     if "explicit_danger" in enabled:
         sources: List[str] = [transcript]
         sources.append(str(event.get("trigger") or ""))
@@ -1061,7 +1035,7 @@ def scene_support(
     event: Optional[Dict[str, Any]] = None,
     config: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """评估高危场景佐证：高风险房间、夜间时段、体征异常。"""
+    """评估高危场景佐证：高风险房间、夜间时段（体征异常因子已于 2026-12-05 删除）。"""
     event = event or {}
     grading = getattr(config, "grading", None)
     high_risk_rooms = list(getattr(grading, "high_risk_rooms", []) or [])
@@ -1084,27 +1058,16 @@ def scene_support(
     hour = _safe_hour(int(event.get("ts") or 0))
     night = bool(night_hours) and (hour >= int(night_hours[0]) or hour < int(night_hours[1]))
 
-    sensor = event.get("sensor") or {}
-    hr = sensor.get("hr_bpm")
-    accel = sensor.get("accel_peak_g")
-    physiology_abnormal = bool(
-        (isinstance(hr, (int, float)) and hr >= 120)
-        or (isinstance(accel, (int, float)) and accel >= 4.0)
-    )
-
-    support = bool(room_hit or night or physiology_abnormal)
+    support = bool(room_hit or night)
     label_parts = []
     if room_hit:
         label_parts.append("高风险场景（%s）" % (room or "未知房间"))
     if night:
         label_parts.append("夜间时段")
-    if physiology_abnormal:
-        label_parts.append("体征异常（心率/加速度越限）")
     return {
         "room": room,
         "high_risk_room": room_hit,
         "night": night,
-        "physiology_abnormal": physiology_abnormal,
         "support": support,
         "label": "、".join(label_parts) if label_parts else "常规场景",
     }

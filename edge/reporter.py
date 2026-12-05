@@ -24,11 +24,21 @@ from .config import check_center_url
 logger = logging.getLogger(__name__)
 
 # segment：演示模式「边缘什么都放」的无命中片段（center 做情绪/转写用）
-EVENT_TYPES = ("keyword", "acoustic", "help", "tamper", "fall", "heart", "segment")
+EVENT_TYPES = ("keyword", "acoustic", "segment")  # 传感器类事件已删除（2026-12-05）
 AED_EVENTS = ("scream", "impact", "glass_break", "metal_scrape")
 RETRYABLE_HTTP = frozenset({408, 425, 429})
 
-EVENT_KEYS = ("event_id", "ts", "node_id", "box_id", "type", "trigger", "score", "audio", "kws", "aed", "sensor", "meta")
+EVENT_KEYS = (
+    "event_id", "ts", "node_id", "box_id", "type", "trigger", "score", "audio",
+    "kws", "aed", "meta",
+    # 2026-12-05 边缘推理：整句转写文本 + 个人基线偏离结果（契约 §3.1 可选扩展）
+    "text", "emotion",
+)
+#: 边缘情绪块允许的键（与中心 baseline_assessment 同构）
+EMOTION_KEYS = (
+    "usable", "reason", "deviation", "direction", "label", "level",
+    "top_features", "emotion_detail", "baseline_quality", "baseline_sample_count", "source",
+)
 # 契约 §3.1 的 audio 必选字段 + 可选内嵌音频字段（中心需要转写时由边缘附带）
 AUDIO_KEYS = (
     "clip_ref",
@@ -41,7 +51,6 @@ AUDIO_KEYS = (
 )
 KWS_KEYS = ("word", "conf", "offset_ms")
 AED_KEYS = ("event", "conf")
-SENSOR_KEYS = ("accel_peak_g", "hr_bpm", "tamper", "button")
 
 
 def _is_number(value: Any) -> bool:
@@ -94,6 +103,18 @@ def validate_event(event: Dict[str, Any]) -> None:
     if not _is_number(event["score"]) or not (0.0 <= float(event["score"]) <= 1.0):
         raise ValueError("score 必须在 0.0~1.0 之间")
 
+    if "text" in event:
+        if not isinstance(event["text"], str):
+            raise ValueError("text 必须是字符串")
+        if len(event["text"]) > 2000:
+            raise ValueError("text 过长（>2000）")
+    if "emotion" in event:
+        if not isinstance(event["emotion"], dict):
+            raise ValueError("emotion 必须是对象")
+        extra = [key for key in event["emotion"] if key not in EMOTION_KEYS]
+        if extra:
+            raise ValueError("emotion 含契约外字段: %s" % ", ".join(extra))
+
     audio = event["audio"]
     if not isinstance(audio, dict):
         raise ValueError("audio 必须是对象")
@@ -143,23 +164,6 @@ def validate_event(event: Dict[str, Any]) -> None:
             if not _is_number(item.get("conf")) or not (0.0 <= float(item["conf"]) <= 1.0):
                 raise ValueError("aed[].conf 必须在 0~1 之间")
 
-    sensor = event.get("sensor")
-    if sensor is not None:
-        if not isinstance(sensor, dict):
-            raise ValueError("sensor 必须是对象")
-        extra = [key for key in sensor if key not in SENSOR_KEYS]
-        if extra:
-            raise ValueError("sensor 含契约外字段: %s" % ", ".join(extra))
-        accel = sensor.get("accel_peak_g")
-        if accel is not None and not _is_number(accel):
-            raise ValueError("sensor.accel_peak_g 必须为数值或 null")
-        hr = sensor.get("hr_bpm")
-        if hr is not None and not _is_int(hr):
-            raise ValueError("sensor.hr_bpm 必须为整数或 null")
-        for key in ("tamper", "button"):
-            if not isinstance(sensor.get(key, False), bool):
-                raise ValueError("sensor.%s 必须为布尔值" % key)
-
     meta = event.get("meta")
     if meta is not None and not isinstance(meta, dict):
         raise ValueError("meta 必须是对象")
@@ -177,10 +181,15 @@ def build_event(
     audio: Dict[str, Any],
     kws: Optional[List[Dict[str, Any]]] = None,
     aed: Optional[List[Dict[str, Any]]] = None,
-    sensor: Optional[Dict[str, Any]] = None,
     meta: Optional[Dict[str, Any]] = None,
+    text: Optional[str] = None,
+    emotion: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """构造契约事件并做一次校验；空 kws/aed 不写入（契约中为可选字段）。"""
+    """构造契约事件并做一次校验；空 kws/aed 不写入（契约中为可选字段）。
+
+    text/emotion：边缘端 ASR 与情绪基线偏离的结果（可选）。中心优先使用，
+    缺失时回退到中心本地 ASR / 情绪计算。
+    """
     event: Dict[str, Any] = {
         "event_id": str(event_id),
         "ts": int(ts),
@@ -208,8 +217,11 @@ def build_event(
         event["aed"] = [
             {"event": str(item["event"]), "conf": round(float(item["conf"]), 3)} for item in aed
         ]
-    if sensor is not None:
-        event["sensor"] = dict(sensor)
+    if text:
+        event["text"] = str(text)
+    if isinstance(emotion, dict) and emotion:
+        # 不在这里静默过滤未知键：交给 validate_event 明确报错，避免契约漂移
+        event["emotion"] = {str(key): _to_native(value) for key, value in emotion.items()}
     if meta:
         event["meta"] = {str(key): _to_native(value) for key, value in meta.items()}
     event = _to_native(event)

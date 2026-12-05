@@ -112,7 +112,7 @@ ssh uw 'journalctl -u wscf-edge -f'
 | 中心模型（LLM/ASR/情绪/向量） | 约 12 GB | 中心 `~/wscf/models/` | 见 [docs/models.md](docs/models.md)：来源、下载命令、换源方案、验证证据 |
 | 边缘模型（KWS/AED） | 约 579 MB | 边缘 `~/wscf/models/` | 同上；实测由中心打包传输并校验 sha256 |
 | Python 虚拟环境 | - | 中心 `~/wscf/.venv` | 见 [docs/deployment.md](docs/deployment.md) §2 |
-| 运行期数据 | - | 两台 `~/wscf/data/` | 运行时生成（SQLite、加密片段） |
+| 运行期数据 | - | 两台 `~/wscf/data/` | 运行时生成（PostgreSQL 数据、加密片段；SQLite 迁移中） |
 | 运行期配置 | - | 中心 `config/config.yaml`、边缘 `edge.yaml` | 从对应 `.example` 复制后按现场改；**已 gitignore** |
 | 密钥 | - | 边缘 `~/.config/wscf/edge.env` | 生成方式见 [docs/edge-baseline.md](docs/edge-baseline.md) §6 |
 
@@ -190,7 +190,24 @@ cat CONTRIBUTING.md           # 提交与文档规则
 |---|---|---|
 | 感知节点 | nRF52840 固件 | **未采购**，边缘暂用音频文件/麦克风代替 |
 | 边缘盒 | sherpa-onnx KWS（**248 词**）+ **PANNs CNN14** 声学事件 | 已运行（2026-11-26 从 CED 换型） |
-| 中心 | vLLM + LangGraph + FastAPI + Streamlit | 已运行 |
+| 中心 | vLLM + LangGraph + FastAPI + 2 个前端 SPA | 已运行 |
+
+---
+
+## 前端（2026-12-04 起挪到开发机）
+
+| 应用 | 地址 | 说明 |
+|---|---|---|
+| 管理后台 admin | **http://192.168.1.177:8511** | React 18 + Ant Design 5；设备/犯人/狱警/监区/模型/基准线 |
+| 大屏 screen | **http://192.168.1.177:8512** | React 18 + 手写 CSS；三栏监所大屏（含情绪徽标） |
+| 实时监控 live | **http://192.168.1.177:8513** | 基线校准 + 实时偏离提示 |
+
+- 代码：web/（pnpm monorepo，React 18 + TS 5.7 + Vite 6，约 14600 行）；
+- 部署：静态产物 + 开发机网关（scripts/web/dev-gateway.mjs）把 /api 反代到中心机 8501/8502，**同源无 CORS**；
+- 起停：bash scripts/web/start-gateway.sh [--status|--stop]；
+- **交接/维护请看 [docs/frontend-handover.md](docs/frontend-handover.md)**（目录地图、接口、坑、发布与回滚）。
+
+> 旧方式（中心机 FastAPI 托管 8501/8502）仍可用，见 handover §6.3。
 
 ---
 
@@ -202,17 +219,22 @@ CONTRIBUTING.md        分支、提交、代码与文档约定
 Makefile               常用任务（smoke / center / console / ingest-demo）
 requirements.txt       中心依赖
 requirements-edge.txt  边缘依赖
-app/                   中心服务：FastAPI、LangGraph、适配器、看板
+app/                   中心服务：FastAPI、LangGraph、适配器、Portal API
 edge/                  边缘服务：采集、触发、KWS、AED、加密缓存、上报
+web/                   前端 monorepo：apps/admin(8501) · apps/screen(8502) · admin/monitor.html(8503)
+scripts/               运维脚本：portal 部署、前端网关、体检、SVN 同步、节点构建
+firmware/              感知节点固件（XIAO ESP32-S3 Sense，含 /record 无线采基线）
+apps/                  安卓端源码（警务通 APK）
 deploy/                systemd 单元与安装脚本
-config/                关键词词表等可下发资产
+config/                关键词词表、portal.env 等配置资产
+sy_data/               现场数据根：设备基线 + 采集档案（不入库，只留 README）
 demo-inputs/           演示样例、音频生成、注入器、演示剧本
 docs/                  全部工程文档（见下方索引）
 edge.yaml.example      边缘配置模板
 config.yaml.example    中心配置模板
 ```
 
-> `.deploy/` 是分发中转目录，`.venv/`、`models/`、`data/`、`logs/` 是运行期目录，均不入库。
+> 运行期/分发目录（均不入库）：`.deploy/`（web-dist、tarball、网关 pid/log）、`.venv/`、`models/`、`data/`、`logs/`、`web/node_modules/`、`.tools/`（离线工具链）。
 
 ---
 
@@ -281,7 +303,7 @@ config.yaml.example    中心配置模板
 | 节点未采购 | 感知层当前用音频文件 / USB 麦克风代替 |
 | 边缘片段不在中心 | 中心无法直接回放边缘证据（见 edge-deployment §7.2） |
 | 未接视频 | 视频联动用预录画面占位 |
-| 演示级中间件 | SQLite / 本地目录 / HTTP，正式版需换 MQTT / 对象存储 / PostgreSQL |
+| 演示级中间件 | 唯一 PostgreSQL（2026-12 起，**不用达梦**）/ 本地目录 / HTTP；MQTT、对象存储待评估 |
 
 ---
 

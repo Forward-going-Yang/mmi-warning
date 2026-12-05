@@ -8,8 +8,8 @@
 
 ## 0. 当前部署形态
 
-- 代码在 `~/wscf`，是 git 仓库（2026-11-25 16:24 落到服务器，HEAD `23f06df`）：`app/`、`config/`、`scripts/`、`demo-inputs/`、`docs/`、`data/`、`logs/`。
-- 服务：`vllm` 由 systemd 管理（`vllm.service`）；`center-api`（8080）与 `console`（8501）**目前没有 systemd 单元**，是手动或 `tmux` 里启动的。要开机自启用 §2.5 的模板。
+- 代码在两台机器：判断机 xb(.142) 跑 `wscf-api`（8080）+ `vllm`，仓库在 `~/wscf`；中心机 wscf-node(.156) 跑 PostgreSQL + portal（8501/8502）+ 边缘（8765），仓库在 `~/wscf`。
+- 服务全部由 systemd 管理：`.142` 的 `vllm`/`wscf-api`，`.156` 的 `postgresql`/`wscf-portal-*`/`wscf-edge*`。旧 Streamlit 看板（`wscf-console` 8501）已停用。
 - 配置：模板是仓库根的 `config.yaml.example`；**服务器当前实际用的是 `config/config.yaml`**（模型目录已改成绝对路径）。程序按 `WSCF_CONFIG` 环境变量找配置，找不到再按 CWD 找 `config.yaml`，都没有就用内置默认值。所以启动时必须写 `WSCF_CONFIG=config/config.yaml`，否则配置等于没读。
 - 另一种等价做法是把 `config.yaml.example` 复制成仓库根 `config.yaml`（app-structure.md §6.1 的写法），程序默认就会读它。**两种只选一种，不要两份配置同时存在**，否则会「改了 A 生效的是 B」。
 - 服务状态随时在变（有人重启 vllm、有人重启 8080）。判断依据永远是 §1.2 一键检查的当次输出，不要凭上一次的印象。
@@ -24,16 +24,16 @@
 | 2 | vllm 服务 | `systemctl is-active vllm` | `active` |
 | 3 | 推理接口 | `curl -s http://127.0.0.1:8000/v1/models` | 返回 JSON，含 `"max_model_len":2048` |
 | 4 | LLM 权重 | `ls ~/wscf/models/qwen2.5-7b-instruct-awq/*.safetensors` | 2 个分片，目录约 5.2G |
-| 5 | CPU 侧模型 | `ls -d ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3}` | 三个目录都在 |
+| 5 | CPU 侧模型 | `ls -d ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3}` | 目录在（ASR/情绪现由 .156 边缘加载） |
 | 6 | venv | `~/wscf/.venv/bin/python -V` | Python 3.12.16 |
 | 7 | 依赖 | `~/wscf/.venv/bin/python -c 'import torch;print(torch.__version__)'` | 2.14.0+cu130 |
-| 8 | 业务代码 | `ls ~/wscf/app/main.py ~/wscf/app/console.py` | 存在 |
+| 8 | 业务代码 | `ls ~/wscf/app/main.py` | 存在 |
 | 9 | 配置文件 | `ls ~/wscf/config/config.yaml` | 存在（启动时用 `WSCF_CONFIG` 指它） |
-| 10 | 端口 | `ss -lnt \| grep -E ':(8000\|8080\|8501)\b'` | 8000 由 vllm 占；8080/8501 由业务服务占（演示前必须都在听） |
-| 11 | 防火墙 `[sudo]` | `sudo ufw status verbose` | active，22/8080/8501 对内网段放行 |
+| 10 | 端口 | `ss -lnt \| grep -E ':(8000\|8080)\b'`（.142） | 8000 vllm、8080 wscf-api 在听 |
+| 11 | 防火墙 `[sudo]` | `sudo ufw status verbose` | active，22/8000/8080 对内网段放行 |
 | 12 | 资源 | `df -h /`、`free -g`、`nvidia-smi` | 根分区可用 > 50G；显存约 6.1 GiB 属正常 |
 
-### 1.2 一键检查（在中心执行；全部只读，无需 sudo）
+### 1.2 一键检查（在 .142 判断机执行；全部只读，无需 sudo）
 
 ```bash
 cat > /tmp/wscf-precheck.sh <<'SCRIPT'
@@ -74,15 +74,15 @@ else bad 'venv 解释器不是 3.12 或不可用'; fi
 tv=$("$HOME/wscf/.venv/bin/python" -c 'import torch;print(torch.__version__)' 2>/dev/null) && ok "torch $tv" || bad 'torch 导入失败'
 
 echo '[6/9] 业务代码与配置'
-for f in app/main.py app/console.py config/config.yaml; do
+for f in app/main.py config/config.yaml; do
   [ -f "$HOME/wscf/$f" ] && ok "存在 $f" || bad "缺少 $f"
 done
 [ -w "$HOME/wscf/data" ] || [ -w "$HOME/wscf/config/data" ] && info '数据目录可写' || info '数据目录权限待确认'
 
 echo '[7/9] 端口'
-for p in 8000 8080 8501; do
+for p in 8000 8080; do
   if ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ":$p$"; then ok "端口 $p 已监听"; else
-    case $p in 8000) bad '端口 8000 未监听（vllm 未起）';; *) info "端口 $p 未监听（业务服务尚未启动）";; esac; fi
+    case $p in 8000) bad '端口 8000 未监听（vllm 未起）';; *) bad "端口 $p 未监听（wscf-api 未起）";; esac; fi
 done
 
 echo '[8/9] 资源'
@@ -92,7 +92,7 @@ df -h / | awk 'NR==2{printf "         磁盘 根分区 总 %s 已用 %s 可用 %
 echo '[9/9] 防火墙'
 systemctl is-enabled --quiet ufw && ok 'ufw.service 开机自启 enabled' || bad 'ufw.service 未 enable（重启后规则不加载，见 runbook §3.6）'
 grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null && ok 'ufw 运行时已启用（ENABLED=yes）' || bad 'ufw ENABLED 不是 yes'
-for p in 22 8080 8501; do
+for p in 22 8080; do
   grep -q "dport $p " /etc/ufw/user.rules 2>/dev/null && ok "ufw 已放行 $p" || bad "ufw 未放行 $p"
 done
 
@@ -103,7 +103,7 @@ SCRIPT
 bash /tmp/wscf-precheck.sh; echo "exit=$?"
 ```
 
-2026-11-25 16:3x 实测输出（vllm 在跑、业务服务刚重启时的形态）：
+2026-11-25 实测输出（旧版脚本，迁移前；仅供格式参考）：
 
 ```
 [1/9] GPU
@@ -144,7 +144,7 @@ bash /tmp/wscf-precheck.sh; echo "exit=$?"
 exit=0
 ```
 
-读法：`[FAIL]` 必处理；`[ .. ]` 是提示项。**演示前 8080/8501 必须是 `[ OK ] 已监听`**，出现 `[ .. ]` 说明业务服务没起。
+读法：`[FAIL]` 必处理；`[ .. ]` 是提示项。**演示前 8000/8080 必须是 `[ OK ] 已监听`**；portal 8501/8502 在 .156 上用 `curl` 单独确认。
 
 ### 1.3 从值班终端确认可达
 
@@ -152,7 +152,8 @@ exit=0
 
 ```bash
 curl -s -m 5 http://192.168.1.142:8080/v1/health
-curl -sI -m 5 http://192.168.1.142:8501 | head -1     # 期望 HTTP/1.1 200 OK
+curl -sI -m 5 http://192.168.1.156:8501 | head -1     # portal 后台，期望 200 OK
+curl -sI -m 5 http://192.168.1.156:8502 | head -1     # portal 大屏
 ```
 
 本机能通、外面不通 → 防火墙/网段（runbook §5.3）；本机也不通 → 服务没起（§2）。
@@ -161,11 +162,13 @@ curl -sI -m 5 http://192.168.1.142:8501 | head -1     # 期望 HTTP/1.1 200 OK
 
 ### 2.1 顺序与端口
 
-| 顺序 | 组件 | 端口 | 监听 | 启动方式 |
+| 顺序 | 组件 | 机器 | 端口 | 启动方式 |
 |---|---|---|---|---|
-| 1 | vllm | 8000 | 127.0.0.1 | `sudo systemctl start vllm`（systemd 单元） |
-| 2 | center-api | 8080 | 0.0.0.0 | `WSCF_CONFIG=config/config.yaml .venv/bin/uvicorn app.main:app` |
-| 3 | console | 8501 | 0.0.0.0 | `.venv/bin/streamlit run app/console.py` |
+| 1 | postgresql | .156 | 5432 | `sudo systemctl start postgresql` |
+| 2 | vllm | .142 | 8000 | `sudo systemctl start vllm` |
+| 3 | wscf-api | .142 | 8080 | `sudo systemctl start wscf-api` |
+| 4 | portal-admin / screen / ingest | .156 | 8501/8502 | `sudo systemctl start wscf-portal-admin wscf-portal-screen wscf-portal-ingest` |
+| 5 | wscf-edge / wscf-edge-ingest | .156 | 8765 | `sudo systemctl start wscf-edge wscf-edge-ingest` |
 
 顺序理由与依赖见 runbook.md §1.2；停止按反序。
 
@@ -178,107 +181,42 @@ sleep 12 && curl -s http://127.0.0.1:8000/v1/models
 
 启动参数固定在 unit 的 `ExecStart` 里，**不要手工改**（取值原因见 adr/0001，核对方法见 runbook §3.4）。
 
-### 2.3 起 center-api（FastAPI）
+### 2.3 起 wscf-api（FastAPI）
 
 ```bash
-cd ~/wscf
-WSCF_CONFIG=config/config.yaml \
-  ~/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers 1
-```
-
-`--workers 1` 不能省：LLM 串行锁、SQLite 写锁、SSE 总线都是进程内的，多 worker 会直接错乱（app-structure.md §6.1、§6.4）。
-
-确认：
-
-```bash
+sudo systemctl start wscf-api
 ss -lntp | grep ':8080'
 curl -s http://127.0.0.1:8080/v1/health
 ```
 
-SSH 断开进程会被杀。长期跑用 `tmux new -s wscf` 后再执行，或按 §2.5 装成 systemd 单元。
+单元在 `deploy/wscf-api.service`（`WorkingDirectory=/home/xb/wscf`）。`--workers 1` 不能省：LLM 串行锁、数据库写锁、SSE 总线都是进程内的，多 worker 会直接错乱（app-structure.md §6.1、§6.4）。
 
-### 2.4 起看板（Streamlit）
-
-```bash
-cd ~/wscf
-WSCF_CONFIG=config/config.yaml \
-  ~/wscf/.venv/bin/streamlit run app/console.py \
-  --server.address 0.0.0.0 --server.port 8501 --server.headless true
-```
-
-确认：`ss -lntp | grep ':8501'`，浏览器打开 `http://192.168.1.142:8501`（必须在内网段）。
-
-看板侧栏会显示它连的中心 API 地址；如果显示的不是 `http://127.0.0.1:8080`，用 `CENTER_API_URL` 覆盖：
+### 2.4 起 portal（.156）
 
 ```bash
-CENTER_API_URL=http://127.0.0.1:8080 WSCF_CONFIG=config/config.yaml \
-  ~/wscf/.venv/bin/streamlit run app/console.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+ssh wscf@192.168.1.156
+sudo systemctl start postgresql wscf-portal-admin wscf-portal-screen wscf-portal-ingest
+ss -lntp | grep -E ':(8501|8502)\b'
+curl -s http://127.0.0.1:8501/api/health
 ```
 
-### 2.5 常驻配置（建议的 systemd 单元，仓库尚未提供）
+浏览器打开 `http://192.168.1.156:8501`（后台，需登录）或 `:8502`（大屏，免登录），必须在内网段。旧 Streamlit 看板已停用，不要再启动 `wscf-console`。
 
-与 `vllm.service`（deployment.md §4.3）同构，注意 `WSCF_CONFIG` 与 `WorkingDirectory`：
+### 2.5 常驻单元（已提供）
 
-```ini
-# /etc/systemd/system/center-api.service
-[Unit]
-Description=WSCF center-api (FastAPI)
-After=network-online.target vllm.service
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=xb
-Group=xb
-WorkingDirectory=/home/xb/wscf
-Environment=HOME=/home/xb
-Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
-Environment=WSCF_CONFIG=/home/xb/wscf/config/config.yaml
-ExecStart=/home/xb/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers 1
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```ini
-# /etc/systemd/system/console.service
-[Unit]
-Description=WSCF console (Streamlit)
-After=network-online.target center-api.service
-
-[Service]
-Type=simple
-User=xb
-Group=xb
-WorkingDirectory=/home/xb/wscf
-Environment=HOME=/home/xb
-Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
-Environment=WSCF_CONFIG=/home/xb/wscf/config/config.yaml
-ExecStart=/home/xb/wscf/.venv/bin/streamlit run app/console.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now center-api console
-systemctl is-enabled center-api console      # 期望 enabled
-```
+systemd 单元在仓库 `deploy/`（`wscf-api`、`wscf-portal-*`、`wscf-edge*`），安装步骤见 [deployment.md](deployment.md) 与 [portal.md](portal.md) §4。不要再用 uvicorn/tmux 手动起。
 
 ### 2.6 停止与重启
 
 ```bash
-sudo systemctl stop console center-api        # 装了单元才可用
-sudo systemctl restart center-api             # 改 config/config.yaml 后
+# .142
+sudo systemctl restart wscf-api                # 改 config/config.yaml 后
 sudo systemctl restart vllm                    # 改模型/参数后，10~30 秒恢复
+# .156
+sudo systemctl restart wscf-portal-admin wscf-portal-screen wscf-portal-ingest wscf-edge wscf-edge-ingest
 ```
 
-没有单元时用 `tmux` 里的 Ctrl-C 停，别用 `pkill -f`（runbook §3.7）。
+不要用 `pkill -f`（runbook §3.7）。
 
 ### 2.7 "起来了"的三层确认
 
@@ -343,7 +281,6 @@ curl -s -X POST http://127.0.0.1:8080/v1/ingest \
  "audio":{"clip_ref":"BOX01/20261125/031406_001.wav","duration_ms":4000,"energy_db":-18.4},
  "kws":[{"word":"救命","conf":0.91,"offset_ms":1240}],
  "aed":[{"event":"impact","conf":0.72}],
- "sensor":{"accel_peak_g":6.5,"hr_bpm":137,"tamper":false,"button":false},
  "meta":{"room":"cell-07","noise_floor_db":-52.0}}
 JSON
 ```
@@ -480,27 +417,24 @@ curl -s -X POST http://127.0.0.1:8080/v1/rules \
 
 ### 4.1 打开
 
-浏览器访问 `http://192.168.1.142:8501`，终端需在 192.168.1.0/24 内。主机无桌面，不在服务器上开浏览器。
+浏览器访问 `http://192.168.1.156:8501`（后台）或 `http://192.168.1.156:8502`（大屏），终端需在 192.168.1.0/24 内。服务器无桌面，不在服务器上开浏览器。
 
 ### 4.2 区块含义（按实际页面）
 
 | 区块 | 内容 |
 |---|---|
-| 标题区 | "监所多模态预警 · 值班看板"，下方一行"系统只出线索不出结论"的护栏说明 |
-| 侧栏 连接与刷新 | 中心 API 地址（实际连的 `console.api_base`）、自动刷新开关、刷新间隔 3–30 秒、立即刷新、健康灯 |
-| 标签页 线索列表 | 级别徽标、风险方向、置信度、状态、时间、节点/房间；点开进详情 |
-| 标签页 台账 | 创建/推送/复核/关闭记录，可导出 CSV |
-| 标签页 健康状态 | `/v1/health` 各字段（llm/asr/emotion/vector/db/edge）与就绪状态 |
+| 模型上线页 | 6 张模型卡（llm/asr/emotion/vector/kws/aed），点「上线」或「一键上线」探测 |
+| 管理页 | 狱警 → 监区 → 犯人 → 设备逐级；设备可改绑、看基准线 |
+| 大屏 8502 | 三栏：犯人与消息、实时转写、预警（L1 红 / L2 琥珀 / L3 绿） |
 | 线索详情 | 三员投票（reviewer_a/b/c，decision + 置信度 + 理由）、`chair_summary`、`suggested_action`、`is_conclusion`（恒 false） |
-| 证据链与回放 | 证据项（modality/etype/proposition/reliability/raw_ref），点"加载并播放证据切片"取音频 |
+| 证据链与回放 | 证据项（modality/etype/proposition/reliability/raw_ref），调 `/v1/evidence/{clip_ref}` 取音频 |
 | 民警复核回写 | 复核结论输入框 + 提交，等价 §3.5 |
-| L1 报警层 | 全屏红闪 + 蜂鸣，按钮"确认告警，停止声光" |
 
 字段语义以 api-contract.md §5、architecture.md §6 为准。
 
 ### 4.3 L1 / L2 / L3 颜色语义
 
-看板实现（`app/console.py`）里的实际配色：
+portal 大屏的实际配色：
 
 | 级别 | 徽标文字 | 颜色 | 含义（证据强度） | 出口 |
 |---|---|---|---|---|
@@ -508,7 +442,7 @@ curl -s -X POST http://127.0.0.1:8080/v1/rules \
 | L2 | L2 复核队列 | 琥珀 `#f9a825` | 中置信 | 进复核队列，不弹窗 |
 | L3 | L3 仅统计 | 绿 `#2e7d32` | 低置信，或仅触发不成线索 | 只做统计，不进台账 |
 
-三员投票的 decision 配色：`support` 红、`oppose` 蓝、`abstain` 灰。分级定义以 architecture.md §6.2 为准。级别表示"证据强度"而非"发生可能性"（§6.1）。硬信号（按键求助、防拆断开、显式危险词+高危场景）绕过模型直通 L1。
+三员投票的 decision 配色：`support` 红、`oppose` 蓝、`abstain` 灰。分级定义以 architecture.md §6.2 为准。级别表示"证据强度"而非"发生可能性"（§6.1）。硬信号（显式危险词+高危场景）绕过模型直通 L1；按键/防拆传感器已删除。
 
 ### 4.4 回放证据
 
@@ -524,7 +458,7 @@ curl -s -X POST http://127.0.0.1:8080/v1/rules \
 
 ### 4.6 刷新与连接
 
-看板是**轮询**模式：侧栏"自动刷新"默认关闭，开启后按 3–30 秒间隔整页重跑；健康灯与列表都靠轮询更新。页面不出新数据时：先 `curl -s http://127.0.0.1:8080/v1/clues?limit=1` 确认接口有数据，再看侧栏显示的中心 API 地址对不对，最后看浏览器是否在内网段。SSE（§3.6）是给其它客户端用的，页面本身不订阅。
+大屏是**轮询**模式：约 1 秒请求一次 `GET /api/screen/state`（ETag 未变返回 304）。页面不出新数据时：先 `curl -s http://192.168.1.142:8080/v1/clues?limit=1` 确认流水线有线索，再查 `systemctl is-active wscf-portal-ingest` 与 PG `message` 行数，最后看浏览器是否在内网段。
 
 ## 5. 跑演示
 
@@ -651,28 +585,28 @@ sudo systemctl restart vllm
 sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 ```
 
-4. 重启 center-api（读新配置）：`sudo systemctl restart center-api`（没装单元就重启那个 tmux 里的进程）。
+4. 重启 wscf-api（读新配置）：`sudo systemctl restart wscf-api`。
 5. 验证：`/v1/health` 的 `llm` 为 true → 注入一条文本（§3.2）→ 查线索（§3.4）→ 跑 §2.8 自检。
 
-回滚：unit 与 `config/config.yaml` 改回旧值，重启 vllm 与 center-api。
+回滚：unit 与 `config/config.yaml` 改回旧值，重启 vllm 与 wscf-api。
 常见错：换了权重没改 `llm.model`，或 `llm.model` 与 `--served-model-name` 不一致 → 研判全部失败。
 
 ### 6.2 换 ASR / 情绪 / 向量模型
 
-这三类跑在 CPU（ADR-0002）。改 `config/config.yaml` 对应项，重启 center-api 即可，不动 vllm：
+三类都跑在 CPU（ADR-0002）：ASR 与情绪默认在 .156 边缘（`edge.yaml` 的 `asr`/`emotion`），向量在 .142 的 wscf-api（`config/config.yaml`）：
 
 | 键 | 当前值 | 说明 |
 |---|---|---|
-| `asr.model_dir` | `/home/xb/wscf/models/SenseVoiceSmall` | SenseVoice-Small |
-| `emotion.model_dir` | `/home/xb/wscf/models/emotion2vec_plus_base` | emotion2vec+ base |
-| `vector.model_dir` | `~/wscf/models/bge-m3` | bge-m3，`vector.index_dir` 是 FAISS 索引目录 |
+| `asr.model_dir` | `/home/wscf/wscf/models/SenseVoiceSmall` | SenseVoice-Small（.156 边缘） |
+| `emotion` | 个人基线偏离 | 无模型权重；基线文件在 `sy_data/emotion_baselines/` |
+| `vector.model_dir` | `~/wscf/models/bge-m3` | bge-m3，`vector.index_dir` 是 FAISS 索引目录（.142） |
 
-改完用 `scripts/smoke.py` 确认三项都 PASS，再看 `/v1/health` 的 `asr/emotion/vector`。
+改完用 `scripts/smoke.py` 确认三项都 PASS，再看 `/v1/health` 的 `vector`（ASR/情绪看边缘 `/health`）。
 
 ### 6.3 换词库 / 阈值
 
-- 中心侧（热更新，不重启）：`POST /v1/rules`（§3.8），`GET /v1/rules` 确认 `active` 里的版本；版本号记进台账。
-- 硬信号与阈值在 `config/config.yaml` 的 `grading`（`l1_rules`、`high_risk_rooms`、`night_hours`、`min_emotion_score`），改完重启 center-api。
+- 判断机侧 wscf-api（热更新，不重启）：`POST /v1/rules`（§3.8），`GET /v1/rules` 确认 `active` 里的版本；版本号记进台账。
+- 硬信号与阈值在 `config/config.yaml` 的 `grading`（`l1_rules`、`high_risk_rooms`、`night_hours`、`min_emotion_score`），改完重启 wscf-api。
 - 边缘侧：`config/keywords.txt`（UTF-8，音频必须 16kHz 单声道），支持热更新，不用重启 edge-svc。
 - 改完按 verification.md §4 顺序校准，一次只改一项：规则 → 阈值 → 提示词 → 词库 → 情绪权重。
 
@@ -689,7 +623,7 @@ sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 3. **服务健康吗**：`curl -s http://127.0.0.1:8080/v1/health`，看哪个字段 false。
 4. **LLM 就绪吗**：`curl -s http://127.0.0.1:8000/v1/models`。不查这个就分不清"没研判"和"研判失败"。
 5. **是不是本来就不该有线索**：L3 只统计、不进台账；查 `/v1/clues?level=3`，或看 SSE 有没有 `clue.created`。
-6. **服务日志**：`logs/api.err.log`、`logs/api.log`（手动启动时）；装成单元后 `journalctl -u center-api -n 100`。
+6. **服务日志**：`journalctl -u wscf-api -n 100`（.142）；边缘/portal 在 .156 的 `journalctl` / `~/wscf/logs/`。
 
 ### 7.2 其他常见问题
 
@@ -701,14 +635,14 @@ sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 | 400 `E_INVALID_PAYLOAD` | 时间戳是否毫秒、`type` 是否 text/audio | 对照 §3.2 / api-contract.md §3.1 |
 | 级别与预期不符 | 该条 `expected_level`；硬信号是否命中 | 按 verification.md §4 校准，一次改一项 |
 | 证据播放不出来 | `curl -o /tmp/e.wav /v1/evidence/{clip_ref}` 是否 200 | 404 是切片过期/未落盘（data-model.md §2） |
-| 看板 8501 打不开 | `ss -lnt \| grep 8501`；终端是否在内网段 | 起服务（§2.4）；外面不通看 runbook §5.3 |
-| 看板报"中心服务不可达" | 侧栏显示的中心 API 地址；本机 `curl 127.0.0.1:8080/v1/health` | 地址不对就加 `CENTER_API_URL`；8080 没起见上 |
-| 看板数据不更新 | 侧栏"自动刷新"是否开启 | 开自动刷新或点"立即刷新"（页面是轮询） |
+| portal 8501/8502 打不开 | `ssh wscf@192.168.1.156 'ss -lnt \| grep -E "8501\|8502"'`；终端是否在内网段 | `systemctl restart wscf-portal-admin wscf-portal-screen`；外面不通看 runbook §5.3 |
+| portal 报 wscf-api 不可达 | `config/portal.env` 的 `WSCF_CENTER_API`；`curl 192.168.1.142:8080/v1/health` | 改成 .142 的 8080；8080 没起见上 |
+| 大屏数据不更新 | `systemctl status wscf-portal-ingest`；PG `message` 行数 | 起 ingest；看 `logs/portal-ingest.log` |
 | 注入脚本显示正常但没数据 | 是否有 `[dry-run(不可达)]` | 改目标地址（§5.2） |
 | 端口被占 | `ss -lntp \| grep ':8080'` | 停旧进程；**不要 pkill -f**（runbook §3.7） |
 | curl 大 payload 报 `Argument list too long` | 命令行长度 | 用 `--data-binary @file` |
 | 中文乱码 | 终端 locale | 加 `LC_ALL=C.UTF-8`；服务端固定 UTF-8 |
-| 改了配置但行为没变 | 是否漏了 `WSCF_CONFIG=config/config.yaml`；是否重启 | 配置只在启动时读，改完必须重启 center-api |
+| 改了配置但行为没变 | 是否漏了 `WSCF_CONFIG=config/config.yaml`；是否重启 | 配置只在启动时读，改完必须重启 wscf-api |
 
 ## 8. 与文档/脚本不一致的地方（联调先看）
 

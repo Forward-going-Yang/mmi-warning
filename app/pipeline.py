@@ -125,6 +125,34 @@ def _build_emotion_detail(
         return None
 
 
+def _edge_assessment_from_event(event: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """把边缘事件里的 emotion 块转成与本地 baseline_assessment 同构的字典。
+
+    边缘（wscf-node）跑同一套 DSP/基线算法，因此字段可直接复用；中心在无音频
+    （未开 WSCF_UPLOAD_AUDIO）时优先使用它，有音频时仍可本地重算。
+    """
+    raw = (event or {}).get("emotion")
+    if not isinstance(raw, dict) or not raw:
+        return None
+    level = str(raw.get("level") or "invalid")
+    if level not in ("normal", "warn", "alarm", "invalid"):
+        level = "invalid"
+    detail = raw.get("emotion_detail")
+    return {
+        "usable": bool(raw.get("usable")) and level != "invalid",
+        "reason": str(raw.get("reason") or ""),
+        "deviation": _safe_float(raw.get("deviation")),
+        "direction": _safe_float(raw.get("direction")),
+        "label": str(raw.get("label") or ""),
+        "level": level,
+        "top_features": list(raw.get("top_features") or []),
+        "emotion_detail": detail if isinstance(detail, dict) else None,
+        "baseline_quality": raw.get("baseline_quality"),
+        "baseline_sample_count": int(_safe_float(raw.get("baseline_sample_count")) or 0),
+        "source": "edge",
+    }
+
+
 def _baseline_hit(assessment: Optional[Dict[str, Any]]) -> bool:
     """基线偏离是否构成声学辅助证据：usable + warn/alarm + 方向明确。
 
@@ -202,7 +230,7 @@ REVIEWER_PERSONAS = {
         "「感觉/我觉得/我」开头的第一人称表达不得误判为转述。"
     ),
     "reviewer_b": (
-        "感知审核员。只依据 kws/aed/emotion/baseline/sensor 字段判断，不臆测文本语义："
+        "感知审核员。只依据 kws/aed/emotion/baseline 字段判断，不臆测文本语义："
         "L1 关键词（救命/别打了/着火了）或强声学（scream/glass_break）可 support；"
         "弱词（我怕/有人吗/出声）、弱声学（impact/metal_scrape）与声学偏离"
         "（emotion/baseline）不足以单独 support，最多 abstain。"
@@ -324,6 +352,7 @@ class PipelineState(TypedDict, total=False):
     emotion: Optional[Dict[str, Any]]  # 旧 emotion2vec 输出；baseline 模式恒为 None
     emotion_assessment: Optional[Dict[str, Any]]  # 旧情绪可用性；baseline 模式为 {}
     baseline_assessment: Optional[Dict[str, Any]]  # 个人基线偏离评估
+    edge_assessment: Optional[Dict[str, Any]]  # 边缘上报的情绪偏离（优先于本地计算）
     acoustic_events: List[Dict[str, Any]]
     errors: Annotated[List[str], operator.add]
     votes: Dict[str, Any]
@@ -457,6 +486,8 @@ class CenterPipeline:
                 errors.append("ASR 转写失败: %s" % exc)
                 logger.warning("ASR 转写失败: %s", exc)
         if not text:
+            text = str(event.get("text") or "").strip()
+        if not text:
             text = str(event.get("trigger") or "").strip()
         hard_signal = grading.detect_hard_signal(
             event, text, enabled_rules=grading.enabled_hard_rules(self.config)
@@ -466,6 +497,7 @@ class CenterPipeline:
             event=event,
             transcript=text,
             audio_path=audio_path,
+            edge_assessment=_edge_assessment_from_event(event),
             hard_signal=hard_signal.to_dict() if hard_signal else None,
             scene=scene,
             slang_matches=[],
@@ -545,6 +577,10 @@ class CenterPipeline:
         if using_legacy_emotion():
             emotion = self._legacy_emotion_infer(state, errors)
             return {"emotion": emotion, "baseline_assessment": None, "errors": errors}
+        # 边缘已算好情绪且中心拿不到音频：直接用边缘结果（避免本地重算失败）
+        edge = state.get("edge_assessment")
+        if isinstance(edge, dict) and not state.get("audio_path"):
+            return {"emotion": None, "baseline_assessment": edge, "errors": errors}
         try:
             assessment = self._baseline_assessment(state)
         except Exception as exc:  # 基线异常只降级为“无证据”，不阻断研判
@@ -727,7 +763,6 @@ class CenterPipeline:
     def _vote_payload(self, state: PipelineState) -> Dict[str, Any]:
         event = state.get("event") or {}
         scene = state.get("scene") or {}
-        sensor = event.get("sensor") or {}
         payload = {
             "transcript": _clip_text(state.get("transcript"), 240),
             "trigger": _clip_text(event.get("trigger"), 60),
@@ -744,12 +779,6 @@ class CenterPipeline:
                 for item in (event.get("aed") or [])[:5]
                 if isinstance(item, dict)
             ],
-            "sensor": {
-                "hr_bpm": sensor.get("hr_bpm"),
-                "accel_peak_g": sensor.get("accel_peak_g"),
-                "button": bool(sensor.get("button")),
-                "tamper": bool(sensor.get("tamper")),
-            },
             "slang": [
                 {"term": item.get("term"), "meaning": item.get("meaning")}
                 for item in (state.get("slang_matches") or [])[:3]
@@ -1671,23 +1700,7 @@ class CenterPipeline:
                 "声学特征偏离个人正常水平（%s）" % _baseline_phrase(baseline),
                 BASELINE_EVIDENCE_RELIABILITY.get(baseline_level, 0.4),
             )
-        sensor = event.get("sensor") or {}
-        hr = sensor.get("hr_bpm")
-        accel = sensor.get("accel_peak_g")
-        if isinstance(hr, (int, float)) and hr >= 120:
-            add(
-                "physiology",
-                "hr",
-                "心率 %s bpm，提示可能存在高应激状态，需结合现场判断。" % int(hr),
-                0.6,
-            )
-        if isinstance(accel, (int, float)) and accel >= 4.0:
-            add(
-                "physiology",
-                "impact",
-                "峰值加速度 %.1f g，提示可能存在剧烈动作或跌倒，需核查。" % float(accel),
-                0.65,
-            )
+        # 心率/加速度证据已于 2026-12-05 删除（传感器不参与判级）
         scene = state.get("scene") or {}
         if scene.get("support"):
             add(

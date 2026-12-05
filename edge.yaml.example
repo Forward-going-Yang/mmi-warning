@@ -151,6 +151,23 @@ ingest:
   continuation_ttl_s: 65.0
   continuation_max_pending: 32
 
+asr:
+  # 边缘端实时转写（SenseVoice-Small / FunASR，CPU）。开启后事件带 text 字段，
+  # 中心优先使用、不再重复跑 ASR；关闭则维持"中心转写"旧行为。
+  enabled: false
+  model_dir: ~/wscf/models/SenseVoiceSmall
+  language: zh
+  use_itn: true
+
+emotion:
+  # 边缘端情绪：个人基线偏离（与中心同一套 numpy 算法，需要本机有 sy_data/emotion_baselines）。
+  # 开启后事件带 emotion 字段（usable/deviation/direction/label/level/emotion_detail），
+  # 中心在拿不到音频时直接采用；拿到音频时仍可本地重算。
+  enabled: false
+  # 留空 = 用 app.emotion_store 默认目录（<cwd>/sy_data/emotion_baselines）
+  baseline_dir: ""
+  direction_threshold: 2.0
+
 inference:
   # 识别线程模型（2026-11-27 修复「采集缓冲吃满丢音频」）：
   # true=采集线程只读块/触发/入队，KWS/AED/缓存/上报由独立推理线程消费；

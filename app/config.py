@@ -47,7 +47,7 @@ DEFAULTS: Dict[str, Any] = {
     "db": {"path": "data/wscf.db"},
     "media": {"root": "data/clips"},
     "grading": {
-        "l1_rules": ["button", "tamper", "explicit_danger"],
+        "l1_rules": ["explicit_danger"],
         "high_risk_rooms": ["监室", "禁闭", "独居", "洗漱", "厕所", "谈话室"],
         "night_hours": [21, 6],
         "min_emotion_score": 0.5,
@@ -179,7 +179,7 @@ class CumulativeConfig:
 
 @dataclass
 class GradingConfig:
-    l1_rules: List[str] = field(default_factory=lambda: ["button", "tamper", "explicit_danger"])
+    l1_rules: List[str] = field(default_factory=lambda: ["explicit_danger"])
     high_risk_rooms: List[str] = field(
         default_factory=lambda: ["监室", "禁闭", "独居", "洗漱", "厕所", "谈话室"]
     )

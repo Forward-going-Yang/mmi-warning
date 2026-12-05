@@ -39,7 +39,7 @@ media:
   root: ~/wscf/data/clips               # 音频切片目录（中心只存切片与转写文本；同上）
 
 grading:
-  l1_rules: [button, tamper, explicit_danger]  # 硬信号规则：按键 / 防拆 / 显式危险词
+  l1_rules: [explicit_danger]  # 硬信号规则：仅显式危险词（传感器类规则已于 2026-12-05 删除）
   high_risk_rooms: [监室, 禁闭, 独居, 洗漱, 厕所, 谈话室]  # 扩展：高危场景房间关键字
   night_hours: [21, 6]                  # 扩展：夜间时段（含 21 点后与 6 点前）
   min_emotion_score: 0.5                # 扩展：声学情绪构成证据的最低分

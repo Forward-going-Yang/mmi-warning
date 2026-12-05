@@ -1,49 +1,35 @@
 # 边缘处理器基线（as-built）
 
-状态：已交付 | 版本：1.0 | 更新：2026-11-25 | 责任人：实施组
+状态：已迁移（.164 → .156，2026-12-05）| 版本：2.0 | 责任人：实施组
 
-记录边缘盒 UN-LAB-HS12G 的实际交付状态。与 [edge-deployment.md](edge-deployment.md) 的区别：后者讲怎么装，本文件讲现在是什么样。
+记录边缘的实际交付状态。与 [edge-deployment.md](edge-deployment.md) 的区别：后者讲怎么装，本文件讲现在是什么样。
+
+> 2026-12-05：边缘从 .164（uw）迁到 **wscf-node(.156)**；.164 的 wscf-edge / wscf-edge-ingest 已 stop + disable，数据保留备查。
 
 ## 1. 主机
 
 | 项 | 值 |
 |---|---|
-| SSH 别名 | `uw` |
-| 地址 | 192.168.1.164 |
-| 系统 | Ubuntu 22.04.5 LTS，内核 6.8.0-138-generic |
+| SSH 别名 | `wscf`（`wscf@192.168.1.156`） |
+| 地址 | 192.168.1.156（wscf-node） |
+| 系统 | Arch Linux，无桌面 |
 | 架构 | x86_64 |
-| CPU | 16 核 |
-| 内存 | 15 GiB |
-| 存储 | NVMe 938G，已用 358G / 可用 533G |
-| 用户 | `uw`，在 sudo、docker、audio 组 |
-| 音频设备 | `hw:1,0`（USB Audio and HID），arecord 实测可采 16 kHz 单声道 |
+| CPU | 20 核 i7-12700KF |
+| 内存 | 31 GiB |
+| 存储 | 953G |
+| 用户 | `wscf`（edge 服务运行用户） |
+| 音频输入 | 节点 HTTP 上传（`audio.source: none`）；ASR/情绪在本机算 |
 
 ## 2. 运行时环境
 
-| 项 | 值 |
-|---|---|
-| 系统 Python | 3.10.12 |
-| pip | 22.0.2（系统） |
-| 依赖安装方式 | `pip3 install --user`（无 venv，系统 Python 直接可用） |
-| 站点目录 | `~/.local/lib/python3.10/site-packages` |
-
-已装库：
-
-| 库 | 版本 |
-|---|---|
-| sherpa-onnx | 2.0.3（含 sherpa-onnx-core） |
-| onnxruntime | 1.23.2 |
-| numpy | 2.2.6 |
-| soundfile | 0.14.0 |
-| requests / PyYAML | 系统自带（Ubuntu 22.04） |
-
-依赖清单见仓库 `requirements-edge.txt`。
+Arch 系统 Python 直接跑 edge（依赖清单见 `requirements-edge.txt`）；安装步骤见 [edge-deployment.md](edge-deployment.md) §2，本文不重复。
 
 ## 3. 网络
 
 | 目标 | 可达性 |
 |---|---|
-| 中心 API `http://192.168.1.142:8080` | 可达，POST /v1/events 实测 201 |
+| 判断机 API `http://192.168.1.142:8080` | 可达，POST /v1/events 实测 201 |
+| 本机 portal / PostgreSQL | 同机 127.0.0.1:8501/8502、5432 |
 | `pypi.tuna.tsinghua.edu.cn` | 可达，用于装依赖 |
 | `mirrors.aliyun.com` 的 pypi 包索引 | 索引可达，但**下载实测卡死 6 分钟零进度**，不要用 |
 | `pypi.org` / 清华根索引 `/simple/` | 不可达或超慢 |
@@ -78,12 +64,13 @@
 |---|---|
 | systemd 单元 | `wscf-edge.service`（文件/麦克风识别循环）与 `wscf-edge-ingest.service`（接收节点音频），**均 enabled + active** |
 | 节点接入端口 | 8765，`POST /v1/node/audio`，白名单 192.168.1.0/24 |
-| 音频上传开关 | `Environment=WSCF_UPLOAD_AUDIO=1`（事件附带音频，中心才能转写） |
-| 运行用户 | `uw`，`SupplementaryGroups=audio` |
+| 音频上传开关 | `Environment=WSCF_UPLOAD_AUDIO=1` |
+| ASR / 情绪 | SenseVoice 转写 + 个人基线偏离，事件带 `text` / `emotion` |
+| 运行用户 | `wscf` |
 | 启动脚本 | `python3 -m edge.main --config edge.yaml` |
 | 依赖 | `After=network-online.target`，`Restart=on-failure` |
 | 安装方式 | `sudo bash deploy/install-edge.sh`（幂等，可重复执行） |
-| 密钥注入 | `EnvironmentFile=/home/uw/.config/wscf/edge.env` |
+| 密钥注入 | `EnvironmentFile=/home/wscf/.config/wscf/edge.env` |
 | 重启验证 | 已通过：整机重启后自动拉起，约 20 秒开始产出，0 失败单元 |
 | 常态资源 | CPU 约 13%，常驻内存约 480 MB |
 
@@ -91,9 +78,7 @@
 
 | 键 | 值 | 说明 |
 |---|---|---|
-| `audio.source` | `file` | 演示用回放模式 |
-| `audio.input` | `models/sherpa-onnx-kws-.../test_wavs/*.wav` | 模型自带音频，仓库内无 demo 音频时用它 |
-| `audio.loop` | `true` | 循环播放 |
+| `audio.source` | `none` | 只收节点 HTTP 上传，不回放 |
 | `audio.realtime` | **`true`** | 必须为 true，否则空转跑飞（见 §6.2） |
 | `kws.keywords` | `config/keywords.zh.txt` | 233 条中文关键词（2026-11-26 扩容，原 17 条备份为 `keywords_min17.zh.txt.bak`） |
 
@@ -129,7 +114,7 @@ sudo systemctl reset-failed
 | 上报 | 仅访问 `center_url`，公网地址默认拒绝 |
 | 片段 | 边缘加密留档 7 天滚动；`clip_ref` 指向边缘本地文件，中心不能直接回放（见 edge-deployment.md §7.2） |
 
-## 8. 已执行验证
+## 8. 已执行验证（.164 交付期记录）
 
 | ID | 项 | 结果 |
 |---|---|---|
@@ -138,7 +123,7 @@ sudo systemctl reset-failed
 | E-03 | 能量触发 | 通过：标准 4020 ms 片段，3 帧不触发 / 4 帧触发，70 s 持续声封顶 60000 ms，稳定噪声 0 误触发 |
 | E-04 | KWS 真实命中 | 通过：4.wav 命中「女儿」offset 3060 ms，conf 0.80 |
 | E-05 | 加密留档 | 通过：片段落盘 147917 B，目录 700 / 文件 600 |
-| E-06 | 上报中心 | 通过：POST /v1/events 201 Created，中心日志来源 192.168.1.164 |
+| E-06 | 上报中心 | 通过：POST /v1/events 201 Created（.164 交付期来源 192.168.1.164） |
 | E-07 | 中心生成线索 | 通过：C-000007，level 3 / low（单关键词无上下文，符合分级规则） |
 | E-08 | 无命中不上报 | 通过：0.wav 触发但无 KWS/AED 命中，仅加密留档，reported=0 |
 | E-09 | 非法 token 拒绝 | 通过：`he`（应为 `h e`）被校验拦截并给出格式提示 |

@@ -213,12 +213,12 @@ slang、model_service、ingest_state、audit_log
 ## 10. 环境变量（`config/portal.env`，已 gitignore）
 
 ```
-WSCF_PORTAL_DSN=postgresql://wscf:***@127.0.0.1:5432/wscf_portal
-WSCF_CENTER_API=http://127.0.0.1:8080
-WSCF_EDGE_API=http://192.168.1.164:8765
-WSCF_SQLITE_PATH=/home/xb/wscf/data/wscf.db
+WSCF_PORTAL_DSN=postgresql://wscf:***@127.0.0.1:5432/wscf_portal   # PG 在 .156
+WSCF_CENTER_API=http://192.168.1.142:8080                            # wscf-api 判断机
+WSCF_EDGE_API=http://127.0.0.1:8765                                  # 边缘与 portal 同机 .156
+WSCF_SQLITE_PATH=/home/xb/wscf/data/wscf.db                          # 过渡写库，P4 移除
 WSCF_PORTAL_MODE=admin|screen      # systemd 单元里设置
-WSCF_PORTAL_WEB_DIST=/home/xb/wscf/web-dist/admin
+WSCF_PORTAL_WEB_DIST=/home/wscf/wscf/web-dist/admin
 ```
 
 ## 11. 管理端 CRUD（v2，2026-12-02）

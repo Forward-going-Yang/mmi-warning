@@ -9,8 +9,8 @@
 | 位置 | 角色 | 内容 |
 |---|---|---|
 | 开发机（本仓库所在机器） | 开发源 | 全部源码与文档的唯一编辑入口，每阶段提交 |
-| 中心服务器 `192.168.1.142` | 运行环境 | 镜像开发机仓库，跑 `vllm` / `wscf-api` / `wscf-console` |
-| 边缘处理器（待接入） | 运行环境 | 将来镜像同一仓库，跑 `edge` |
+| 判断机 `xb` 192.168.1.142 | 运行环境 | 镜像开发机仓库，跑 `vllm` / `wscf-api` |
+| 中心机 `wscf-node` 192.168.1.156 | 运行环境 | 镜像同一仓库，跑 PostgreSQL / portal(8501/8502) / 边缘(8765) |
 
 代码与文档只在开发机修改。服务器上的改动**不允许手工编辑后不回写**，否则下次分发会被覆盖。
 
@@ -68,7 +68,7 @@ git log --oneline -1        # 应与开发机 HEAD 一致
 |---|---|
 | `.venv/` | Python 虚拟环境 |
 | `models/` | 模型权重 |
-| `data/` | SQLite 库与音频切片 |
+| `data/` | SQLite 过渡写库与音频切片（P4 移除 SQLite） |
 | `logs/` | 服务日志 |
 | `config/config.yaml` | 运行期配置（已加入 `.gitignore`） |
 | `deploy/` | bundle 中转目录 |
@@ -76,15 +76,19 @@ git log --oneline -1        # 应与开发机 HEAD 一致
 ### 3.5 重启服务
 
 ```bash
-sudo systemctl restart wscf-api wscf-console
+# .142 判断机
+sudo systemctl restart wscf-api
 # 仅当 vLLM 相关依赖变化时才重启 vllm（冷启动约 30 秒）
+
+# .156 中心机
+sudo systemctl restart wscf-portal-admin wscf-portal-screen wscf-portal-ingest wscf-edge wscf-edge-ingest
 ```
 
 重启后验证：
 
 ```bash
-curl -s http://127.0.0.1:8080/v1/health
-curl -sf http://127.0.0.1:8501/_stcore/health && echo console-ok
+curl -s http://192.168.1.142:8080/v1/health
+curl -s http://192.168.1.156:8501/api/health
 systemctl --failed --no-legend | wc -l     # 应为 0
 ```
 
@@ -125,10 +129,10 @@ cd ~/wscf && git log --oneline -10
 git bundle create .deploy/wscf.bundle <commit> -b master
 # 上传后在服务器
 git fetch ~/wscf/deploy/wscf.bundle master && git reset --hard FETCH_HEAD
-sudo systemctl restart wscf-api wscf-console
+sudo systemctl restart wscf-api
 ```
 
-数据库回滚需单独处理：升级前先 `cp data/wscf.db data/wscf.db.bak-$(date +%s)`。schema 有 `PRAGMA user_version` 守卫，旧代码遇到新库会拒绝启动而不是写坏数据。
+数据库回滚需单独处理：升级 PG 前先 `pg_dump`；SQLite 过渡期仍可 `cp data/wscf.db data/wscf.db.bak-$(date +%s)`（P4 后移除）。
 
 ## 7. 提交信息规范
 

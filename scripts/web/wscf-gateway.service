@@ -1,0 +1,14 @@
+[Unit]
+Description=WSCF 前端网关 (8511/8512/8513 -> wscf-node .156)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/Nain_an/Games/WSCF
+Environment=CENTER_HOST=192.168.1.156
+ExecStart=/usr/bin/node /home/Nain_an/Games/WSCF/scripts/web/dev-gateway.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

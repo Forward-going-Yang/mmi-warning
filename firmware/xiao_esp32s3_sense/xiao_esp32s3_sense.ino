@@ -18,7 +18,7 @@
 // ---------------- 配置 ----------------
 static const char *WIFI_SSID = "go2x";
 static const char *WIFI_PASS = "go2x123!";
-static const char *EDGE_URL  = "http://192.168.1.164:8765/v1/node/audio";
+static const char *EDGE_URL  = "http://192.168.1.156:8765/v1/node/audio";
 static const char *NODE_ID   = "cell-07-bed-01";
 
 #define SAMPLE_RATE      16000

@@ -68,7 +68,7 @@
 
 - 索引迁移 `schema_version 1 → 2`，16 条保留
 - 新增「今晚加餐」→ 17 条；检索命中 0.79；正常语句 L3 无误报
-- 权限：`POST 127.0.0.1 → 200`、`POST 192.168.1.142 → 403`、`GET → 200`
+- 权限：`POST 127.0.0.1 → 200`、`POST 192.168.1.156 → 403`、`GET → 200`
 - 补丁自检 `scripts/verify_slang_patch.py` 3/3 通过；看板 4 标签页 0 异常
 
 详见 [slang-library.md](../slang-library.md)。

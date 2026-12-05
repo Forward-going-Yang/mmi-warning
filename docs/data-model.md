@@ -4,6 +4,12 @@
 
 相关文档：[api-contract.md](api-contract.md) · [adr/0004](adr/0004-middleware-slimming.md)
 
+> **2026-12-05 更新**：数据库正在切到**唯一 PostgreSQL**（PG 在 wscf-node .156），最终删除 SQLite。
+> PG 权威 DDL 见 [scripts/pg/schema_core.sql](../scripts/pg/schema_core.sql)（core schema，14 张表：本文 11 张 + staff/devices/pushes/acks 中已含 + transcripts/suppressed），
+> 迁移方案见 [pg-only-migration.md](pg-only-migration.md)。**不用达梦（DM8）**。
+>
+> 下文 DDL 为 SQLite 时代的原稿（schema v4），字段语义仍有效，但类型/自增/索引以 PG 版为准。
+
 MVP 使用 SQLite 单文件数据库，路径由配置项 `db.path` 指定。正式版迁移 PostgreSQL 时保持表名与字段语义不变。
 
 ## 1. 表结构

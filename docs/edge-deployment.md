@@ -1,6 +1,10 @@
 # 边缘服务部署
 
-状态：初稿 | 版本：1.0 | 更新：2026-11-25 | 责任人：边缘组
+状态：已迁移 | 版本：1.1 | 更新：2026-12-05 | 责任人：边缘组
+
+> **2026-12-05**：边缘已从 .164（uw）迁到 **wscf-node(.156)**；.164 的 wscf-edge/wscf-edge-ingest 已 stop + disable。
+> .156 上两个服务已 enabled+active：wscf-edge（KWS+PANNs+ASR+情绪）、wscf-edge-ingest（:8765 节点音频接入）；
+> portal 的 WSCF_EDGE_API 指向本机 8765；固件 EDGE_URL 已改为 http://192.168.1.156:8765/v1/node/audio。
 
 相关文档：[deployment.md](deployment.md) · [api-contract.md](api-contract.md) · [architecture.md](architecture.md) · [models.md](models.md) · [deploy-workflow.md](deploy-workflow.md)
 

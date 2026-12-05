@@ -4,6 +4,24 @@
 
 相关文档：[tech-stack.md](tech-stack.md) · [api-contract.md](api-contract.md)
 
+## 0. 当前实际部署（2026-12-05 迁移后）
+
+> **数据库口径（已定）：唯一 PostgreSQL；不使用达梦（DM8）。** 旧的达梦方案与脚本已归档（docs/_archive/dm-migration-plan.md、scripts/_archive/dm/）。SQLite 为历史写库，**待 P4 移除**，最终全系统只有 1 个 PG 实例（详见 [pg-only-migration.md](pg-only-migration.md)）。
+
+| 角色 | 机器 | 地址 | 跑什么 |
+|---|---|---|---|
+| **边缘 + 数据库** | wscf-node（i7-12700KF / 31G / 953G / Arch） | **192.168.1.156** | **PostgreSQL（唯一库）**、portal-admin:8501、portal-screen:8502、portal-ingest、边缘推理（ingest:8765 / KWS / PANNs / SenseVoice / 情绪） |
+| **判断 + 推理（GPU）** | xb（RTX 5060 8G / 20 核 / 31G / Arch） | 192.168.1.142 | **wscf-api:8080（判级流水线/黑话/投票）**、vLLM（Qwen2.5-7B-AWQ，8000 对内网开放） |
+| 前端 | 开发机 | 192.168.1.177 | 网关 8511/8512/8513，默认转发到 .156 |
+| 节点 | ESP32-S3 | 192.168.1.100 | 4s 分片音频 -> **.156:8765**（固件 EDGE_URL 已改为 .156） |
+
+- 边缘端 ASR（SenseVoice）与情绪（基线偏离）在 `.156` 实现：事件带 `text` / `emotion`，中心优先使用（见 api-contract §3.5）。
+- **.164（uw）已退出项目**：wscf-edge / wscf-edge-ingest 已 stop + disable，仅保留数据备查；边缘职责全部由 .156 承担。
+- 传感器（心率/加速度）**不参与判级、已确认删除**：事件契约 `sensor` 字段、`heart`/`fall` 事件类型随之移除（历史数据保留）。
+- 项目运行机器只有两台 Arch + RTX 5060：**.156（边缘+DB+portal）** 与 **.142（判级+vLLM）**；.177 为开发机，服务由人工启动。
+- 过渡期状态：当前 .156 上仍有 SQLite（历史写库），PG 已建 `core` schema 并完成数据迁移；P2~P4 完成应用切 PG 后移除 SQLite、wscf-api 迁至 .142。
+- 回滚：`.142` 旧服务与数据保持不动，把边缘 `center_url` 改回 `http://192.168.1.142:8080` 并启动旧服务即可。
+
 ## 1. 硬件与网络
 
 | 角色 | 设备 | 数量 | 网络 |

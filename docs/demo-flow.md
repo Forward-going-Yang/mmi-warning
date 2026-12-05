@@ -18,22 +18,22 @@
 
 ## 2. 前置检查（开场前 5 分钟）
 
-在开发机或中心执行：
+在开发机执行：
 
 ```bash
-# 中心服务
-ssh xb 'systemctl is-active vllm wscf-api wscf-console'
+# 判断机 xb .142（wscf-api + vLLM）
+ssh xb 'systemctl is-active vllm wscf-api'
 ssh xb 'curl -s http://127.0.0.1:8080/v1/health'   # 期望 ready=true，各组件 true
 
-# 边缘服务
-ssh uw 'systemctl is-active wscf-edge'
-ssh uw 'ls -l ~/wscf/demo-inputs/audio/*.wav'      # 两段音频存在
+# 边缘机 wscf-node .156（KWS/AED/ASR/情绪）
+ssh wscf@192.168.1.156 'systemctl is-active wscf-edge wscf-edge-ingest'
+ssh wscf@192.168.1.156 'ls -l ~/wscf/demo-inputs/audio/*.wav'   # 两段音频存在
 ```
 
 一键自检（推荐，见 [scripts/audio_detect_test.py](../scripts/audio_detect_test.py)）：
 
 ```bash
-ssh uw 'cd ~/wscf && python3 scripts/audio_detect_test.py'
+ssh wscf@192.168.1.156 'cd ~/wscf && python3 scripts/audio_detect_test.py'
 ```
 
 该脚本会逐项检查依赖、模型、密钥、音频格式、中心连通性，并实跑两段音频给出 PASS/FAIL 与修复建议。
@@ -45,7 +45,7 @@ ssh uw 'cd ~/wscf && python3 scripts/audio_detect_test.py'
 | `demo-inputs/audio/demo-anomaly.wav` | 6.40 s | 「救命啊！别打了！快来人！求求你们别打了！」+ 叠加合成撞击声 | 含 3 个高危关键词，触发多级线索 |
 | `demo-inputs/audio/demo-normal.wav` | 5.39 s | 「今晚食堂吃什么？明天早上几点出操？」 | 日常对话，应零告警 |
 
-重新生成（需外网 + edge-tts，在中心执行）：
+重新生成（需外网 + edge-tts，在判断机 xb .142 执行）：
 
 ```bash
 ssh xb 'cd ~/wscf && ~/wscf/.venv/bin/python scripts/make_demo_audio.py --force'
@@ -61,8 +61,8 @@ ssh xb 'cd ~/wscf && ~/wscf/.venv/bin/python scripts/make_demo_audio.py --force'
 先说结论再演示，建立「不误报」的信任。
 
 ```bash
-ssh uw 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-normal.wav\"|" edge.yaml'
-ssh uw 'cd ~/wscf && set -a; . ~/.config/wscf/edge.env; set +a; python3 -m edge.main --config edge.yaml --once'
+ssh wscf@192.168.1.156 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-normal.wav\"|" edge.yaml'
+ssh wscf@192.168.1.156 'cd ~/wscf && set -a; . ~/.config/wscf/edge.env; set +a; python3 -m edge.main --config edge.yaml --once'
 ```
 
 期望日志：
@@ -77,8 +77,8 @@ ssh uw 'cd ~/wscf && set -a; . ~/.config/wscf/edge.env; set +a; python3 -m edge.
 ### 第 2 幕：异常音频触发（约 2 分钟）
 
 ```bash
-ssh uw 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-anomaly.wav\"|" edge.yaml'
-ssh uw 'cd ~/wscf && set -a; . ~/.config/wscf/edge.env; set +a; python3 -m edge.main --config edge.yaml --once'
+ssh wscf@192.168.1.156 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-anomaly.wav\"|" edge.yaml'
+ssh wscf@192.168.1.156 'cd ~/wscf && set -a; . ~/.config/wscf/edge.env; set +a; python3 -m edge.main --config edge.yaml --once'
 ```
 
 期望日志：
@@ -92,7 +92,7 @@ INFO edge.reporter 事件已上报: type=keyword trigger=救命
 
 ### 第 3 幕：看分级结果（约 2 分钟）
 
-打开看板：`http://192.168.1.142:8501`，按线索号查看：
+打开看板：`http://192.168.1.156:8501`，按线索号查看：
 
 | 关键词 | 线索级别 | 置信度 | 含义 |
 |---|---|---|---|
@@ -126,7 +126,7 @@ ssh xb 'cd ~/wscf && ~/wscf/.venv/bin/python scripts/make_report.py --out demo-i
 
 | 项 | 现状 |
 |---|---|
-| 情绪 | 有音频到达中心就会算，实测可正常显示（如「开心 0.99」） |
+| 情绪 | 在 .156 边缘按个人基线算偏离，事件带 `emotion`；未建基线则为空 |
 | 声学事件 | **合成音频触发不了任何声学模型**（CED/PANNs 都把合成撞击判成乐器类），需要真实录音素材；现网引擎为 PANNs CNN14 |
 
 ### 演示声学事件展示：注入一条模拟命中
@@ -153,12 +153,12 @@ ssh xb 'cd ~/wscf && .venv/bin/python scripts/inject_acoustic_event.py --aed scr
 
 ```bash
 # 异常音频循环（持续产出线索，演示期间用）
-ssh uw 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-anomaly.wav\"|" edge.yaml'
-ssh uw 'sudo systemctl restart wscf-edge'
+ssh wscf@192.168.1.156 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-anomaly.wav\"|" edge.yaml'
+ssh wscf@192.168.1.156 'sudo systemctl restart wscf-edge'
 
 # 演示结束切回安静基线（避免污染台账）
-ssh uw 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-normal.wav\"|" edge.yaml'
-ssh uw 'sudo systemctl restart wscf-edge'
+ssh wscf@192.168.1.156 'cd ~/wscf && sed -i "s|^  input: .*|  input: \"demo-inputs/audio/demo-normal.wav\"|" edge.yaml'
+ssh wscf@192.168.1.156 'sudo systemctl restart wscf-edge'
 ```
 
 > 循环模式会持续写线索与缓存。演示后记得切回安静基线，并按需清理 `~/wscf/data/cache`。
@@ -169,7 +169,7 @@ ssh uw 'sudo systemctl restart wscf-edge'
 |---|---|---|
 | 声学事件（尖叫/撞击/玻璃） | 已实现但合成音频触发不了 | CED 对 TTS 合成声判为 Speech/Drum；需要真实录音素材 |
 | 关键词覆盖 | **233 条**（6 类场景） | 实测召回 97.8%、日常对话误报 4.2%；改 `config/keywords.zh.txt` 后重启边缘即可，无需重训模型 |
-| 转写与语义研判 | 边缘不转写 | 转写在中心做，边缘只做关键词语音识别；60 秒慢通道片段才送中心 |
+| 转写与语义研判 | 边缘转写 | ASR（SenseVoice）在 .156 边缘做，事件带 `text`；语义研判在 .142 |
 | 延迟 | 边缘识别亚秒级；中心分级取决于 LLM | 8GB 显存下 LLM 串行，多智能体链路约数秒 |
 
 ## 7. 兜底预案
@@ -177,6 +177,6 @@ ssh uw 'sudo systemctl restart wscf-edge'
 | 现象 | 处理 |
 |---|---|
 | 边缘无命中 | 用 `--verbose` 看 KWS 日志；确认音频含关键词；必要时把 `keywords_threshold` 从 0.25 降到 0.15 |
-| 中心不可达 | `curl` 中心健康检查；确认 ufw 放行 8080；确认 `center_url` 指向 192.168.1.142 |
-| 看板打不开 | 确认 `wscf-console` active；跨机访问用 192.168.1.142:8501 |
+| 中心不可达 | `curl` 判断机健康检查；确认 ufw 放行 8080；确认 `center_url` 指向 192.168.1.142 |
+| 看板打不开 | 确认 .156 的 `wscf-portal-admin` active；跨机访问用 192.168.1.156:8501 |
 | 全部失败 | 降级为文本注入演示：`curl -X POST .../v1/ingest -d '{"type":"text","text":"我不想活了"}'`，链路其余部分仍可展示 |

@@ -17,6 +17,9 @@ import os
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from .asr import AsrConfig
+from .emotion import EmotionConfig
 from urllib.parse import urlsplit
 
 try:  # PyYAML 在边缘机为 5.4.1（系统包）；缺失时给出明确错误而不是静默用默认值
@@ -187,6 +190,9 @@ class EdgeConfig:
     audio: AudioConfig = field(default_factory=AudioConfig)
     kws: KwsConfig = field(default_factory=KwsConfig)
     aed: AedConfig = field(default_factory=AedConfig)
+    # 边缘端推理（2026-12-05）：实时转写 + 情绪基线偏离，随事件上报中心
+    asr: AsrConfig = field(default_factory=AsrConfig)
+    emotion: EmotionConfig = field(default_factory=EmotionConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
     crypto: CryptoConfig = field(default_factory=CryptoConfig)
     trigger: TriggerConfig = field(default_factory=TriggerConfig)
@@ -525,6 +531,8 @@ def load_config(path: Optional[str] = None, overrides: Optional[Dict[str, Any]] 
         audio=_build_dataclass(AudioConfig, data.get("audio"), "audio"),
         kws=_build_dataclass(KwsConfig, data.get("kws"), "kws"),
         aed=_build_dataclass(AedConfig, data.get("aed"), "aed"),
+        asr=_build_dataclass(AsrConfig, data.get("asr"), "asr"),
+        emotion=_build_dataclass(EmotionConfig, data.get("emotion"), "emotion"),
         cache=_build_dataclass(CacheConfig, data.get("cache"), "cache"),
         crypto=_build_dataclass(CryptoConfig, data.get("crypto"), "crypto"),
         trigger=_build_dataclass(TriggerConfig, data.get("trigger"), "trigger"),

@@ -8,9 +8,9 @@
 
 ## 0. 执行前提
 
-1. 所有命令都在中心服务器上执行：`ssh xb@192.168.1.142`（只允许 192.168.1.0/24 网段，见 server-baseline.md §3、§4.2）。
-2. 标 `[sudo]` 的命令需要输入 `xb` 的密码。交付时临时免密文件 `99-temp-agent` 已删除，**现在没有免密 sudo**（server-baseline.md §2）。没有密码时只能做只读排查。
-3. 未标 `[sudo]` 的命令用普通用户 `xb` 直接执行。
+1. 命令分两台执行：**判断机 xb** `ssh xb@192.168.1.142`（wscf-api + vLLM）；**中心机 wscf-node** `ssh wscf@192.168.1.156`（PostgreSQL + portal + 边缘）。两机都只允许 192.168.1.0/24 网段（server-baseline.md §3、§4.2）。
+2. 标 `[sudo]` 的命令需要对应机器的密码（`xb` / `wscf`）。交付时临时免密已删除，**现在没有免密 sudo**；没有密码时只能做只读排查。
+3. 未标 `[sudo]` 的命令用普通用户直接执行。
 
 无 sudo 也能做的只读命令：`systemctl status|is-active|is-enabled|show`、`journalctl -u <unit>`、`ss -lnt`、`nvidia-smi`、`curl http://127.0.0.1:8000/...`、`nmcli connection show`、`cat /etc/ufw/ufw.conf`、`cat /etc/ufw/user.rules`。
 
@@ -20,33 +20,31 @@
 
 ## 1. 服务清单、端口与启动顺序
 
-### 1.1 单元与端口（2026-11-25 16:14 实测）
+### 1.1 单元与端口（迁移后）
 
-| 单元 / 进程 | 作用 | 监听 | 启停需 sudo | 状态 |
+| 单元 / 进程 | 机器 | 作用 | 监听 | 状态 |
 |---|---|---|---|---|
-| NetworkManager.service | 有线静态 IP | - | 是 | active / enabled |
-| sshd.service | 远程登录 | 0.0.0.0:22 | 是 | active / enabled |
-| ufw.service | 防火墙 | - | 是 | active / enabled |
-| fail2ban.service | SSH 爆破防护 | - | 是 | active / enabled |
-| vllm.service | LLM 推理（OpenAI 兼容） | 127.0.0.1:8000（仅本机） | 是 | active / enabled |
-| systemd-timesyncd.service | 时间同步 | - | 是 | active / enabled（`WantedBy=sysinit.target`） |
-| center-api（代码已落地，未落成单元） | FastAPI 业务入口 | 0.0.0.0:8080 | - | 手动或 tmux 启动，见 usage.md §2.3 |
-| console（代码已落地，未落成单元） | Streamlit 值班看板 | 0.0.0.0:8501 | - | 手动或 tmux 启动，见 usage.md §2.4 |
+| NetworkManager / sshd / ufw / fail2ban | 两台 | 网络、登录、防火墙 | 22 | active / enabled |
+| vllm.service | .142 | LLM 推理（OpenAI 兼容） | 8000（仅内网） | active / enabled |
+| wscf-api.service | .142 | 判级流水线 + REST/SSE | 0.0.0.0:8080 | active / enabled |
+| postgresql.service | .156 | 唯一数据库 | 127.0.0.1:5432 | active / enabled |
+| wscf-portal-admin / screen | .156 | portal 后台 / 大屏 | 8501 / 8502 | active / enabled |
+| wscf-portal-ingest | .156 | SQLite（过渡）→ PG 同步 | - | active / enabled |
+| wscf-edge / wscf-edge-ingest | .156 | 边缘识别 / 节点音频接入 | 8765 | active / enabled |
+| wscf-console（旧 Streamlit） | - | 已停用 | - | disabled |
 
-监听端口随时在变：vllm 活着时 8000 必在，业务服务起来后 8080/8501 才在。判定一律用当次 `ss -lnt` 的结果，不要凭上一次的印象。
+监听端口随时在变，判定一律用当次 `ss -lnt` 的结果，不要凭上一次的印象。
 
 ### 1.2 启动顺序与依赖
 
 ```
-NetworkManager（静态 IP 就绪）
-      └─> network-online.target
-            └─> vllm.service（After=network-online.target）
-                  └─> center-api :8080（启动即连 llm.base_url）
-                        └─> console :8501（只读 center-api）
+.142：NetworkManager → vllm → wscf-api :8080（启动即连 llm.base_url）
+.156：NetworkManager → postgresql → portal-admin/screen/ingest :8501/8502
+                        └─> wscf-edge / wscf-edge-ingest :8765
 ```
 
-- 顺序不能颠倒：vllm 未就绪时 center-api 的 `/v1/health` 里 `llm` 为 false，研判接口返回 `E_MODEL_NOT_READY`（503，见 api-contract.md §6）；console 起来也只会显示空列表。
-- 停止按反序：console → center-api → vllm。只重启单个服务用 §2.2，不要整机 reboot。
+- 顺序不能颠倒：vllm 未就绪时 `/v1/health` 里 `llm` 为 false，研判接口返回 `E_MODEL_NOT_READY`（503，见 api-contract.md §6）。
+- 只重启单个服务用 §2.2，不要整机 reboot。
 
 ### 1.3 开机自启原理
 
@@ -76,8 +74,9 @@ systemctl is-enabled systemd-timesyncd                       # enabled
 |---|---|---|
 | vllm 冷启动（首次加载权重） | 约 30 秒 | `/v1/models` 返回 JSON |
 | vllm 热启动（restart 后） | 约 10 秒 | 同上 |
-| center-api | 秒级 | `/v1/health` 返回 |
-| console | 秒级 | 8501 可打开 |
+| wscf-api | 秒级 | `/v1/health` 返回 |
+| portal（admin/screen） | 秒级 | 8501/8502 可打开 |
+| wscf-edge | 约 20 秒开始产出 | edge 日志出现识别记录 |
 
 判断服务"起没起来"的唯一标准是接口能返回，不是 `systemctl status` 显示 active（vllm 在加载期就已是 active）。
 
@@ -86,13 +85,17 @@ systemctl is-enabled systemd-timesyncd                       # enabled
 ### 2.1 看状态
 
 ```bash
-systemctl status vllm --no-pager            # 不需要 sudo
-systemctl is-active vllm                    # 期望 active
-systemctl is-enabled vllm                   # 期望 enabled
-systemctl --failed --no-legend              # 期望为空（当前实测为空）
-journalctl -u vllm -n 50 --no-pager         # 不需要 sudo
+# .142 判断机
+systemctl status vllm wscf-api --no-pager
+systemctl is-active vllm wscf-api
 nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 curl -s http://127.0.0.1:8000/v1/models
+curl -s http://127.0.0.1:8080/v1/health
+
+# .156 中心机
+systemctl status postgresql wscf-portal-admin wscf-portal-screen wscf-portal-ingest wscf-edge wscf-edge-ingest --no-pager
+systemctl --failed --no-legend              # 期望为空
+curl -s http://127.0.0.1:8501/api/health
 ```
 
 ### 2.2 重启单个服务
@@ -123,19 +126,24 @@ sudo systemctl restart fail2ban
 | fail2ban | `journalctl -u fail2ban -n 50 --no-pager` | `Jail 'sshd' started` |
 | sshd | `journalctl -u sshd -n 50 --no-pager` | `Accepted password`、`Connection closed` |
 | 内核/驱动 | `journalctl -k -b -p err --no-pager` | `NVRM`、`Xid` |
-| center-api / console | 尚未落成 systemd 单元：手动启动时日志在启动它的终端/tmux pane，或重定向文件 `~/wscf/logs/api.log`、`logs/api.err.log`、`logs/console.log`；装了单元后 `journalctl -u center-api` | `E_MODEL_NOT_READY`、`Traceback`、`Application startup failed` |
+| wscf-api（.142） | `journalctl -u wscf-api -n 100`；也可 `tail -f ~/wscf/logs/api.log` | `E_MODEL_NOT_READY`、`Traceback` |
+| portal / PG / edge（.156） | `journalctl -u wscf-portal-admin -u wscf-portal-screen -u wscf-portal-ingest -u wscf-edge -u wscf-edge-ingest -n 100`；日志在 `~/wscf/logs/` | `Traceback`、`EGRESS`、识别加载失败 |
 
 实测普通用户 `xb` 可以读 system journal（`journalctl -u vllm` 正常输出）；若个别单元提示权限不足，加 sudo。`fail2ban-client` 必须 sudo（socket 权限，见 §5.4）。
 
 ### 2.4 日常巡检（1 分钟）
 
 ```bash
-systemctl --failed --no-legend                                  # 空
-systemctl is-active vllm ufw fail2ban sshd                       # 4 个 active
-curl -s http://127.0.0.1:8000/v1/models | head -c 120            # 有 data 段
+# .142
+systemctl is-active vllm wscf-api ufw fail2ban sshd
+curl -s http://127.0.0.1:8000/v1/models | head -c 120
+curl -s http://127.0.0.1:8080/v1/health | head -c 120
 nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
+
+# .156
+systemctl is-active postgresql wscf-portal-admin wscf-portal-screen wscf-portal-ingest wscf-edge wscf-edge-ingest
+systemctl --failed --no-legend
 df -h / | tail -1
-journalctl -k -b -p err --no-pager | tail -5
 ```
 
 通过标准对齐 verification.md §2.5 的 B-01 ~ B-08。
@@ -371,7 +379,7 @@ kill 743                                           # 先 TERM
 sleep 3; kill -9 743 2>/dev/null || echo '已退出'
 ```
 
-- 业务服务（8080/8501）还没有 systemd 单元时，重启就是在 tmux 里 Ctrl-C 再起（usage.md §2.3）；同样不要用 `pkill -f 'uvicorn app.main:app'`，理由同上。
+- 业务服务（wscf-api / portal / edge）都已 systemd 化，重启一律 `systemctl restart`；不要用 `pkill -f 'uvicorn app.main:app'`，理由同上。
 - 确实需要按模式批量处理时，把逻辑写进**脚本文件**再执行（脚本内容不在任何进程的 argv 里，不会自匹配）：
 
 ```bash
@@ -420,7 +428,7 @@ timeout 10 git ls-remote https://github.com/astral-sh/uv   # 无输出/超时 = 
 
 **预防**：部署前一次性列出"需要哪些系统包"，能在官方仓库的一次性装齐；设计上尽量不依赖 AUR。
 
-### 3.9 center-api 重启失败：`table events already exists`
+### 3.9 wscf-api 重启失败：`table events already exists`
 
 **现象**：重启 8080 失败，`logs/api.err.log`（或 journalctl）里是
 
@@ -472,9 +480,9 @@ systemctl show wscf-api -p Environment | tr ' ' '\n' | grep CUDA_VISIBLE
 
 ```bash
 sudo sed -i 's|^Environment=PATH=.*|&\nEnvironment=CUDA_VISIBLE_DEVICES=|' \
-  /etc/systemd/system/wscf-api.service /etc/systemd/system/wscf-console.service
+  /etc/systemd/system/wscf-api.service
 sudo systemctl daemon-reload
-sudo systemctl restart wscf-api wscf-console
+sudo systemctl restart wscf-api
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader   # 应只剩 VLLM
 ```
 
@@ -626,7 +634,7 @@ sudo ufw disable                 # 关：入站全放行，同时把 ENABLED 写
 sudo ufw status verbose          # inactive
 sudo ufw --force enable          # 开：恢复规则
 sudo systemctl enable ufw        # 复核自启（见 §3.6）
-sudo ufw status verbose          # active，且 22/8000/8080/8501 仍在
+sudo ufw status verbose          # .142：22/8000/8080；.156：22/8501/8502/8765
 ```
 
 `ufw disable` 只关运行时并置 `ENABLED=no`，不清除开机链接；但重启后不会加载规则。恢复后必须跑 §3.6 的三件套复核。
@@ -638,9 +646,8 @@ sudo ufw status verbose          # active，且 22/8000/8080/8501 仍在
 ```bash
 sudo ufw status numbered
 # 22    sshd
-# 8000  vllm（服务本身只监听 127.0.0.1，此规则可留可删）
-# 8080  center-api
-# 8501  console
+# 8000  vllm（仅内网）
+# 8080  wscf-api
 ```
 
 新增端口模板：
@@ -657,7 +664,7 @@ sudo ufw allow from 192.168.1.0/24 to any port <端口> proto tcp
 | 改防火墙 | 可能全员失联 | §6.3 + §5.3，操作时保留一个活动会话 |
 | 改网络配置 | 失联 | §6.2 按备份回滚 |
 | 改 sshd 配置 | 可能锁死登录 | 删除 `/etc/ssh/sshd_config.d/*.conf` 后 restart（server-baseline.md §10.3） |
-| 换模型权重 | 需同时重启 vllm 与 center-api | 见 usage.md §6 |
+| 换模型权重 | 需同时重启 vllm 与 wscf-api | 见 usage.md §6 |
 
 系统级回滚点、"已移除组件"清单、桌面恢复步骤不在此重复，见 server-baseline.md §10.3、§5。
 

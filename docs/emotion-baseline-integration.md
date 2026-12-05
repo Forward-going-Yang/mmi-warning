@@ -1,12 +1,13 @@
 # 情绪模块替换：基线偏离接入流水线（2026-12-03）
 
-状态：已上线（2026-12-03 中心机 8501/8502 已验证） | 目标：用「个人基线偏离」替换旧 emotion2vec 情绪判断（旧代码保留但停用）
+状态：已上线（2026-12-03 验证）| 2026-12-05 起基线偏离计算在 **.156 边缘**执行，事件带 `emotion`；判断机 .142 优先使用、缺失时本地兜底 | 目标：用「个人基线偏离」替换旧 emotion2vec（旧代码保留但停用）
 相关：[emotion-baseline.md](emotion-baseline.md) · [emotion-baseline-pilot.md](emotion-baseline-pilot.md) · [emotion-policy.md](emotion-policy.md)
 
 ## 1. 数据流
 
-    浏览器 /live 校准 20s（5×4s）→ portal 保存基线到 sy_data/emotion_baselines/<key>.json
-    真实音频 → wscf-api pipeline → 读取基线 → 特征/偏离评分 → 写 transcripts.emotion_label/emotion_score
+    浏览器 /live 校准 20s（5×4s）→ portal(.156) 保存基线到 sy_data/emotion_baselines/<key>.json
+    真实音频 → 边缘(.156) 读取基线 → 特征/偏离评分 → 事件带 emotion → wscf-api(.142) 优先使用
+    （事件无 emotion 时 .142 本地基线兜底）→ 写 transcripts.emotion_label/emotion_score
     → portal-ingest 同步到 PG message.emotion/emotion_score → 8501 后台 / 8502 大屏显示
     （不新增数据库表/列；复用现有 emotion 字段承载「亢奋/低落/正常」+ 偏离分数）
 
@@ -70,18 +71,18 @@
   排名（`悲伤 99% ＞ 焦虑 0% ＞ 愤怒 0%`）、依据（音高显著降低…）、四维偏离、偏离分、免责声明。
 - 免责声明口径不变：**仅供参考、需人工复核、不自动报警、不是结论**。
 
-## 4.3 上线步骤（中心机）
+## 4.3 上线步骤（.156 中心机 + .142 判断机）
 
-1. 拉代码；确认 `sy_data/` 目录存在且 `wscf-api` / portal 的运行用户可写；
+1. 拉代码；确认 `sy_data/` 目录存在且 edge / portal 的运行用户可写；
    旧 `data/emotion_baselines` 会在首次访问时自动迁移（也可手工 `mv`）。
 2. 执行 `psql "$WSCF_PORTAL_DSN" -v ON_ERROR_STOP=1 -f app/portal/sql/migrate_v3.sql`
    （portal 与 ingest 启动时也会自动 `ADD COLUMN IF NOT EXISTS` 兜底）。
-3. 重启 `wscf-api`、`wscf-portal-admin`、`wscf-portal-screen`、`wscf-portal-ingest`
+3. 重启 `wscf-api`（.142）、`wscf-portal-admin` / `wscf-portal-screen` / `wscf-portal-ingest` 与 `wscf-edge`（.156）
    （SQLite 的 `transcripts.emotion_detail` 由 `app/db.py` 启动时自动补列，user_version 9→10）。
 4. 前端重新构建/发布：`cd web && pnpm build`；8502 的 `web-dist/screen`、8501 的 `web-dist/admin` 同步更新。
 5. 验证：设备管理页给一台设备导入档案 → 该设备说一段 → 大屏消息卡出现「悲伤 xx%」徽标。
 
-> **2026-12-04 已部署到中心机 192.168.1.142**（服务重启 4 个、PG 迁移 v3、SQLite v10），
+> **2026-12-04 已部署到当时的中心机 192.168.1.142**（迁移前记录；服务重启 4 个、PG 迁移 v3、SQLite v10），
 > 线上验收 17 项全过：设备 DV-008 的 `node_id` 由 `192.168.1.100` 对齐为固件上报值
 > `cell-07-bed-01`，并从档案 `ycy` 导入基线（7 段，quality=ok，落在
 > `sy_data/emotion_baselines/4a41fb4b….json`）；注入测试事件后 SQLite/PG/大屏接口

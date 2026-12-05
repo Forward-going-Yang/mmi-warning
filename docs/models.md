@@ -1,7 +1,7 @@
 # 语音链路模型清单与加载验证记录
 
-> 远程主机：`xb@192.168.1.142`（Arch Linux，无桌面，RTX 5060 8GB / sm_120）
-> Python 环境：`~/wscf/.venv`（Python 3.12.16，vLLM 0.34.0 + torch 2.14.0+cu130，sherpa-onnx 2.0.3，funasr 1.4.29，onnxruntime 1.32.0，FlagEmbedding，faiss-cpu）
+> 远程主机：`xb@192.168.1.142`（判断流水线 + vLLM，Arch，RTX 5060 8GB）与 `wscf@192.168.1.156`（边缘 ASR/情绪/KWS/PANNs + PG/portal，Arch）
+> Python 环境（xb）：`~/wscf/.venv`（Python 3.12.16，vLLM 0.34.0 + torch 2.14.0+cu130，sherpa-onnx 2.0.3，funasr 1.4.29，onnxruntime 1.32.0，FlagEmbedding，faiss-cpu）
 > 模型根目录：`~/wscf/models/`（本次新增 5 个模型，合计约 6.8GB；`models/` 总计 12GB，含既有 qwen2.5-7b-awq）
 > 验证脚本：`~/wscf/models/_validate/val_*.py`；下载日志：`~/wscf/dl_*.log`；验证日志：`~/wscf/val_*.log`
 > **全程未使用 sudo，未安装任何系统包。**
@@ -391,13 +391,13 @@ du -sh ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3,sherpa-onnx-k
 - 所有下载源、卡点、替代方案已记录于 §2、§6；验证证据见 §4。
 ## 9. 模型作用与可替代性评估（2026-11-28）
 
-### 9.1 中心（192.168.1.142，20 线程 / 31 GB / RTX 5060 8 GB）
+### 9.1 判断机 xb（192.168.1.142，20 线程 / 31 GB / RTX 5060 8 GB）
 
 | 模型 | 体积 | 跑在哪 | 作用 | 可否替代 | 结论 |
 |---|---|---|---|---|---|
 | **Qwen2.5-7B-Instruct-AWQ** | 5.2 GB | GPU（vLLM，6.2/8 GB） | 语义研判：三员投票、黑话语义、分级依据 | 难替代：规则覆盖不了语境 | **保留**；实测 8 GB 上最优（Qwen3-4B 更差、Qwen3-8B 放不下） |
-| **SenseVoiceSmall** | 897 MB | CPU | 整句转写（16 kHz 中文 + 情绪标签） | 可替代 | **保留**：32× 实时最省算力；粤语 6.38% CER 可用 |
-| **emotion2vec+ base** | 1.1 GB | CPU | 情绪证据（**已不参与定级**，仅展示） | **可删** | 建议移出启动链路，省 1.1 GB 内存与 CPU |
+| **SenseVoiceSmall** | 897 MB | CPU（.156 边缘） | 整句转写（16 kHz 中文 + 情绪标签） | 可替代 | **保留**：32× 实时最省算力；粤语 6.38% CER 可用 |
+| **emotion2vec+ base** | 1.1 GB | CPU | 旧情绪证据（**默认停用**；.156 边缘改用个人基线偏离） | **可删** | 不参与定级，建议移出启动链路 |
 | **bge-m3** | 4.3 GB | CPU | 黑话/相似线索向量检索 | 可替代 | 保留；若延迟敏感可换 bge-small-zh（约 100 MB，需复测黑话召回） |
 
 #### 语义模型候选（已实测，同一 25 条评测集）
@@ -420,20 +420,22 @@ du -sh ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3,sherpa-onnx-k
 
 > 建议：默认 SenseVoice；若监室以粤语为主，按房间配置路由到 Qwen3-ASR-0.6B（慢但准）。
 
-### 9.2 边缘盒（192.168.1.164，16 线程 / 15 GB）
+### 9.2 边缘 wscf-node（192.168.1.156，20 线程 / 31 GB）
 
 | 模型 | 体积 | 作用 | 可否替代 | 结论 |
 |---|---|---|---|---|
 | **sherpa-onnx KWS zipformer 3.3M** | 36 MB | 流式关键词识别（233 条词表） | 可替代（更大的 KWS 模型召回更高、CPU 更贵） | **保留**：3.3M 是 CPU 性价比最优；提升靠 DSP + 词表，不靠换大模型 |
 | **PANNs CNN14 AED** | 313 MB | 声学事件（玻璃/尖叫/撞击/金属） | 可替代 | **保留**：CED 已证明更差（玻璃召回 27–36%）；YAMNet 更省但更弱 |
+| **SenseVoiceSmall** | 897 MB | 实时转写，事件带 `text` | 可替代 | **保留**（随边缘迁移到 .156） |
+| **情绪基线偏离**（`edge/emotion.py`） | 无额外权重 | 个人基线偏离，事件带 `emotion` | 可替代 | **保留**（复用 `app/emotion_baseline.py`） |
 | ~~CED~~ | 543 MB | 已弃用 | — | **可删**（边缘与中心各一份，共 1.1 GB） |
 
 ### 9.3 一句话结论
 
 | 层 | 不可替代的 | 有更优选项的 | 可删的 |
 |---|---|---|---|
-| 中心 | 语义 LLM（规则替代不了语境） | ASR（方言路由）、bge-m3（可降级） | emotion2vec、CED |
-| 边缘 | KWS + AED（实时性要求） | KWS 可换更大模型、AED 可换 BEATs（更准更重） | CED |
+| 判断机 .142 | 语义 LLM（规则替代不了语境）、bge-m3 | bge-m3 可降级 | CED |
+| 边缘 .156 | KWS + AED + ASR + 情绪基线（实时性要求） | KWS 可换更大模型、AED 可换 BEATs（更准更重） | emotion2vec、CED |
 
 ### 9.4 下一步建议（按性价比）
 

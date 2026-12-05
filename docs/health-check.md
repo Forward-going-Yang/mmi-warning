@@ -10,13 +10,16 @@
 ## 2. 用法
 
 ```bash
-# 开发机：全量检查（依赖 ssh 到 xb / uw 免密）
-bash scripts/health_check.sh
+# 开发机：全量检查（依赖 ssh 到 xb(.142) / wscf(.156) 免密）
+WSCF_CENTER=192.168.1.142 WSCF_EDGE=192.168.1.156 \
+WSCF_SSH_CENTER=xb@192.168.1.142 WSCF_SSH_EDGE=wscf@192.168.1.156 \
+WSCF_PORTAL_ADMIN=http://192.168.1.156:8501 WSCF_PORTAL_SCREEN=http://192.168.1.156:8502 \
+  bash scripts/health_check.sh
 
 # 只查 HTTP（不需要 ssh，任何能访问局域网的机器都能跑）
 bash scripts/health_check.sh --no-ssh
 
-# 在中心机本机跑（本机检查直接执行，不 ssh 自己）
+# 在目标机本机跑（本机检查直接执行，不 ssh 自己；.156 上跑则中心 API 段需显式指向 .142）
 bash scripts/health_check.sh --local
 
 # 末尾额外输出 JSON（接监控用）
@@ -26,17 +29,17 @@ bash scripts/health_check.sh --json
 bash scripts/health_check.sh --e2e
 ```
 
-可用环境变量覆盖默认值：
+可用环境变量覆盖默认值（脚本内默认值可能仍是迁移前地址，建议按上例显式传）：
 
-| 变量 | 默认 | 说明 |
+| 变量 | 迁移后取值 | 说明 |
 |---|---|---|
-| `WSCF_CENTER` | 192.168.1.142 | 中心机 IP |
-| `WSCF_EDGE` | 192.168.1.164 | 边缘机 IP |
+| `WSCF_CENTER` | 192.168.1.142 | 判断机 IP（wscf-api + vLLM） |
+| `WSCF_EDGE` | 192.168.1.156 | 边缘机 IP（与 PG/portal 同机） |
 | `WSCF_NODE` | 192.168.1.100 | 采集节点 IP |
-| `WSCF_PORTAL_ADMIN` | http://192.168.1.142:8501 | 后台地址（默认取 WSCF_CENTER） |
-| `WSCF_PORTAL_SCREEN` | http://192.168.1.142:8502 | 大屏地址 |
-| `WSCF_SSH_CENTER` | xb | ssh 别名 |
-| `WSCF_SSH_EDGE` | uw | ssh 别名 |
+| `WSCF_PORTAL_ADMIN` | http://192.168.1.156:8501 | 后台地址（不再跟随 WSCF_CENTER） |
+| `WSCF_PORTAL_SCREEN` | http://192.168.1.156:8502 | 大屏地址 |
+| `WSCF_SSH_CENTER` | xb@192.168.1.142 | ssh 目标 |
+| `WSCF_SSH_EDGE` | wscf@192.168.1.156 | ssh 目标 |
 | `WSCF_POLICE_ID` / `WSCF_PASSWORD` | 900001 / 123456 | 登录检查用账号 |
 
 ## 3. 检查项（和你手写的演示命令对照）
@@ -44,7 +47,7 @@ bash scripts/health_check.sh --e2e
 | 你原来的步骤 | 脚本对应 | 额外补的 |
 |---|---|---|
 | `ping` 三台 | ✅ 网络连接 | 自动判定 FAIL，而不是靠眼睛 |
-| `systemctl status vllm/wscf-api/wscf-console` | ✅ systemd 服务 | 只数 active 个数，输出一行结论 |
+| `systemctl status vllm/wscf-api` | ✅ systemd 服务 | 只数 active 个数，输出一行结论 |
 | `nvidia-smi` | ✅ GPU 显存 | 自动算占用率，≥97% 给 WARN |
 | — | ✅ 中心磁盘 | /home 使用率 ≥90% WARN |
 | — | ✅ 数据库版本 | schema 必须是 v6 |
@@ -93,12 +96,12 @@ bash scripts/health_check.sh --e2e
 | 模块 llm 未就绪 | vLLM 还在启动或显存不足；`ssh xb 'journalctl -u vllm -n 50'` |
 | 模块 vector 未就绪 | bge-m3 加载失败；看中心日志 |
 | 账号登录失败 | 密码被改 / 服务未起；`sqlite3 data/wscf.db 'select police_id,role from users'` |
-| 边缘 systemd 非 active | `ssh uw 'journalctl -u wscf-edge -n 50'` |
+| 边缘 systemd 非 active | `ssh wscf@192.168.1.156 'journalctl -u wscf-edge -n 50'` |
 | KWS/AED 未见加载 | 边缘刚启动还没写日志，或模型路径失效；看 `logs/edge-ingest.log` |
-| Portal 8501 打不开 | `ssh xb "systemctl restart wscf-portal-admin"`；看 `~/wscf/logs/portal-admin.err.log` |
-| 大屏 8502 打不开 | `ssh xb "systemctl restart wscf-portal-screen"`；看 `~/wscf/logs/portal-screen.err.log` |
-| 模型状态 <6/6 | `curl -s http://192.168.1.142:8501/api/models/status?force=1`；对应服务未起或边缘盒不可达 |
-| PostgreSQL 连不上 | `ssh xb "systemctl status postgresql"`；DSN 在 `~/wscf/config/portal.env`；详见 [portal.md](portal.md) |
+| Portal 8501 打不开 | `ssh wscf@192.168.1.156 "systemctl restart wscf-portal-admin"`；看 `~/wscf/logs/portal-admin.err.log` |
+| 大屏 8502 打不开 | `ssh wscf@192.168.1.156 "systemctl restart wscf-portal-screen"`；看 `~/wscf/logs/portal-screen.err.log` |
+| 模型状态 <6/6 | `curl -s http://192.168.1.156:8501/api/models/status?force=1`；对应服务未起或边缘不可达 |
+| PostgreSQL 连不上 | `ssh wscf@192.168.1.156 "systemctl status postgresql"`；DSN 在 `~/wscf/config/portal.env`；详见 [portal.md](portal.md) |
 | 大屏一直无消息 | 大屏只读 PG：需真实音频进流水线后由 ingest 写入；先查 `systemctl is-active wscf-portal-ingest` 与 `logs/portal-ingest.log` |
 
 ## 6. 采集节点状态怎么单独看
@@ -108,8 +111,8 @@ bash scripts/health_check.sh --e2e
 | HTTP 状态页 | `curl -s http://192.168.1.100/status` | 温度/信号/内存/触发数/队列 |
 | 浏览器 | 打开 `http://192.168.1.100/` | 可读状态页（5 秒刷新） |
 | 串口 | `PYTHONPATH=.tools/flash python3 -m serial.tools.miniterm /dev/ttyACM0 115200` | `[trig]`/`[http]`/`[stat]` |
-| 边缘日志 | `ssh uw 'cd ~/wscf && bash scripts/watch_node.sh 192.168.1.100'` | 是否收到上传 |
-| 最近录音详情 | `ssh uw 'cd ~/wscf && set -a && . ~/.config/wscf/edge.env && set +a && python3 scripts/board_clip_report.py -n 5'` | 时长/电平/KWS/AED |
+| 边缘日志 | `ssh wscf@192.168.1.156 'cd ~/wscf && bash scripts/watch_node.sh 192.168.1.100'` | 是否收到上传 |
+| 最近录音详情 | `ssh wscf@192.168.1.156 'cd ~/wscf && set -a && . ~/.config/wscf/edge.env && set +a && python3 scripts/board_clip_report.py -n 5'` | 时长/电平/KWS/AED |
 
 ## 7. 定时巡检（可选）
 
@@ -121,7 +124,7 @@ bash scripts/health_check.sh --e2e
 
 ## 9. SSH 登录（2026-11-29 修正）
 
-默认 ssh 目标是 **`xb@192.168.1.142` / `uw@192.168.1.164`**（不再用别名 `xb`/`uw`）。
+默认 ssh 目标是 **`xb@192.168.1.142`（判断机）/ `wscf@192.168.1.156`（边缘+PG+portal）**。
 
 | 场景 | 行为 |
 |---|---|
@@ -136,7 +139,7 @@ bash scripts/health_check.sh --e2e
 # 用别名（如果你配了 ~/.ssh/config）
 WSCF_SSH_CENTER=mycenter WSCF_SSH_EDGE=myedge bash scripts/health_check.sh
 # 用别的账号
-WSCF_SSH_CENTER=admin@192.168.1.142 bash scripts/health_check.sh
+WSCF_SSH_CENTER=admin@192.168.1.142 WSCF_SSH_EDGE=admin@192.168.1.156 bash scripts/health_check.sh
 ```
 
 连接复用：交互登录成功后建立 ControlMaster（600 秒），后续所有检查复用同一连接，不会再反复要密码。

@@ -21,19 +21,21 @@
 ## 3. 部署拓扑
 
 ```
-感知节点 (nRF52840, 佩戴)
-        | BLE / 433MHz，仅事件与切片
+感知节点 (ESP32-S3 Sense, 监室)
+        | 内网 HTTP，16k 音频分片（4s 首传 + 续传）
         v
-边缘盒 (UN-LAB-HS12G, i5 + 16GB + 1TB)
-        | 内网 HTTP + TLS，仅事件 JSON 与片段元数据
+边缘处理器 wscf-node (192.168.1.156, i7-12700KF / 31G)
+   ├── wscf-edge-ingest :8765（节点接入）
+   ├── KWS + PANNs + SenseVoice ASR + 情绪基线偏离
+   ├── PostgreSQL :5432（唯一库：core + portal）
+   └── wscf-portal-admin :8501 / wscf-portal-screen :8502
+        | 内网 HTTP，事件 JSON（含 text/emotion）
         v
-中心服务器 (RTX 5060 8GB + 32GB RAM)
-   ├── vllm :8000 / wscf-api :8080（流水线 + SQLite）
-   ├── wscf-portal-admin :8501 / wscf-portal-screen :8502（React SPA + /api）
-   └── PostgreSQL 127.0.0.1:5432（wscf_portal）
-        | 只在内网监听
+判断中心 xb (192.168.1.142, RTX 5060 8G)
+   ├── wscf-api :8080（判级流水线：黑话/三员投票/分级）
+   └── vllm :8000（Qwen2.5-7B-AWQ，仅内网）
         v
-值班室：管理后台(8501) / 大屏(8502) / 声光报警器
+值班室：管理后台(8511) / 大屏(8512) / 声光报警器
 ```
 
 MVP 阶段边缘盒与中心可同机部署（edge-svc 为独立进程），代码不改，仅改上报地址。
@@ -53,9 +55,9 @@ center-api  (FastAPI：接入、归一化、去重、时间窗聚合)
 pipeline  (LangGraph：转写 -> 情绪 -> 黑话检索 -> 多智能体裁决 -> 分级)
    |
    v
-store  (SQLite：事件 / 线索 / 证据 / 投票 / 台账)
+store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；SQLite 为过渡写库，P4 移除)
    |
-   ├──▶ portal-ingest（只读增量）→ PostgreSQL(wscf_portal) → portal-admin(8501) / portal-screen(8502)
+   ├──▶ portal-ingest（读 core 增量 → 写 public 投影）→ portal-admin(8501) / portal-screen(8502)
    └──▶ alarm (网页声光)
 ```
 
@@ -102,8 +104,8 @@ store  (SQLite：事件 / 线索 / 证据 / 投票 / 台账)
 | C-04 | 全链路可审计 | 每条线索落证据指针与三员投票记录 |
 | C-05 | 音频不落中心原始文件 | 中心仅存切片与转写文本，见 data-model 留存策略 |
 | C-06 | 边缘缓存 7 天滚动 | AES-256-GCM 加密目录，超期自动清理 |
-| C-07 | portal 不写流水线库 | portal-ingest 以只读方式（mode=ro）打开 SQLite，只写独立 PostgreSQL |
-| C-08 | portal 数据库仅本机 | PostgreSQL 监听 127.0.0.1；ufw 仅对内网放行 8501/8502 |
+| C-07 | portal 不写流水线库 | portal-ingest 只读 core schema 增量，写 public schema 投影 |
+| C-08 | 数据库仅内网 | PostgreSQL 在 .156，仅内网可访问；portal 端口 8501/8502 仅内网 |
 
 ### 4.1 Portal（前后端分离，2026-12-02 上线）
 
@@ -111,7 +113,7 @@ store  (SQLite：事件 / 线索 / 证据 / 投票 / 台账)
 |---|---|---|
 | wscf-portal-admin | 8501 | FastAPI + React/AntD 管理后台：模型上线（点击检测）、狱警/监区/犯人/设备增删改查 |
 | wscf-portal-screen | 8502 | FastAPI + React 大屏：犯人消息三栏、三级判断倒序、全屏/画中画（免登录，仅内网） |
-| wscf-portal-ingest | - | 只读 SQLite 增量同步到 PostgreSQL；设备按 `node_id` / `ip_address` 双键映射到犯人 |
-| PostgreSQL | 127.0.0.1:5432 | 库 `wscf_portal`（11 张表），仅本机监听 |
+| wscf-portal-ingest | - | 读 PostgreSQL core schema 增量 → 写 public 投影；设备按 `node_id` / `ip_address` 双键映射（过渡期仍读 SQLite） |
+| PostgreSQL | 5432 | 库 `wscf_portal`：public（portal 11 表）+ core（pipeline 14 表），仅内网监听 |
 
 旧 Streamlit 值班看板（原 8501）已停用，单元保留可回滚。接口契约见 [portal-api.md](portal-api.md)，部署与运维见 [portal.md](portal.md)。

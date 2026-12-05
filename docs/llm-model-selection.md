@@ -1,12 +1,12 @@
-# 中心模型：现状、为什么不是 4 个代理、怎么换主模型（2026-11-28）
+# 判断机模型：现状、为什么不是 4 个代理、怎么换主模型（2026-11-28）
 
-## 1. 中心的 4 个模型是什么
+## 1. 判断链路的 4 个模型是什么
 
 | 模型 | 作用 | 能不能当「审核代理」 |
 |---|---|---|
 | Qwen2.5-7B-Instruct-AWQ（vLLM） | 语义研判：三员投票 | ✅ 唯一能做语义判断的 |
-| SenseVoiceSmall | 语音转文字 | ❌ 只输出文本，不理解语义 |
-| emotion2vec_plus_base | 情绪识别 | ❌ 已退出定级（判别力不足） |
+| SenseVoiceSmall | 语音转文字（现由 .156 边缘执行） | ❌ 只输出文本，不理解语义 |
+| emotion2vec_plus_base | 情绪识别（默认停用，改用边缘基线偏离） | ❌ 已退出定级（判别力不足） |
 | bge-m3 | 黑话向量检索 | ❌ 只做相似度检索，不推理 |
 
 **结论**：4 个是「分工不同的专用模型」，不是 4 个可互相替代的代理。
@@ -52,13 +52,13 @@
 # 在开发机/你的电脑（能上网的那台）
 pip install modelscope
 modelscope download --model Qwen/Qwen3-8B-AWQ --local_dir ./Qwen3-8B-AWQ
-# 拷到中心
+# 拷到判断机 xb .142
 rsync -avP ./Qwen3-8B-AWQ xb@192.168.1.142:~/wscf/models/
 ```
 
-> HuggingFace 也可，但中心实测不可达；用 ModelScope 或 hf-mirror。
+> HuggingFace 也可，但机器实测不可达；用 ModelScope 或 hf-mirror。
 
-### 3.3 切换（中心执行）
+### 3.3 切换（xb .142 执行）
 
 ```bash
 cd ~/wscf

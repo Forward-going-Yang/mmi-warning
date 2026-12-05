@@ -1,6 +1,9 @@
 # 技术文档索引
 
 本目录存放 WSCF（监所多模态预警系统）的全部工程与技术文档。
+
+> **拓扑口径**：2026-12-05 起中心迁至 wscf-node(.156)、判断+LLM 在 xb(.142)。文档中若出现旧地址/旧拓扑（.142 作中心、.164 作边缘），以 [deployment.md](deployment.md) §0 为准；旧文保留便于追溯，随清理批次逐步更新。
+> **数据库口径**：唯一 PostgreSQL，不使用达梦；见 [pg-only-migration.md](pg-only-migration.md)。
 根目录 `README.md` 为原始需求输入，不作为工程文档使用。
 
 ## 文档地图
@@ -8,23 +11,24 @@
 | 文档 | 内容 | 主要读者 | 状态 |
 |---|---|---|---|
 | [requirements.md](requirements.md) | 原始需求文本（技术方案 V3.2 摘录），仅作背景 | 全员 | 参考 |
-| [architecture.md](architecture.md) | 系统边界、部署拓扑、组件职责、数据流、分级定义 | 全员 | 已定稿 |
-| [capability-boundary.md](capability-boundary.md) | **每层处理什么/条件/输出/不做什么 + 已实现/未实现 + 实测边界** | 全员 | 已核对代码 |
-| [tech-stack.md](tech-stack.md) | 技术选型表、运行环境、资源预算、MVP 与正式版差异 | 研发 / 评审 | 已定稿 |
+| [architecture.md](architecture.md) | 系统边界、部署拓扑、组件职责、数据流、分级定义；**§3 拓扑已按 2026-12-05 新分工更新** | 全员 | 已更新 |
+| [capability-boundary.md](capability-boundary.md) | **每层处理什么/条件/输出/不做什么 + 已实现/未实现 + 实测边界**；传感器已删除 | 全员 | 已更新 |
+| [tech-stack.md](tech-stack.md) | 技术选型表、运行环境、资源预算、MVP 与正式版差异；节点/传感器已按实际更新 | 研发 / 评审 | 已更新 |
 | [api-contract.md](api-contract.md) | 事件契约、18 个 REST 接口、WebSocket、错误码、作息/留档接口 | 研发 | 已定稿 |
-| [data-model.md](data-model.md) | SQLite 表结构 DDL（11 张表，schema v4）、索引、留存策略 | 研发 | 已定稿 |
+| [data-model.md](data-model.md) | SQLite 表结构 DDL（11 张表，schema v4）；**PG 迁移后以 scripts/pg/schema_core.sql 为准（14 表）** | 研发 | ⚠ 待更新（PG 迁移中） |
 | [models.md](models.md) | 模型清单：来源、体积、许可、输入规格、替换路径 | 研发 / 交接 | 已定稿 |
 | [llm-model-selection.md](llm-model-selection.md) | 主模型现状/为什么不是4个代理/换模型路线与候选 | 技术 / 评审 | 已定稿 |
 | [auth-design.md](auth-design.md) | 账号体系与鉴权：三角色权限矩阵、首次绑定、短信方案难度 | 技术 / 评审 | 待评审 |
 | [keywords.md](keywords.md) | 关键词词表：233 条、L1/L2 等级、召回与误报实测、扩词方法 | 算法 / 研发 | 已实测 |
-| [grading-model.md](grading-model.md) | 分级研判模型：六信号、单路证据分级、时段修正、累计积分、推送映射 | 全员 | 已实现 |
+| [grading-model.md](grading-model.md) | **分级研判模型 v2 设计稿**：七因子、L0/L1/L2/L3、192 组合→4/8/7 路径、依据链输出、分期 | 全员 | v2 设计稿（待实现） |
 | [emotion-policy.md](emotion-policy.md) | 情绪证据策略：白名单、矛盾抑制、默认不定级（演示模式例外见 demo-mode.md） | 算法 / 评审 | 已定稿 |
 | [emotion-baseline.md](emotion-baseline.md) | 个人语音基线偏离（M1 离线）：特征/门控/基线/评分、阈值与已知局限、M2 接入建议 | 算法 / 研发 | M1 已验证 |
 | [emotion-baseline-pilot.md](emotion-baseline-pilot.md) | 情绪基线试点结论：数据、11/14 结果、能力边界与上线形态（归档） | 算法 / 研发 | 试点归档 |
 | [emotion-baseline-integration.md](emotion-baseline-integration.md) | 情绪模块替换：基线偏离接入 pipeline、持久化、判级参与与双端展示契约 | 算法 / 后端 / 前端 | 已上线 |
 | [emotion-demo.md](emotion-demo.md) | 本机录音 Demo：录基线 → 测试四维偏离/情绪倾向（不需要中心机） | 研发 / 售前 | 已实测 |
 | [aed-evaluation.md](aed-evaluation.md) | 声学事件评测：CED vs PANNs、32kHz 预处理坑、类别映射 | 算法 / 评审 | 已完成 |
-| [deployment.md](deployment.md) | 硬件清单、环境准备、安装与启动、配置项、自检 | 实施 / 运维 | 已定稿 |
+| [deployment.md](deployment.md) | 硬件清单、环境准备、安装与启动、配置项、自检；**§0 为 2026-12-05 迁移后实际拓扑** | 实施 / 运维 | 已更新（§0） |
+| [pg-only-migration.md](pg-only-migration.md) | **唯一 PostgreSQL 迁移方案**：不用达梦、去 SQLite、PG 在 .156/应用在 .142、分期/校验/回滚 | 后端 / 运维 | 进行中（P1 已完成） |
 | [server-baseline.md](server-baseline.md) | 中心服务器实际交付状态、安全基线、运维手册、回滚点 | 运维 / 交接 | 已交付 |
 | [deploy-workflow.md](deploy-workflow.md) | 本地到服务器的分发流程（git bundle）、版本校验、回滚 | 研发 / 实施 | 已定稿 |
 | [edge-deployment.md](edge-deployment.md) | 边缘服务安装与配置（含两级回传协议） | 实施 | 已定稿 |
@@ -49,6 +53,7 @@
 | [review-response-2026-11-27.md](review-response-2026-11-27.md) | 外部审查报告逐条回应与修复证据 | 技术 / 评审 | 已完成 |
 | [version-control.md](version-control.md) | Git + SVN 并存方案（只读镜像、回档） | 全员 | 已部署 |
 | [portal.md](portal.md) | 前后端分离监所管理 Portal：8501 后台 + 8502 大屏 + PostgreSQL，部署/运维 | 研发 / 运维 | 已上线 |
+| [frontend-handover.md](frontend-handover.md) | **前端交接**：目录地图/页面/接口/本地开发/发布回滚/常见坑/Vue 重写评估 | 前端接手人 | 2026-12-04 |
 | [portal-api.md](portal-api.md) | Portal REST 契约：模型状态、狱警/监区/犯人/设备、大屏 state/read | 研发 | 已定稿 |
 | [changelog.md](changelog.md) | 变更记录 | 全员 | 持续更新 |
 | [roadmap.md](roadmap.md) | 阶段划分、交付物、退出条件、里程碑、风险登记 | 管理 / 研发 | 已定稿 |

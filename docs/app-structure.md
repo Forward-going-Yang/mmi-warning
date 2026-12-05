@@ -11,7 +11,7 @@ WSCF/
 ├── app/
 │   ├── __init__.py           # 包标识与版本号
 │   ├── config.py             # config.yaml + 环境变量 -> 强类型配置
-│   ├── db.py                 # SQLite 建表与读写（DDL 逐字来自 data-model.md）
+│   ├── db.py                 # 数据库读写：SQLite 过渡写库（P4 移除）/ PG 后端
 │   ├── grading.py            # 硬信号、置信度、L1/L2/L3 判级规则
 │   ├── pipeline.py           # LangGraph 三节点图 + 三员投票 + 证据组装 + 落库
 │   ├── main.py               # FastAPI：REST / SSE / 错误码
@@ -40,8 +40,8 @@ WSCF/
 | `app/main.py` | 路由、请求校验、错误码、SSE 广播、限流、健康检查；把事件归一化为契约 §3.1 | 模型推理 |
 | `app/console.py` | 线索列表、分级灯、证据回放、三员投票、台账、复核回写 | 直接读写数据库（统一走 REST） |
 | `app/adapters/llm.py` | 调 `http://127.0.0.1:8000/v1`；进程级串行锁、2048 上下文预算、JSON 提取容错 | 业务判断 |
-| `app/adapters/asr.py` | `funasr.AutoModel` 加载 SenseVoice-Small，CPU 整句转写，清理 `<|zh|>` 等标签 | 语义理解 |
-| `app/adapters/emotion.py` | emotion2vec+ base 输出 9 类情绪与分数，归一化为英文标签 | 分级 |
+| `app/adapters/asr.py` | 仅当事件缺 `text` 时兜底转写（SenseVoice-Small，CPU）；正常链路用 .156 边缘转写 | 语义理解 |
+| `app/adapters/emotion.py` | 旧 emotion2vec 适配器，默认停用（`WSCF_EMOTION_MODE=legacy` 才用）；情绪默认用 .156 边缘基线偏离 | 分级 |
 | `app/adapters/vector.py` | bge-m3 编码 + FAISS 内积索引；黑话原词命中优先，未命中才用高相似度兜底 | 判定风险等级 |
 | `scripts/smoke.py` | 依次检查 LLM 可达、ASR、情绪、向量；默认真实加载模型，`--quick` 只查目录 | 启动服务 |
 | `scripts/ingest_demo.py` | 读 `demo-inputs/samples/samples.json`，逐条 `POST /v1/ingest`，打印实际级别与 `expected_level` 对照 | 生成音频 |
@@ -68,8 +68,8 @@ events 表（event_id 幂等；重复事件直接返回既有 clue_id）
 pipeline._prepare（图外，同步）
    ├─ 有音频且无显式文本 -> SenseVoice ASR 转写
    ├─ 文本为空时回退 event.trigger
-   ├─ grading.detect_hard_signal：按键 / 防拆 / 显式危险词
-   └─ grading.scene_support：高危房间、夜间、心率/加速度异常
+   ├─ grading.detect_hard_signal：显式危险词（按键/防拆传感器已删除）
+   └─ grading.scene_support：高危房间、夜间
         │
         ▼
 LangGraph：START ──> slang_check ──┐
@@ -105,8 +105,6 @@ SSE：clue.created（全部）；alarm.triggered（仅 L1）；clue.updated（�
 
 | rule_id | 触发 | 结果 |
 |---|---|---|
-| `button` | `sensor.button=true` 或 `type=help` | L1，risk_dir 待判 |
-| `tamper` | `sensor.tamper=true` 或 `type=tamper` | L1，并生成设备工单证据 |
 | `explicit_danger` | 文本/trigger/kws 命中显式自杀、自伤、伤人、求救短语 | L1，按类别给 risk_dir |
 
 危险词只收录明确指向的短语（不想活、想死、一了百了、弄死你、同归于尽、救命、出人命……），不做单字“死”匹配，避免歌词与新闻误触发。
@@ -148,22 +146,21 @@ SSE：clue.created（全部）；alarm.triggered（仅 L1）；clue.updated（�
 
 ## 6. 如何跑起来
 
-### 6.1 中心服务器（完整链路，推荐）
+### 6.1 判断机 xb .142（完整链路，推荐）
 
-前提：vLLM 已由 systemd 常驻（`127.0.0.1:8000`），模型位于 `~/wscf/models/`。
+前提：vLLM 已由 systemd 常驻（`127.0.0.1:8000`），模型位于 `~/wscf/models/`；PG/portal 在 .156。
 
 ```bash
 cd ~/wscf
 cp config.yaml.example config.yaml          # 按现场改 llm/model_dir/db/media
 ~/wscf/.venv/bin/python scripts/smoke.py --config config.yaml   # 四个 PASS 再继续
 ~/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers 1
-# 另开终端
-~/wscf/.venv/bin/streamlit run app/console.py --server.port 8501
+# 看板/大屏由 .156 的 portal 提供：8501 后台 / 8502 大屏
 # 演示注入并对照 21 条样例预期
 ~/wscf/.venv/bin/python scripts/ingest_demo.py --url http://127.0.0.1:8080
 ```
 
-注意 `--workers 1` 不能省：LLM 串行锁、SQLite 写锁和 SSE 总线都是进程内的。
+注意 `--workers 1` 不能省：LLM 串行锁、数据库写锁和 SSE 总线都是进程内的。
 
 ### 6.2 本地开发（依赖远程服务）
 
@@ -173,10 +170,10 @@ cp config.yaml.example config.yaml          # 按现场改 llm/model_dir/db/medi
 python3 -m py_compile app/*.py app/adapters/*.py scripts/*.py
 ```
 
-若要在本机跑 FastAPI/看板，而推理仍在中心服务器：
+若要在本机跑 FastAPI，而推理仍在判断机 xb(.142)：
 
 ```bash
-# 1) 建隧道，把中心的 vLLM 与业务服务映射到本机
+# 1) 建隧道，把 xb 的 vLLM 与 wscf-api 映射到本机
 ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 xb@192.168.1.142
 
 # 2) config.yaml 保持默认即可
@@ -184,7 +181,7 @@ ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 xb@192.168.1.142
 #    console.api_base: http://127.0.0.1:8080
 ```
 
-也可以只把 LLM 映射到本地，在本机跑自己的 `app.main`（需先安装 `requirements.txt` 中除 vllm/torch 外的依赖）。此时 `asr/emotion/vector` 的 `model_dir` 在本机不存在，`/v1/health` 会显示未就绪，文本注入会退化为“规则 + LLM”路径：ASR、声学情绪与黑话向量证据缺失，但硬信号与关键词判级仍然可用。要验证完整证据链，请在中心服务器上运行。
+也可以只把 LLM 映射到本地，在本机跑自己的 `app.main`（需先安装 `requirements.txt` 中除 vllm/torch 外的依赖）。此时 `asr/emotion/vector` 的 `model_dir` 在本机不存在，`/v1/health` 会显示未就绪，文本注入会退化为“规则 + LLM”路径：ASR、声学情绪与黑话向量证据缺失，但硬信号与关键词判级仍然可用。要验证完整证据链，请在判断机 .142 上运行。
 
 常用环境变量：
 
@@ -214,8 +211,8 @@ python scripts/ingest_demo.py --url http://127.0.0.1:8080 --delay 0.3
 
 - 鉴权未实现，按部署文档由内网白名单/防火墙限制；`/v1/rules` 的“管理员”角色需在网关层补。
 - 业务服务单 worker；多 worker 会破坏 LLM 并发 1 与进程内 SSE。
-- `emotion2vec+ base` 权重尚在下载时，`emotion` 健康字段为 false；`app/adapters/emotion.py` 兼容 `emotion2vec-base` / `emotion2vec_plus_base` 目录别名。
-- 演示文本直推没有音频，因此声学情绪证据为空；三级样例靠规则与语义投票区分，音频样例才会产生 emotion 证据。
+- 情绪默认走个人基线偏离（.156 边缘计算），不再要求 emotion2vec 权重；`emotion` 健康字段与旧适配器仅在 legacy 模式相关。
+- 演示文本直推没有音频，因此声学情绪证据为空；音频样例由 .156 边缘带 `text`/`emotion` 上报。
 - `/v1/analyze` 采用“生成新线索 + ledger 记 escalated”的方式，保留原始线索，不做覆盖式回写。
 - 本地桩测试已验证 21/21 的规则路径；真实模型效果需在中心执行 `smoke.py` 与 `ingest_demo.py` 复核。
 - 相对路径（`db.path`、`media.root`、`vector.index_dir`）相对**启动进程的工作目录**解析；建议在 `~/wscf` 下启动，或在 `config.yaml` 中写绝对路径（示例已改为 `~/wscf/data/...`），也可用 `WSCF_BASE_DIR` 固定基准目录。

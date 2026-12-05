@@ -9,37 +9,37 @@
 ## 0. 链路与地址
 
 ```
-模拟节点                边缘处理器                    中心服务器
-192.168.1.177  --HTTP-->  192.168.1.164:8765  --HTTP-->  192.168.1.142:8080
+模拟节点/开发机         边缘 wscf-node(.156)           判断机 xb(.142)
+192.168.1.177  --HTTP-->  192.168.1.156:8765  --HTTP-->  192.168.1.142:8080
 （你的开发机）            edge.ingest_server              wscf-api
                                |                              |
-                          关键词 KWS + 声学事件 AED        整句转写 ASR
-                          加密缓存 7 天                    语义研判 + 三级分档
-                                                             |
-                                                     看板 :8501 / 台账 / 报告
+                          KWS + AED + ASR(SenseVoice)     黑话 + 词表 + 三员投票
+                          + 情绪(基线偏离)                 分级 + 线索
+                          加密缓存 7 天                    |
+                                                  portal .156:8501 / 8502
 ```
 
 | 跳 | 谁发给谁 | 协议 | 地址 |
 |---|---|---|---|
-| 1 | 节点 -> 边缘 | HTTP POST JSON（音频 base64） | `http://192.168.1.164:8765/v1/node/audio` |
-| 2 | 边缘内部 | - | KWS + AED 识别，加密落盘 |
-| 3 | 边缘 -> 中心 | HTTP POST JSON（事件契约） | `http://192.168.1.142:8080/v1/events` |
-| 4 | 你 -> 中心 | HTTP GET | `http://192.168.1.142:8080/v1/clues` |
-| 5 | 浏览器 -> 中心 | HTTP | `http://192.168.1.142:8501` |
+| 1 | 节点 -> 边缘 | HTTP POST JSON（音频 base64） | `http://192.168.1.156:8765/v1/node/audio` |
+| 2 | 边缘内部 | - | KWS + AED + ASR/情绪，加密落盘 |
+| 3 | 边缘 -> 判断机 | HTTP POST JSON（事件契约） | `http://192.168.1.142:8080/v1/events` |
+| 4 | 你 -> 判断机 | HTTP GET | `http://192.168.1.142:8080/v1/clues` |
+| 5 | 浏览器 -> portal | HTTP | `http://192.168.1.156:8501` |
 
 ## 1. 前置：确认三件事
 
 ```bash
 # 1) 边缘识别服务在跑（节点音频的接收端）
-curl -s http://192.168.1.164:8765/health
+curl -s http://192.168.1.156:8765/health
 # 期望 {"ok":true,"data":{"status":"ok",...}}
 
-# 2) 中心在跑，各模型就绪
+# 2) 判断机在跑，各模型就绪
 curl -s http://192.168.1.142:8080/v1/health
-# 期望 ready=true，llm/asr/emotion/vector/db 全 true
+# 期望 ready=true，llm/vector/db 等 true
 
 # 3) 两段测试音频在边缘上存在
-ssh uw 'ls -l ~/wscf/demo-inputs/audio/*.wav'
+ssh wscf@192.168.1.156 'ls -l ~/wscf/demo-inputs/audio/*.wav'
 ```
 
 任一项失败：边缘看 [edge-deployment.md](edge-deployment.md)，中心看 [runbook.md](runbook.md)。
@@ -49,15 +49,15 @@ ssh uw 'ls -l ~/wscf/demo-inputs/audio/*.wav'
 ### 2.1 用 systemd（生产形态）
 
 ```bash
-ssh uw 'sudo systemctl status wscf-edge-ingest'
-ssh uw 'sudo systemctl restart wscf-edge-ingest'
-ssh uw 'journalctl -u wscf-edge-ingest -f'
+ssh wscf@192.168.1.156 'sudo systemctl status wscf-edge-ingest'
+ssh wscf@192.168.1.156 'sudo systemctl restart wscf-edge-ingest'
+ssh wscf@192.168.1.156 'journalctl -u wscf-edge-ingest -f'
 ```
 
 ### 2.2 前台跑（排查用）
 
 ```bash
-ssh uw 'set -a; . ~/.config/wscf/edge.env; set +a; cd ~/wscf && python3 -m edge.ingest_server --config edge.yaml'
+ssh wscf@192.168.1.156 'set -a; . ~/.config/wscf/edge.env; set +a; cd ~/wscf && python3 -m edge.ingest_server --config edge.yaml'
 ```
 
 > 必须带密钥环境变量，否则会拒绝启动并提示生成方法。监听端口由 `edge.yaml` 的 `ingest.port` 决定（默认 8765）。
@@ -69,7 +69,7 @@ ssh uw 'set -a; . ~/.config/wscf/edge.env; set +a; cd ~/wscf && python3 -m edge.
 脚本 `scripts/send_node_audio.py` 放在**开发机**上，测试音频也放开发机，直接发给边缘。零第三方依赖（只用 Python 标准库），开发机不需要装 numpy/soundfile/requests。
 
 ```bash
-# 默认发 demo-inputs/audio/demo-anomaly.wav 到 192.168.1.164:8765
+# 默认发 demo-inputs/audio/demo-anomaly.wav 到 192.168.1.156:8765
 python3 scripts/send_node_audio.py
 
 # 指定自己的音频
@@ -79,7 +79,7 @@ python3 scripts/send_node_audio.py --file ~/我的录音.wav
 python3 scripts/send_node_audio.py --file 测试.wav --dry-run
 
 # 换边缘地址 / 换节点号 / 调门限 / 重复发
-python3 scripts/send_node_audio.py --edge http://192.168.1.164:8765 --node cell-03-bed-02 --threshold-db -40 --repeat 3
+python3 scripts/send_node_audio.py --edge http://192.168.1.156:8765 --node cell-03-bed-02 --threshold-db -40 --repeat 3
 ```
 
 **改默认路径**：打开脚本顶部改这一行即可，不用每次敲参数。
@@ -96,14 +96,14 @@ DEFAULT_AUDIO = "demo-inputs/audio/demo-anomaly.wav"
 | 能量门限 | 算 RMS dBFS，低于 `--threshold-db`（默认 -45）就当作节点未越限，不上传 |
 | 结果解读 | 打印关键词命中表、声学事件、并解释 `events` / `reported` 的含义 |
 
-**实测输出**（开发机 192.168.1.177 → 边缘 192.168.1.164）：
+**实测输出**（开发机 192.168.1.177 → 边缘 192.168.1.156）：
 
 ```
 音频: demo-inputs/audio/demo-anomaly.wav
 原始: 16000 Hz / 1 声道 / 16-bit / 6400 ms
 RMS 能量: -22.03 dBFS（节点门限 -45.00 dBFS）
 报文: 266.9 KB（其中音频 base64 266.7 KB）
-[发送] POST http://192.168.1.164:8765/v1/node/audio（node=cell-07-bed-01）
+[发送] POST http://192.168.1.156:8765/v1/node/audio（node=cell-07-bed-01）
 [返回] 耗时 3577.3 ms
 HTTP 200  accepted=True  segments=1  events=1  reported=1
   关键词命中：4 条
@@ -137,7 +137,7 @@ HTTP 200  accepted=True  segments=1  events=0  reported=0
 
 ```bash
 # 在边缘机上执行
-ssh uw 'cd ~/wscf && python3 scripts/simulate_node.py \
+ssh wscf@192.168.1.156 'cd ~/wscf && python3 scripts/simulate_node.py \
   --file demo-inputs/audio/demo-anomaly.wav \
   --edge http://127.0.0.1:8765 \
   --node cell-07-bed-01 \
@@ -158,7 +158,7 @@ B64=$(base64 -w0 demo-anomaly.wav)
 再发：
 
 ```bash
-curl -s -X POST http://192.168.1.164:8765/v1/node/audio \
+curl -s -X POST http://192.168.1.156:8765/v1/node/audio \
   -H 'Content-Type: application/json' \
   -d @- <<JSON
 {
@@ -216,7 +216,7 @@ JSON
 ## 4. 第 2 跳：边缘识别（自动，看日志）
 
 ```bash
-ssh uw 'tail -f ~/wscf/logs/edge-ingest.log'
+ssh wscf@192.168.1.156 'tail -f ~/wscf/logs/edge-ingest.log'
 ```
 
 期望看到：
@@ -235,7 +235,7 @@ ssh xb 'journalctl -u wscf-api -n 20 --no-pager | grep events'
 # 期望  "POST /v1/events HTTP/1.1" 201 Created
 ```
 
-中心收到后自动做：落盘音频 → ASR 转写 → 情绪 → 黑话检索 → 三员投票 → 分级。
+判断机收到后：事件已带边缘 `text`（ASR）与 `emotion`，直接做黑话检索 → 词表/语义 → 三员投票 → 分级；缺 text 时本地 ASR 兜底。
 
 ## 6. 第 4 跳：查结果（你自己发请求）
 
@@ -272,25 +272,19 @@ ssh xb 'python3 -c "import sqlite3;c=sqlite3.connect(\"/home/xb/wscf/data/wscf.d
 
 ### 7.1 两个看板：实时 / 历史
 
-打开 `http://192.168.1.142:8501`，左侧边栏顶部选择模式：
+打开 portal：后台 `http://192.168.1.156:8501`（需登录 900001/123456），大屏 `http://192.168.1.156:8502`（免登录）。
 
-| 模式 | 行为 | 用途 |
+| 入口 | 看什么 | 用途 |
 |---|---|---|
-| **实时看板（默认）** | 打开时**为空**，只显示打开之后产生的新线索；每 3 秒自动刷新 | 演示时「现在发一条音频，看它出现」 |
-| **历史看板** | 读取数据库里全部留存线索，可按级别/状态/条数筛选，带台账页 | 复盘、审计、查旧线索 |
+| 后台 · 犯人/线索 | 线索级别、证据、三员投票、复核 | 复盘、审计、查旧线索 |
+| 后台 · 设备管理 | 设备/基线/绑定关系 | 校准与运维 |
+| 大屏 8502 | 三栏：犯人与消息、实时转写、预警 | 演示时看新消息实时出现 |
 
-实时看板细节：
-
-- 侧边栏显示「计时起点」，即本次会话开始计时的时刻
-- 点「重新开始计时」可清空当前视图重新等新线索
-- 没有新线索时显示「等待新线索…」提示，附发送命令
-- 切换到历史看板再切回来，计时起点保留（不会因为切换而丢数据）
-
-实现方式：实时看板调用 `/v1/clues?from=<会话开始毫秒>`，服务端按时间过滤；历史看板不带 `from`。
+> 旧 Streamlit 看板（`wscf-console`，8501）已停用，portal 接管 8501/8502。
 
 ### 7.2 实时看板
 
-浏览器打开 `http://192.168.1.142:8501`：
+浏览器打开 `http://192.168.1.156:8501`：
 
 | 区块 | 看什么 |
 |---|---|
@@ -348,7 +342,7 @@ ssh xb 'cd ~/wscf && ~/wscf/.venv/bin/python scripts/make_report.py --out demo-i
 | `events=0` 一直无命中 | 音频里没有关键词 | `--verbose` 看 KWS 日志；或降低 `kws.keywords_threshold`（0.25 → 0.15） |
 | `reported=0` 但 `events>0` | 边缘连不上中心 | 中心执行 `curl /v1/health`；查 ufw 是否放行 8080；查 `center_url` |
 | 中心没有转写证据 | 未开启音频上传 | 见 §10 |
-| 看板打不开 | console 未启动 | `ssh xb 'systemctl status wscf-console'` |
+| 看板打不开 | portal 未启动 | `ssh wscf@192.168.1.156 'systemctl status wscf-portal-admin'` |
 
 ## 10. 让中心能转写：开启音频上传
 

@@ -36,6 +36,8 @@ from .cache import Cache, CacheError, CacheKeyError
 from .capture import AudioSourceError, make_source
 from .config import EdgeConfig, SAMPLE_RATE, load_config
 from .kws import KeywordSpotterEngine, KwsModelError
+from .asr import AsrEngine
+from .emotion import EmotionEngine
 from .reporter import Reporter, build_event, make_event_id
 from .trigger import EnergyTrigger, Segment
 
@@ -98,6 +100,14 @@ class EdgeService:
         self.reporter = reporter
         self.kws = kws
         self.aed = aed
+        # 边缘端推理（2026-12-05，可选）：SenseVoice 实时转写 + 个人基线情绪偏离。
+        # 关闭时不加载任何模型；开启后结果随事件上行，中心优先使用（缺省再本地兜底）。
+        self.asr = AsrEngine(cfg.asr) if getattr(cfg, "asr", None) and cfg.asr.enabled else None
+        self.emotion = (
+            EmotionEngine(cfg.emotion, cfg.node_id)
+            if getattr(cfg, "emotion", None) and cfg.emotion.enabled
+            else None
+        )
         # 是否把片段音频随事件上报给中心（中心据此做整句转写）。
         # 默认关闭：边缘只传元数据与事件；打开会增加上行流量。
         env_upload = os.environ.get("WSCF_UPLOAD_AUDIO", "").strip().lower()
@@ -444,6 +454,14 @@ class EdgeService:
         kws_hits = self.kws.process(segment.samples) if self.cfg.kws.enabled else []
         aed_hits = self.aed.process(segment.samples) if self.cfg.aed.enabled else []
 
+        # 边缘端推理：先转写与情绪，再把结果随事件发给中心（失败只降级，不影响上报）
+        edge_text = None
+        edge_emotion = None
+        if self.asr is not None:
+            edge_text = self.asr.transcribe(segment.samples, SAMPLE_RATE)
+        if self.emotion is not None:
+            edge_emotion = self.emotion.assess(segment.samples, SAMPLE_RATE)
+
         clip = None
         try:
             clip = self.cache.save_clip(
@@ -499,6 +517,8 @@ class EdgeService:
             # AudioSet Speech 类的最大概率：边缘当"这段到底有没有人声"的判据，
             # 中心用它给情绪计分设门（纯噪声会被 emotion2vec 判成高置信负性）。
             "speech_prob": round(float(getattr(self.aed, "last_speech_prob", 0.0) or 0.0), 3),
+            "edge_asr": bool(edge_text),
+            "edge_emotion": edge_emotion is not None,
         }
         if aed_hits:
             meta["aed_offsets"] = [
@@ -522,6 +542,8 @@ class EdgeService:
                 for hit in kws_hits
             ],
             aed=[{"event": hit.event, "conf": hit.conf} for hit in aed_hits],
+            text=edge_text,
+            emotion=edge_emotion,
             meta=meta,
         )
         if not report:

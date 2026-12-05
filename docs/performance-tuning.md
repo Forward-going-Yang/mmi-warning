@@ -11,7 +11,7 @@
 
 ## 0. 先看：现在的瓶颈在哪
 
-实测（2026-11-27，中心机，vLLM `--max-num-seqs 1`）：
+实测（2026-11-27，判断机 xb，vLLM `--max-num-seqs 1`）：
 
 | 阶段 | 耗时 | 占比 |
 |---|---|---|
@@ -34,7 +34,7 @@
 
 | 项 | 值 |
 |---|---|
-| 机器 | 中心机（192.168.1.142） |
+| 机器 | 判断机 xb（192.168.1.142） |
 | 服务 | `vllm.service` |
 | 文件 | `/etc/systemd/system/vllm.service` |
 | 用户 | 必须 root（sudo） |
@@ -109,14 +109,14 @@ sudo systemctl restart vllm
 
 | 项 | 值 |
 |---|---|
-| 机器 | 中心机（192.168.1.142） |
+| 机器 | 判断机 xb（192.168.1.142） |
 | 服务 | `wscf-api.service` |
 | 新文件 | `/etc/systemd/system/wscf-api.service.d/affinity.conf` |
 | 用户 | 必须 root（sudo） |
 
 ### 为什么要用
 
-wscf-api 里有三个 CPU 密集型组件：ASR（SenseVoice）、情绪（emotion2vec）、向量（bge-m3）。
+wscf-api 在 .142 的主要 CPU 负载是向量（bge-m3）；ASR/情绪已下沉 .156 边缘。
 vLLM 自己也占 CPU 线程（调度、tokenize）。默认情况下**所有进程在 16 个核上自由漂移**，
 高峰时互相抢核，导致 P50 明显变慢。
 
@@ -210,7 +210,7 @@ sudo systemctl restart vllm
 ## 6. 实测记录
 
 ```text
-环境：中心机 i7-12700KF 20 线程 / RTX 5060 8GB / vLLM 0.34.0 + Qwen2.5-7B-AWQ
+环境：判断机 xb i7-12700KF 20 线程 / RTX 5060 8GB / vLLM 0.34.0 + Qwen2.5-7B-AWQ
 参数：--max-num-seqs 3 --max-model-len 2048 --gpu-memory-utilization 0.95
       wscf-api CPUAffinity=12-19，llm.max_concurrency=3
 

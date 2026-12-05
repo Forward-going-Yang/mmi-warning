@@ -222,13 +222,14 @@ INGEST node=cell-07-bed-01 ip=192.168.1.164 bytes=273128 elapsed_ms=1832.4 kws=2
 | `ts` | int64 | 是 | 触发时刻，Unix 毫秒 |
 | `node_id` | string | 是 | 节点编号，如 `cell-07-bed-01` |
 | `box_id` | string | 是 | 边缘盒编号 |
-| `type` | enum | 是 | `keyword` / `acoustic` / `help` / `tamper` / `fall` / `heart` |
+| `type` | enum | 是 | `keyword` / `acoustic` / `segment`（传感器类事件已删除） |
 | `trigger` | string | 是 | 命中的词或声学类别 |
 | `score` | float | 是 | 置信度，0.0 - 1.0 |
 | `audio` | object | 是 | 见 3.2 |
 | `kws` | array | 否 | 见 3.3 |
 | `aed` | array | 否 | 见 3.4 |
-| `sensor` | object | 否 | 见 3.5 |
+| `text` | string | 否 | **边缘端已转写的整句文本**（≤2000 字，2026-12-05 新增）。中心优先使用它，缺失时才本地跑 ASR |
+| `emotion` | object | 否 | **边缘端情绪基线偏离结果**，见 3.6。中心在拿不到音频时直接采用，有音频时仍可本地重算 |
 | `meta` | object | 否 | 场景、阈值、增益等自由字段 |
 
 ### 3.2 audio
@@ -254,14 +255,27 @@ INGEST node=cell-07-bed-01 ip=192.168.1.164 bytes=273128 elapsed_ms=1832.4 kws=2
 | `event` | enum | `scream` / `impact` / `glass_break` / `metal_scrape` |
 | `conf` | float | 置信度 |
 
-### 3.5 sensor
+### 3.5 text / emotion（边缘端推理，可选）
+
+边缘处理器（wscf-node）开启 ASR 与情绪后，事件会额外带这两个字段：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `accel_peak_g` | float | 三轴合成峰值加速度，g |
-| `hr_bpm` | int \| null | 心率，采集失败时为 null |
-| `tamper` | bool | 是否触发防拆 |
-| `button` | bool | 是否触发按键求助 |
+| `text` | string | SenseVoice 转写文本（边缘 CPU，rtf ≈0.03） |
+| `emotion.usable` | bool | 基线偏离是否可用（质量门控/基线存在） |
+| `emotion.reason` | string | 不可用原因 |
+| `emotion.deviation` | float \| null | 偏离强度（多特征 top-3 均值，与中心同一算法） |
+| `emotion.direction` | float \| null | F0 主导方向（0.5·f0_median + 0.3·f0_iqr + 0.2·rms_db_mean） |
+| `emotion.label` | string | 亢奋 / 低落 / 正常 |
+| `emotion.level` | enum | normal / warn / alarm / invalid |
+| `emotion.top_features` | array | 偏离最大的特征及方向 |
+| `emotion.emotion_detail` | object \| null | 五类倾向明细（愤怒/喜悦/悲伤/焦虑/平静） |
+| `emotion.baseline_quality` | string \| null | 基线质量 |
+| `emotion.baseline_sample_count` | int | 基线样本数 |
+| `emotion.source` | string | 固定 `edge` |
+
+> 中心侧：`text` 走 `_transcript_from_raw()`；`emotion` 由 `_edge_assessment_from_event()`
+> 转成与本地 `baseline_assessment` 同构的结构，无音频时优先采用。
 
 ### 3.6 请求示例
 
@@ -281,7 +295,6 @@ INGEST node=cell-07-bed-01 ip=192.168.1.164 bytes=273128 elapsed_ms=1832.4 kws=2
   },
   "kws": [{ "word": "救命", "conf": 0.91, "offset_ms": 1240 }],
   "aed": [{ "event": "impact", "conf": 0.72 }],
-  "sensor": { "accel_peak_g": 6.5, "hr_bpm": 137, "tamper": false, "button": false },
   "meta": { "room": "cell-07", "noise_floor_db": -52.0 }
 }
 ```
@@ -433,13 +446,12 @@ INGEST node=cell-07-bed-01 ip=192.168.1.164 bytes=273128 elapsed_ms=1832.4 kws=2
 | `event_id` | string | ✓ | 全局唯一，重复提交幂等 |
 | `ts` | int | ✓ | 毫秒时间戳 |
 | `node_id` / `box_id` | string | ✓ | 节点与边缘盒编号 |
-| `type` | string | ✓ | `keyword` / `acoustic` / `help` / `tamper` / `fall` / `heart` |
-| `trigger` | string | ✓ | 触发源：`kws` / `aed` / `energy` / `button` |
+| `type` | string | ✓ | `keyword` / `acoustic` / `segment` |
+| `trigger` | string | ✓ | 触发源：`kws` / `aed` / `energy` |
 | `score` | float | ✓ | 触发分数 0–1 |
 | `audio` | object | ✓ | `clip_ref` / `duration_ms` / `energy_db` / `data_b64` |
 | `kws` | array | | `[{word, conf, offset_ms}]` |
 | `aed` | array | | `[{event, conf}]`，`event` ∈ `scream`/`impact`/`glass_break`/`metal_scrape` |
-| `sensor` | object | | `accel_peak_g` / `hr_bpm` / `tamper` / `button` |
 | `meta` | object | | 任意附加字段 |
 
 **StaffIn（`POST /v1/staff`）**

@@ -1,29 +1,30 @@
 # 监所管理 Portal（前后端分离）
 
-状态：已上线（2026-12-02）｜后台 8501 / 大屏 8502 / PostgreSQL `wscf_portal`
+状态：已上线（2026-12-02）｜wscf-node .156：后台 8501 / 大屏 8502 / PostgreSQL `wscf_portal`
 
 本文件是新增的前后端分离 portal 的架构、部署与运维说明。原有 `wscf-api`(8080) / `vllm`(8000) / 数据流水线**不改动**；原 Streamlit 值班看板（8501）在本期切换为 portal 后台后停用。
 
 ## 1. 拓扑与端口
 
 ```
-浏览器 ──8501──▶ wscf-portal-admin   后台：模型上线 + 管理（狱警/监区/犯人/设备）
-浏览器 ──8502──▶ wscf-portal-screen  前台大屏：犯人消息三栏
+浏览器 ──8501──▶ wscf-portal-admin   .156 后台：模型上线 + 管理（狱警/监区/犯人/设备）
+浏览器 ──8502──▶ wscf-portal-screen  .156 前台大屏：犯人消息三栏
                     │
-                    ├─▶ PostgreSQL 127.0.0.1:5432/wscf_portal（新库）
-                    ├─▶ wscf-api 127.0.0.1:8080（只读消费：/v1/health；ingest 读 SQLite）
-                    └─▶ 边缘盒 192.168.1.164:8765（模型状态探测）
+                    ├─▶ PostgreSQL 127.0.0.1:5432/wscf_portal（唯一库，同机）
+                    ├─▶ wscf-api 192.168.1.142:8080（判级流水线；只读消费 /v1/health）
+                    ├─▶ 边缘 127.0.0.1:8765（模型状态探测；边缘与 portal 同机）
+                    └─▶ SQLite 过渡写库（ingest 同步来源，P4 移除）
 ```
 
 | 服务 | 端口 | 单位 | 说明 |
 |---|---|---|---|
 | wscf-portal-admin | 8501 | `deploy/wscf-portal-admin.service` | FastAPI + admin SPA |
 | wscf-portal-screen | 8502 | `deploy/wscf-portal-screen.service` | FastAPI + screen SPA |
-| wscf-portal-ingest | - | `deploy/wscf-portal-ingest.service` | SQLite → PostgreSQL 同步 worker |
+| wscf-portal-ingest | - | `deploy/wscf-portal-ingest.service` | SQLite（过渡）→ PostgreSQL 同步 worker；P3 后改读 core |
 | postgresql | 127.0.0.1:5432 | 系统单元 | 新库，仅本机监听 |
 | wscf-console（旧） | 8501 | 停用 | Streamlit 值班看板，保留单元便于回滚 |
 
-ufw：仅对内网 192.168.1.0/24 放行 8502（8501 原有放行不变）。
+ufw（.156）：对内网 192.168.1.0/24 放行 8502/8501。
 
 ![后台 · 模型上线状态](screenshots/portal-admin-models.png)
 
@@ -58,7 +59,7 @@ docs/portal-api.md          接口契约（权威）
 
 - 新库 `wscf_portal`：`prison_area`、`staff`、`staff_area`、`inmate`、`device`、`message`、`verdict`、`slang`、`model_service`、`ingest_state`、`audit_log`。
 - 关系：狱警 N─M 监区；监区 1─N 犯人；犯人 1─N 设备（设备 `node_id` 对齐采集节点）；犯人 1─N 消息；消息来自设备；`verdict` 是线索镜像。
-- 现有 SQLite（`~/wscf/data/wscf.db`）**只读**：`ingest` 增量读 `transcripts` / `clues` / `rules`，写 PG。游标存 `ingest_state`；首次回填最近 200 条转写 + 100 条线索。
+- 流水线过渡期的 SQLite 写库由 `ingest` **只读**增量同步（`transcripts` / `clues` / `rules` → PG）。游标存 `ingest_state`；P4 移除 SQLite 后改读 PG `core` schema。
 - 演示数据：`app/portal/sql/seed.sql`（监区/狱警/犯人/设备/6 个模型元数据）；`python -m app.portal.dev_seed` 可插入约 30 条演示消息用于页面验收（重复执行幂等）。
 - 中心机 2026-12-02 上线时已执行一次 dev_seed（30 条演示消息 + 5 条判断）；ingest 同时回填了 SQLite 里的真实历史转写/线索，后续新音频会自动追加。清空演示数据：`TRUNCATE message, verdict RESTART IDENTITY CASCADE;` 后重启 ingest 会重新回填真实数据。
 
@@ -83,9 +84,9 @@ docs/portal-api.md          接口契约（权威）
 
 ![设备管理](screenshots/portal-devices.png)
 
-## 4. 部署（开发机 → 中心机）
+## 4. 部署（开发机 → 中心机 wscf-node .156）
 
-前置：开发机有 Node/pnpm；中心机可由 `xb` 登录并具备 sudo。
+前置：开发机有 Node/pnpm；中心机可由 `wscf@192.168.1.156` 登录并具备 sudo。
 
 ### 4.1 开发机构建前端
 
@@ -101,7 +102,7 @@ mkdir -p .deploy && git bundle create .deploy/wscf.bundle --all
 # 上传 .deploy/wscf.bundle 与 .deploy/web-dist.tar.gz 到 ~/wscf/deploy/
 ```
 
-中心机：
+中心机 .156：
 
 ```bash
 cd ~/wscf
@@ -121,7 +122,7 @@ sudo bash ~/wscf/scripts/portal/install_center.sh
 ### 4.4 日常升级
 
 ```bash
-# 中心机
+# 中心机 .156
 cd ~/wscf && git fetch ~/wscf/deploy/wscf.bundle master && git reset --hard FETCH_HEAD
 tar xzf ~/wscf/deploy/web-dist.tar.gz -C ~/wscf
 # 有数据库变更时先跑迁移（scripts/portal/install_center.sh 也会自动跑 migrate_*.sql）
@@ -158,15 +159,15 @@ sudo systemctl enable --now wscf-console
 |---|---|
 | 8501 打不开 | `ss -lnt | grep 8501`；看 portal-admin 日志；确认 wscf-console 已停用 |
 | 大屏无消息 | `systemctl status wscf-portal-ingest`；查 PG `message` 行数；确认 `WSCF_SQLITE_PATH` 可读、`ingest_state` 游标是否已到最新 |
-| 模型页全部离线 | 中心 `curl 127.0.0.1:8080/v1/health`；边缘 `curl 192.168.1.164:8765/health`；检查 `config/portal.env` 的 URL |
+| 模型页全部离线 | 判断机 `curl 192.168.1.142:8080/v1/health`；边缘 `curl 127.0.0.1:8765/health`；检查 `config/portal.env` 的 URL |
 | 登录失败 | 账号在 SQLite `users` 表（900001/123456 等），与 wscf-api 同源；本地 dev 用 `WSCF_PORTAL_DEV=1` 回退账号 |
 | PG 连不上 | `systemctl status postgresql`；`pg_isready -h 127.0.0.1 -p 5432`；DSN 在 `config/portal.env`（勿提交 git） |
 
 ## 6. 验收清单
 
-- [ ] `http://192.168.1.142:8501` 登录（900001/123456）→ 模型上线页 6 个模型状态正确
+- [ ] `http://192.168.1.156:8501` 登录（900001/123456）→ 模型上线页 6 个模型状态正确
 - [ ] 管理页 4 个子页可打开：狱警→监区→犯人→设备逐级可见；监区详情含犯人+设备；犯人详情含关联监区+设备；设备可改绑
-- [ ] `http://192.168.1.142:8502` 三栏大屏：点击犯人切换消息、消息气泡计数、L1/L2/L3 配色、黑话下划线+玫红释义、右栏时钟秒级、三级判断倒序
+- [ ] `http://192.168.1.156:8502` 三栏大屏：点击犯人切换消息、消息气泡计数、L1/L2/L3 配色、黑话下划线+玫红释义、右栏时钟秒级、三级判断倒序
 - [ ] 三个板块全屏/画中画可用
 - [ ] 重启中心机后 portal 三服务 + PostgreSQL 自启；smoke_test 通过
 - [ ] 旧 8080 流水线不受影响（`/v1/health` 正常、线索照常产生）
@@ -176,7 +177,7 @@ sudo systemctl enable --now wscf-console
 |---|---|
 | 中心机代码 | `git rev-parse HEAD` 与开发机一致（部署时 HEAD，见 git log） |
 | 服务 | wscf-portal-admin / wscf-portal-screen / wscf-portal-ingest / postgresql 全部 active；wscf-console disabled |
-| 端口 | 8501（后台 SPA+API）、8502（大屏 SPA+API）监听 0.0.0.0；8080/8000 原服务不受影响 |
+| 端口 | 8501（后台 SPA+API）、8502（大屏 SPA+API）监听 0.0.0.0；.142 的 8080/8000 原服务不受影响 |
 | 防火墙 | ufw 新增 8502/tcp 仅内网 192.168.1.0/24 |
 | 冒烟 | `scripts/portal/smoke_test.sh 127.0.0.1` 全绿（登录/模型/狱警/监区/犯人/设备/大屏/ETag 304） |
 | 模型页 | 6/6 就绪（llm/asr/emotion/vector/kws/aed）；GPU RTX 5060 6136/8151 MiB |
