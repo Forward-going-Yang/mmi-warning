@@ -60,6 +60,7 @@ class LLMClient:
         temperature: float = 0.2,
         max_retries: int = 2,
         max_concurrency: int = 3,
+        extra_body: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -68,6 +69,8 @@ class LLMClient:
         self.timeout_s = float(timeout_s)
         self.temperature = float(temperature)
         self.max_retries = max(0, int(max_retries))
+        # 额外请求体（按端点能力）：例如 Qwen3 系列需传 chat_template_kwargs.enable_thinking=false
+        self.extra_body: Dict[str, Any] = dict(extra_body or {})
         # 有界并发：三员投票需要 3 路并发才能真正用上 vLLM 的批处理。
         # 注意：必须同时把 vLLM 的 --max-num-seqs 调到 >= 该值，否则请求在服务端排队。
         concurrency = max(1, int(max_concurrency or 1))
@@ -164,6 +167,9 @@ class LLMClient:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if self.extra_body:
+            for key, value in self.extra_body.items():
+                payload.setdefault(key, value)
 
         last_error: Optional[Exception] = None
         with self._sem:

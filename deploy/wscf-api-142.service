@@ -1,0 +1,28 @@
+# WSCF 判级流水线 API（xb/.142，PG 在 wscf-node/.156）
+# 安装：
+#   sudo cp deploy/wscf-api-142.service /etc/systemd/system/wscf-api.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wscf-api
+# 前置：
+#   /home/xb/wscf/.venv（fastapi/uvicorn/langgraph/psycopg/FlagEmbedding/faiss 已装）
+#   /home/xb/wscf/config/config.yaml：db.backend=postgres，dsn 指向 .156:5432
+#   .156 的 PG 只对 .142 放行 5432；.156 的 vLLM(8000) 只对 .142 放行（第二推理端点）
+[Unit]
+Description=WSCF center pipeline API (judge node .142, PG on .156)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xb
+Group=xb
+WorkingDirectory=/home/xb/wscf
+Environment=HOME=/home/xb
+Environment=WSCF_CONFIG=/home/xb/wscf/config/config.yaml
+Environment=PATH=/home/xb/wscf/.venv/bin:/usr/local/bin:/usr/bin
+Environment=CUDA_VISIBLE_DEVICES=
+ExecStart=/home/xb/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

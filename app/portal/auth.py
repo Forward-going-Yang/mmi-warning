@@ -1,7 +1,8 @@
 """Portal 登录与鉴权。
 
-账号来源：中心 SQLite users 表（只读打开，不修改中心库），密码用 app.auth.verify_password
-校验；JWT 复用 app.auth.issue_token / decode_token（HS256，密钥同中心服务）。
+账号来源：优先 PostgreSQL core.users（P3/P4 后唯一账号库），SQLite users 仅作旧部署回退；
+密码用 app.auth.verify_password 校验；JWT 复用 app.auth.issue_token / decode_token（HS256，密钥同中心服务）。
+选择规则：WSCF_PORTAL_ACCOUNT_SOURCE=postgres|sqlite|auto（默认 auto：有 DSN 用 PG，否则 SQLite）。
 
 演示模式（WSCF_PORTAL_DEV=1）下，仅当 SQLite 不可用时接受 900001/900002/900003 + 123456，
 用于本地没有中心库时联调；SQLite 可用时永远以库中账号为准。
@@ -138,21 +139,74 @@ class SQLiteAccountSource:
             return "unavailable", None
 
 
+
+class PostgresAccountSource:
+    """PostgreSQL core.users 账号源（唯一库模式）。"""
+
+    def __init__(self, dsn: str) -> None:
+        self.dsn = str(dsn or "")
+
+    def _connect(self):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        if not self.dsn:
+            raise RuntimeError("WSCF_PORTAL_DSN 未配置")
+        return psycopg.connect(
+            self.dsn,
+            autocommit=True,
+            row_factory=dict_row,
+            connect_timeout=3,
+            options="-c statement_timeout=3000",
+        )
+
+    def available(self) -> bool:
+        try:
+            with self._connect() as conn:
+                conn.execute("SELECT 1 FROM core.users LIMIT 1").fetchone()
+            return True
+        except Exception as exc:
+            logger.debug("PG 账号库不可用 dsn=%s: %s", self.dsn.split("@")[-1], exc)
+            return False
+
+    def find_user(self, police_id: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """按警号查账号；返回 (found|not_found|unavailable, row)。"""
+        try:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT * FROM core.users WHERE police_id = %s LIMIT 1",
+                    (str(police_id or "").strip(),),
+                ).fetchone()
+            if row is None:
+                return "not_found", None
+            return "found", dict(row)
+        except Exception as exc:
+            logger.warning("读取 PG 账号库失败 dsn=%s: %s", self.dsn.split("@")[-1], exc)
+            return "unavailable", None
+
 class PortalAuth:
     """登录入口：SQLite 只读 + 开发模式回退。"""
 
     def __init__(self, config: PortalConfig) -> None:
         self.config = config
+        source = str(getattr(config, "account_source", "auto") or "auto").lower()
+        if source == "auto":
+            source = "postgres" if config.dsn else "sqlite"
+        self.source_name = source
         self.sqlite = SQLiteAccountSource(config.sqlite_path)
+        self.pg = PostgresAccountSource(config.dsn) if source == "postgres" else None
 
     def available(self) -> bool:
+        if self.pg is not None:
+            return self.pg.available()
         return self.sqlite.available()
 
     def authenticate(self, police_id: str, password: str) -> Dict[str, Any]:
         """校验警号 + 密码，返回契约 UserInfo；失败抛 PortalError。"""
         police_id = str(police_id or "").strip()
         password = str(password or "")
-        status, row = self.sqlite.find_user(police_id)
+        finder = self.pg if self.pg is not None else self.sqlite
+        status, row = finder.find_user(police_id)
         if status == "found" and row is not None:
             try:
                 enabled = int(row.get("status") or 0) == 1

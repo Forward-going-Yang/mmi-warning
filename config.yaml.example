@@ -8,7 +8,14 @@
 llm:
   base_url: http://127.0.0.1:8000/v1     # vLLM 地址（服务只监听 127.0.0.1）
   model: qwen2.5-7b-instruct-awq        # 与 vllm serve --served-model-name 一致
-  max_tokens: 1024                      # 单次生成上限
+  max_tokens: 1024
+  # 第二推理端点（2026-12-05，双卡异构共识）：reviewers 里的票走另一块 5060
+  # 实测最优分配：1 票走 7B(.142) + 2 票走 4B(.156)，投票阶段 ~0.65s
+  # secondary:
+  #   base_url: http://127.0.0.1:8000/v1
+  #   model: qwen3-4b-awq   # 8G 卡放不下 8B-AWQ@2048（实测 OOM）
+  #   reviewers: [b, c]
+  #   max_concurrency: 2                      # 单次生成上限
   context_limit: 2048                   # 扩展：vLLM --max-model-len，硬边界
   timeout_s: 60                         # 扩展：单次请求超时
   temperature: 0.2                      # 扩展：投票需要稳定输出，取低温度
@@ -34,6 +41,10 @@ vector:
 
 db:
   path: ~/wscf/data/wscf.db             # SQLite 单文件（推荐绝对路径；相对路径相对启动工作目录）
+  backend: sqlite                        # sqlite | postgres（P2 起支持 PG）
+  dual_write: false                      # true=SQLite 主写 + PostgreSQL 副写（P2 观察期）
+  dsn: ""                                # backend/dual_write 需要，如 postgresql://wscf:***@127.0.0.1:5432/wscf_portal
+  schema: core                           # PostgreSQL 中 pipeline 表的 schema
 
 media:
   root: ~/wscf/data/clips               # 音频切片目录（中心只存切片与转写文本；同上）

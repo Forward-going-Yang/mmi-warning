@@ -25,6 +25,7 @@ DEFAULTS: Dict[str, Any] = {
         "timeout_s": 60,
         "temperature": 0.2,
         "max_retries": 2,
+        "secondary": {},
     },
     "asr": {
         "device": "cpu",
@@ -44,7 +45,13 @@ DEFAULTS: Dict[str, Any] = {
         "top_k": 5,
         "semantic_gate": 0.82,
     },
-    "db": {"path": "data/wscf.db"},
+    "db": {
+        "path": "data/wscf.db",
+        "backend": "sqlite",
+        "dsn": "",
+        "schema": "core",
+        "dual_write": False,
+    },
     "media": {"root": "data/clips"},
     "grading": {
         "l1_rules": ["explicit_danger"],
@@ -125,6 +132,10 @@ class LLMConfig:
     # 同时发往 vLLM 的请求上限。三员投票需要 3 路并发才能真正用上 vLLM 的批处理，
     # 前提是 vLLM 启动参数 --max-num-seqs >= 该值（否则服务端仍串行，不报错但无收益）。
     max_concurrency: int = 3
+    # 第二推理端点（2026-12-05，双卡异构共识）：
+    #   {base_url, model, reviewers: ["c"], max_concurrency: 1}
+    # 指定 reviewers 里的票打到第二端点（如另一台 5060 上的 Qwen3-8B-AWQ），其余走主端点。
+    secondary: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -154,6 +165,11 @@ class VectorConfig:
 @dataclass
 class DBConfig:
     path: str = "data/wscf.db"
+    # 2026-12-05（PG P2）：backend=sqlite|postgres；dual_write 时 SQLite 主写 + PG 副写
+    backend: str = "sqlite"
+    dsn: str = ""
+    schema: str = "core"
+    dual_write: bool = False
 
 
 @dataclass

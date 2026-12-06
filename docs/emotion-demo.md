@@ -30,6 +30,20 @@
 | 内容 | 正常说话，别刻意压低或提高 | 基线要代表「你平常的样子」 |
 | 环境 | 同一房间、同一距离、同一台设备 | 换任意一项，旧基线作废 |
 
+### 3.4 录完自动发布到生产基线（2026-12-06 起）
+
+在 **wscf-node(.156)** 的仓库根目录运行，加 `--publish` 即可把基线直接写入生产基线库
+`sy_data/emotion_baselines/<sha1(node_id)[:20]>.json`，边缘下一段音频自动生效（无需重启）：
+
+    cd /home/wscf/wscf
+    /home/wscf/miniconda3/envs/wscf/bin/python scripts/emotion_demo.py \
+        --board http://192.168.1.100 --fetch 7 --publish
+
+- `--node-id`：目标节点，默认读仓库根目录 `edge.yaml` 的 `node_id`（如 cell-07-bed-01），其次用档案名；
+- 发布后打印 `✓ 已发布基线：node_id=... quality=... samples=...`；
+- 基线写入即生效（边缘每段重新读文件）；portal 设备页也能看到该节点基线；
+- 不在 .156 上运行时，发布只写本机 `sy_data/emotion_baselines`（无生产效果）。
+
 ## 3. 三种录音来源
 
 ### 3.1 本机麦克风

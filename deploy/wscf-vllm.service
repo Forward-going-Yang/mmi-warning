@@ -1,0 +1,30 @@
+# WSCF 第二推理端点（.156 的 RTX 5060）
+# 安装：
+#   sudo cp deploy/wscf-vllm.service /etc/systemd/system/wscf-vllm.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wscf-vllm
+# 前置：/home/wscf/vllm-venv（pip install vllm==0.34.0）、模型 /home/wscf/models/Qwen3-4B-AWQ
+# 说明：
+#   - 8G 卡上 Qwen3-8B-AWQ(5.7G) 放不下 2048 上下文（实测 OOM），故用 4B；
+#   - 开启 CUDA graphs（不加 --enforce-eager）+ --max-num-seqs 2 后，4B 单请求更快，
+#     三员分配 1x7B + 2x4B 实测投票阶段 ~0.63~0.68s（3x7B 为 ~0.73~0.80s）；
+#   - Qwen3 默认输出思考链（256 token/3.8s），API 侧已对第二端点传
+#     chat_template_kwargs.enable_thinking=false。
+[Unit]
+Description=vLLM secondary endpoint (Qwen3-4B-AWQ, reviewer b/c)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wscf
+Group=wscf
+WorkingDirectory=/home/wscf/wscf
+Environment=HOME=/home/wscf
+Environment=PATH=/home/wscf/vllm-venv/bin:/usr/local/bin:/usr/bin
+ExecStart=/home/wscf/vllm-venv/bin/vllm serve /home/wscf/models/Qwen3-4B-AWQ --served-model-name qwen3-4b-awq --host 127.0.0.1 --port 8000 --max-model-len 2048 --gpu-memory-utilization 0.90 --max-num-seqs 2 --no-enable-prefix-caching --attention-backend TRITON_ATTN
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

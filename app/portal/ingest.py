@@ -1,13 +1,23 @@
-"""中心 SQLite -> PostgreSQL 同步 worker。
+"""增量同步 worker：中心 SQLite（默认）或 PostgreSQL core schema -> PostgreSQL public。
 
 用法：
     python -m app.portal.ingest [--once] [--interval 0.5] [--slang-interval 60.0]
+                               [--source sqlite|postgres] [--core-dsn DSN]
 
-行为：
-- SQLite 以只读 URI（file:...?mode=ro&uri=true）打开；文件不存在/读取失败时每 10 秒重试，
-  不影响 Portal API 服务。
-- 首次运行回填最近 200 条 transcripts 与最近 100 条 clues（按 id/rowid 倒序取再正序处理），
-  之后按 SQLite rowid 增量同步；游标保存在 PG ingest_state。
+数据源（环境变量，CLI 参数可覆盖）：
+- WSCF_INGEST_SOURCE=sqlite（默认）| postgres，决定增量数据从哪读；
+- WSCF_PORTAL_CORE_DSN：source=postgres 时必填，pipeline 主库（core schema）DSN，例如
+  postgresql://wscf:***@127.0.0.1:5432/wscf_portal。连接后 search_path=public,core，
+  SQL 显式写 core.transcripts / core.clues / core.rules；游标仍写 public.ingest_state。
+
+行为（两种数据源一致）：
+- 数据源只读访问；SQLite 文件不存在 / PG 不可用时每 10 秒重试，不影响 Portal API 服务。
+- 首次运行回填最近 200 条 transcripts 与最近 100 条 clues，之后增量同步；游标在 PG ingest_state：
+  * SQLite：transcripts 用 id、clues 用 rowid，游标键 transcript_id / clue_rowid（默认行为不变）；
+  * PostgreSQL core：transcripts 用自增 id（游标键 transcript_id_pg）；clues 主键 clue_id、
+    无自增列，用 created_at（毫秒）作游标（键 clue_created_at_pg），并以
+    (created_at, clue_id) 键集翻页；每轮从游标时间戳重读同一毫秒的边界行并按 clue_id 去重，
+    保证同一毫秒内后写入的线索不漏、不重复。
 - transcripts -> message(source='transcript')：只有「声学偏离」转写（emotion_label 为
   亢奋/低落且 emotion_score>0）才挂 level=3（category=emotion/声学偏离）；正常转写
   level=NULL（前端白色正文、无级别徽标）。旧英文情绪标签按无偏离处理。
@@ -15,7 +25,8 @@
   transcript message 补 level/category/clue_id；L1/L2 以线索为准。匹配不到时插入
   合成消息(source='clue')。
 - 首次循环会把旧版「转写一律 L3」的历史消息一次性归一为 level=NULL（偏离转写除外）。
-- 每 60 秒把 SQLite rules(kind='slang', active=1) 的 content.entries 同步到 PG slang 表。
+- 每 60 秒把数据源 rules(kind='slang', active=1) 的 content.entries 同步到 PG slang 表
+  （sqlite 读中心 SQLite rules，postgres 读 core.rules；匹配与落库逻辑不变）。
 - 每次循环按 node 最近活动更新 device.status / last_seen_at（>10 分钟无活动置 offline）。
 - 所有 SQL 参数化；异常只记日志，不中断循环。
 """
@@ -25,13 +36,17 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sqlite3
 import sys
 import time
 import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .config import PortalConfig, get_config
@@ -65,9 +80,210 @@ RISK_CATEGORY: Dict[str, Tuple[str, str]] = {
     "none": ("context", "语境留档"),
 }
 
+# ---------- 数据源选择（默认 sqlite，保持既有部署行为不变） ----------
 
-class SqliteUnavailable(RuntimeError):
+INGEST_SOURCE_SQLITE = "sqlite"
+INGEST_SOURCE_POSTGRES = "postgres"
+VALID_INGEST_SOURCES: Tuple[str, ...] = (INGEST_SOURCE_SQLITE, INGEST_SOURCE_POSTGRES)
+ENV_INGEST_SOURCE = "WSCF_INGEST_SOURCE"
+ENV_PORTAL_CORE_DSN = "WSCF_PORTAL_CORE_DSN"
+
+# 游标键按数据源分开：core.clues 用 created_at 毫秒，绝不能沿用 SQLite 的 rowid 键。
+CURSOR_TRANSCRIPT_SQLITE = "transcript_id"
+CURSOR_CLUE_SQLITE = "clue_rowid"
+CURSOR_TRANSCRIPT_POSTGRES = "transcript_id_pg"
+CURSOR_CLUE_POSTGRES = "clue_created_at_pg"
+
+
+class IngestSourceUnavailable(RuntimeError):
+    """增量数据源暂时不可用（按 10 秒节奏重试）。"""
+
+
+class SqliteUnavailable(IngestSourceUnavailable):
     """SQLite 不存在或暂时无法读取（按 10 秒节奏重试）。"""
+
+
+class CoreSourceUnavailable(IngestSourceUnavailable):
+    """PostgreSQL core 数据源不存在或暂时无法连接（按 10 秒节奏重试）。"""
+
+
+@dataclass(frozen=True)
+class IngestSettings:
+    """ingest 数据源配置（source + 仅 postgres 需要的 core DSN）。"""
+
+    source: str = INGEST_SOURCE_SQLITE
+    core_dsn: str = ""
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.source == INGEST_SOURCE_POSTGRES
+
+
+def parse_ingest_source(raw: Any) -> str:
+    """WSCF_INGEST_SOURCE -> 规范化数据源；未配置按 sqlite（兼容旧部署）。"""
+    value = str(raw or "").strip().lower()
+    if not value:
+        return INGEST_SOURCE_SQLITE
+    if value not in VALID_INGEST_SOURCES:
+        raise ValueError(
+            "%s=%r 不合法，只支持 %s"
+            % (ENV_INGEST_SOURCE, raw, "/".join(VALID_INGEST_SOURCES))
+        )
+    return value
+
+
+def resolve_ingest_settings(
+    env: Optional[Dict[str, str]] = None,
+    *,
+    source: Optional[str] = None,
+    core_dsn: Optional[str] = None,
+) -> IngestSettings:
+    """解析数据源配置；CLI 传入的 source/core_dsn 优先于环境变量。
+
+    source=postgres 时 WSCF_PORTAL_CORE_DSN 必填，缺失抛 ValueError（启动时快速失败）。
+    """
+    environment: Dict[str, str] = os.environ if env is None else env
+    chosen = parse_ingest_source(
+        source if source is not None else environment.get(ENV_INGEST_SOURCE)
+    )
+    raw_dsn = core_dsn if core_dsn is not None else environment.get(ENV_PORTAL_CORE_DSN)
+    resolved_dsn = str(raw_dsn or "").strip()
+    if chosen == INGEST_SOURCE_POSTGRES and not resolved_dsn:
+        raise ValueError(
+            "%s=%s 时必须配置 %s（pipeline 主库 DSN）"
+            % (ENV_INGEST_SOURCE, INGEST_SOURCE_POSTGRES, ENV_PORTAL_CORE_DSN)
+        )
+    return IngestSettings(source=chosen, core_dsn=resolved_dsn)
+
+
+# ---------- 数据源 SQL（sqlite 用 ? 占位，postgres 用 %s） ----------
+
+TRANSCRIPT_SQL = (
+    "SELECT id, node_id, ts, text, emotion_label, emotion_score, emotion_detail "
+    "FROM transcripts"
+)
+TRANSCRIPT_SQL_POSTGRES = (
+    "SELECT id, node_id, ts, text, emotion_label, emotion_score, emotion_detail "
+    "FROM core.transcripts"
+)
+CLUE_SQL = (
+    "SELECT rowid AS _rowid, clue_id, ts, node_id, risk_dir, level, status, "
+    "chair_summary, suggested_action FROM clues"
+)
+# core.clues 主键 clue_id、无自增列：created_at 是插入毫秒时间戳，用作增量游标；
+# clue_id 只用于同一毫秒内的键集翻页与去重。
+CLUE_SQL_POSTGRES = (
+    "SELECT created_at AS _created_at, clue_id, ts, node_id, risk_dir, level, status, "
+    "chair_summary, suggested_action FROM core.clues"
+)
+SLANG_SQL = (
+    "SELECT content FROM rules WHERE kind = 'slang' AND active = 1 "
+    "ORDER BY published_at DESC"
+)
+SLANG_SQL_POSTGRES = (
+    "SELECT content FROM core.rules WHERE kind = 'slang' AND active = 1 "
+    "ORDER BY published_at DESC"
+)
+
+TRANSCRIPT_SQL_BY_SOURCE: Dict[str, str] = {
+    INGEST_SOURCE_SQLITE: TRANSCRIPT_SQL,
+    INGEST_SOURCE_POSTGRES: TRANSCRIPT_SQL_POSTGRES,
+}
+CLUE_SQL_BY_SOURCE: Dict[str, str] = {
+    INGEST_SOURCE_SQLITE: CLUE_SQL,
+    INGEST_SOURCE_POSTGRES: CLUE_SQL_POSTGRES,
+}
+
+
+def param_placeholder(source: str) -> str:
+    """psycopg 用 %s，sqlite3 用 ?。"""
+    return "%s" if source == INGEST_SOURCE_POSTGRES else "?"
+
+
+def transcript_sql(source: str) -> str:
+    return TRANSCRIPT_SQL_BY_SOURCE[parse_ingest_source(source)]
+
+
+def clue_sql(source: str) -> str:
+    return CLUE_SQL_BY_SOURCE[parse_ingest_source(source)]
+
+
+def slang_sql(source: str) -> str:
+    return SLANG_SQL_POSTGRES if source == INGEST_SOURCE_POSTGRES else SLANG_SQL
+
+
+def transcript_cursor_key(source: str) -> str:
+    return (
+        CURSOR_TRANSCRIPT_POSTGRES
+        if source == INGEST_SOURCE_POSTGRES
+        else CURSOR_TRANSCRIPT_SQLITE
+    )
+
+
+def clue_cursor_key(source: str) -> str:
+    return (
+        CURSOR_CLUE_POSTGRES
+        if source == INGEST_SOURCE_POSTGRES
+        else CURSOR_CLUE_SQLITE
+    )
+
+
+def transcript_row_cursor(row: Any) -> int:
+    return _to_int(row["id"])
+
+
+def clue_row_cursor(row: Any, source: str) -> int:
+    if source == INGEST_SOURCE_POSTGRES:
+        return _to_int(row["_created_at"])
+    return _to_int(row["_rowid"])
+
+
+def build_transcript_backfill_sql(source: str) -> str:
+    return transcript_sql(source) + " ORDER BY id DESC LIMIT " + param_placeholder(source)
+
+
+def build_transcript_after_sql(source: str) -> str:
+    ph = param_placeholder(source)
+    return transcript_sql(source) + " WHERE id > " + ph + " ORDER BY id ASC LIMIT " + ph
+
+
+def build_clue_backfill_sql(source: str) -> str:
+    if source == INGEST_SOURCE_POSTGRES:
+        return CLUE_SQL_POSTGRES + " ORDER BY created_at DESC, clue_id DESC LIMIT %s"
+    return CLUE_SQL + " ORDER BY rowid DESC LIMIT ?"
+
+
+def build_clue_after_sql(source: str) -> str:
+    if source == INGEST_SOURCE_POSTGRES:
+        # 键集翻页：同一 created_at（毫秒）内按 clue_id 继续；跨毫秒正常推进。
+        return (
+            CLUE_SQL_POSTGRES
+            + " WHERE (created_at, clue_id) > (%s, %s)"
+            + " ORDER BY created_at ASC, clue_id ASC LIMIT %s"
+        )
+    return CLUE_SQL + " WHERE rowid > ? ORDER BY rowid ASC LIMIT ?"
+
+
+def open_core_connection(dsn: str) -> Any:
+    """连接 pipeline 主库 core schema：autocommit + dict_row，search_path 含 core/public。"""
+    raw = str(dsn or "").strip()
+    if not raw:
+        raise CoreSourceUnavailable("%s 未配置" % ENV_PORTAL_CORE_DSN)
+    conn = None
+    try:
+        conn = psycopg.connect(raw, autocommit=True, row_factory=dict_row)
+        with conn.cursor() as cur:
+            # public 在前避免 core.devices 等同名表意外遮蔽 portal 的 public 表；
+            # 读 core 的 SQL 全部显式带 core. 前缀，因此两种顺序都不影响本模块。
+            cur.execute("SET search_path TO public, core")
+    except psycopg.Error as exc:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        raise CoreSourceUnavailable("PostgreSQL core 打开失败: %s" % exc) from exc
+    return conn
 
 
 def now_ms() -> int:
@@ -187,7 +403,7 @@ def open_sqlite(path: str) -> sqlite3.Connection:
 
 
 class IngestWorker:
-    """SQLite -> PostgreSQL 增量同步。"""
+    """SQLite / PostgreSQL core -> PostgreSQL public 增量同步。"""
 
     def __init__(
         self,
@@ -195,16 +411,83 @@ class IngestWorker:
         *,
         interval: float = 0.5,
         slang_interval: float = 60.0,
+        source: Optional[str] = None,
+        core_dsn: Optional[str] = None,
     ) -> None:
         self.config = config
         self.interval = max(0.5, float(interval))
         self.slang_interval = max(5.0, float(slang_interval))
+        # 未显式传参时读 WSCF_INGEST_SOURCE / WSCF_PORTAL_CORE_DSN；默认 sqlite。
+        self.settings = resolve_ingest_settings(source=source, core_dsn=core_dsn)
+        self.source = self.settings.source
+        self.core_dsn = self.settings.core_dsn
+        self.transcript_cursor_key = transcript_cursor_key(self.source)
+        self.clue_cursor_key = clue_cursor_key(self.source)
         self.pg = PortalDB(config.dsn, timeout_s=config.db_timeout_s)
         self._lexicon: List[Dict[str, Any]] = []
         self._lexicon_loaded = False
         self._last_slang_sync = 0.0
         self._cycles = 0
         self._levels_migrated = False
+        self._core_conn: Optional[Any] = None
+        # core.clues 同一毫秒边界已处理过的 clue_id（仅内存；崩溃重启后重读是幂等的）
+        self._clue_boundary_ts: Optional[int] = None
+        self._clue_boundary_ids: set = set()
+
+    @property
+    def is_postgres_source(self) -> bool:
+        return self.source == INGEST_SOURCE_POSTGRES
+
+    def close(self) -> None:
+        """释放 core 连接与 portal 连接池（幂等）。"""
+        self._reset_core_connection()
+        self.pg.close()
+
+    # ---------- 数据源连接 ----------
+
+    def _open_source(self) -> Any:
+        """借出本轮数据源连接：SQLite 每轮新开；PG core 连接进程内复用（出错时复位）。"""
+        if self.is_postgres_source:
+            conn = self._core_conn
+            if conn is None or bool(getattr(conn, "closed", False)):
+                conn = open_core_connection(self.core_dsn)
+                self._core_conn = conn
+                logger.info("已连接 core 数据源 dsn=%s", mask_dsn(self.core_dsn))
+            return conn
+        return open_sqlite(self.config.sqlite_path)
+
+    def _close_source(self, conn: Any) -> None:
+        if self.is_postgres_source:
+            return  # 复用连接，进程退出/出错时由 _reset_core_connection 关闭
+        try:
+            conn.close()
+        except sqlite3.Error:
+            pass
+
+    def _reset_core_connection(self) -> None:
+        conn, self._core_conn = self._core_conn, None
+        if conn is None:
+            return
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _fetch_rows(
+        self, conn: Any, sql: str, params: Optional[Sequence[Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """执行只读查询并统一返回 dict 行（sqlite Row / psycopg dict_row 都兼容）。"""
+        try:
+            if self.is_postgres_source:
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    return [dict(row) for row in cur.fetchall()]
+            cursor = conn.execute(sql) if params is None else conn.execute(sql, params)
+            return [dict(row) for row in cursor.fetchall()]
+        except psycopg.Error as exc:
+            if self.is_postgres_source:
+                self._reset_core_connection()
+            raise CoreSourceUnavailable("读取 core 数据源失败: %s" % exc) from exc
 
     # ---------- 主循环 ----------
 
@@ -227,8 +510,10 @@ class IngestWorker:
             try:
                 self.cycle()
                 self._cycles += 1
-            except (SqliteUnavailable, sqlite3.Error) as exc:
-                logger.warning("读取中心 SQLite 失败（%s），10 秒后重试", exc)
+            except (IngestSourceUnavailable, sqlite3.Error) as exc:
+                logger.warning(
+                    "读取增量数据源失败（source=%s, %s），10 秒后重试", self.source, exc
+                )
                 if once:
                     return
                 time.sleep(10.0)
@@ -253,7 +538,7 @@ class IngestWorker:
 
     def cycle(self) -> None:
         """执行一轮同步：设备映射 + 黑话词库 + 转写 + 线索 + 设备状态。"""
-        conn = open_sqlite(self.config.sqlite_path)
+        conn = self._open_source()
         try:
             devices = self._load_devices()
             self._migrate_message_levels_once()
@@ -263,17 +548,16 @@ class IngestWorker:
             self._update_device_status()
             if transcripts or clues or self._cycles == 0:
                 logger.info(
-                    "同步轮次完成：transcripts=+%d clues=+%d slang_terms=%d devices=%d",
+                    "同步轮次完成（source=%s）：transcripts=+%d clues=+%d "
+                    "slang_terms=%d devices=%d",
+                    self.source,
                     transcripts,
                     clues,
                     len(self._lexicon),
                     len(devices),
                 )
         finally:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
+            self._close_source(conn)
 
     # ---------- 设备映射 ----------
 
@@ -301,16 +585,22 @@ class IngestWorker:
 
     # ---------- 黑话词库 ----------
 
-    def _read_sqlite_slang(self, conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-        """取最新一条生效 slang 规则的 entries（格式 {"entries":[...]} 或 [...]）。"""
+    def _read_source_slang(self, conn: Any) -> List[Dict[str, Any]]:
+        """取最新一条生效 slang 规则的 entries（sqlite 读 rules，postgres 读 core.rules）。
+
+        两种数据源的 rules 表字段一致（version/kind/content/active/published_at），
+        因此解析、落库、回退 PG 词库的逻辑完全复用，只是读取位置随 source 切换。
+        """
         try:
-            rows = conn.execute(
-                "SELECT content FROM rules WHERE kind = 'slang' AND active = 1 "
-                "ORDER BY published_at DESC"
-            ).fetchall()
-        except sqlite3.Error as exc:
-            logger.warning("读取 SQLite rules 失败（保留现有词库）: %s", exc)
+            rows = self._fetch_rows(conn, slang_sql(self.source))
+        except (sqlite3.Error, CoreSourceUnavailable) as exc:
+            logger.warning("读取数据源 rules 失败（保留现有词库）: %s", exc)
             return []
+        return self._parse_slang_rows(rows)
+
+    @staticmethod
+    def _parse_slang_rows(rows: Sequence[Any]) -> List[Dict[str, Any]]:
+        """rules.content -> 词条列表（支持 {"entries":[...]} 或 [...]）。"""
         entries: List[Dict[str, Any]] = []
         for row in rows:
             content = _json_load(row["content"])
@@ -362,13 +652,13 @@ class IngestWorker:
             )
         return lexicon
 
-    def _maybe_sync_slang(self, conn: sqlite3.Connection, force: bool = False) -> None:
-        """每 slang_interval 秒同步一次；SQLite 无规则时回退 PG 词库。"""
+    def _maybe_sync_slang(self, conn: Any, force: bool = False) -> None:
+        """每 slang_interval 秒同步一次；数据源无规则时回退 PG 词库。"""
         moment = time.monotonic()
         if not force and moment - self._last_slang_sync < self.slang_interval:
             return
         self._last_slang_sync = moment
-        entries = self._read_sqlite_slang(conn)
+        entries = self._read_source_slang(conn)
         if entries:
             self._upsert_slang(entries)
             self._lexicon = [
@@ -385,7 +675,11 @@ class IngestWorker:
         if not self._lexicon_loaded:
             self._lexicon = self._load_pg_lexicon()
             self._lexicon_loaded = True
-            logger.info("SQLite 无 slang 规则，沿用 PG 词库：%d 条", len(self._lexicon))
+            logger.info(
+                "数据源（source=%s）无 slang 规则，沿用 PG 词库：%d 条",
+                self.source,
+                len(self._lexicon),
+            )
 
     def _upsert_slang(self, entries: List[Dict[str, Any]]) -> None:
         updated_at = now_ms()
@@ -475,28 +769,30 @@ class IngestWorker:
 
     # ---------- transcripts -> message ----------
 
-    TRANSCRIPT_SQL = (
-        "SELECT id, node_id, ts, text, emotion_label, emotion_score, emotion_detail "
-        "FROM transcripts"
-    )
+    # 兼容旧调用（scripts/test_emotion_integration.py 校验 SQLite 列）：SQLite 版 SQL。
+    TRANSCRIPT_SQL = TRANSCRIPT_SQL_BY_SOURCE[INGEST_SOURCE_SQLITE]
 
     def _sync_transcripts(
-        self, conn: sqlite3.Connection, devices: Dict[str, Dict[str, Any]]
+        self, conn: Any, devices: Dict[str, Dict[str, Any]]
     ) -> int:
-        cursor = self._get_cursor("transcript_id")
+        """transcripts 增量同步；SQL/占位符/游标键随数据源切换（id 语义相同）。"""
+        cursor = self._get_cursor(self.transcript_cursor_key)
         if cursor is None:
-            rows = conn.execute(
-                self.TRANSCRIPT_SQL + " ORDER BY id DESC LIMIT ?",
+            rows = self._fetch_rows(
+                conn,
+                build_transcript_backfill_sql(self.source),
                 (TRANSCRIPT_BACKFILL,),
-            ).fetchall()
+            )
             ordered = list(reversed(rows))
             inserted = 0
             for row in ordered:
                 inserted += self._insert_transcript(row, devices)
-            max_id = max((_to_int(row["id"]) for row in ordered), default=0)
-            self._set_cursor("transcript_id", max_id)
+            max_id = max((transcript_row_cursor(row) for row in ordered), default=0)
+            self._set_cursor(self.transcript_cursor_key, max_id)
             logger.info(
-                "transcripts 首次回填：读取 %d 条，新增 message %d 条，游标 %d",
+                "transcripts 首次回填（source=%s）：读取 %d 条，新增 message %d 条，"
+                "游标 %d",
+                self.source,
                 len(ordered),
                 inserted,
                 max_id,
@@ -505,23 +801,23 @@ class IngestWorker:
         last = _to_int(cursor)
         inserted = 0
         while True:
-            rows = conn.execute(
-                self.TRANSCRIPT_SQL
-                + " WHERE id > ? ORDER BY id ASC LIMIT ?",
+            rows = self._fetch_rows(
+                conn,
+                build_transcript_after_sql(self.source),
                 (last, BATCH_SIZE),
-            ).fetchall()
+            )
             if not rows:
                 break
             for row in rows:
                 inserted += self._insert_transcript(row, devices)
-            last = _to_int(rows[-1]["id"])
-            self._set_cursor("transcript_id", last)
+            last = transcript_row_cursor(rows[-1])
+            self._set_cursor(self.transcript_cursor_key, last)
             if len(rows) < BATCH_SIZE:
                 break
         return inserted
 
     def _insert_transcript(
-        self, row: sqlite3.Row, devices: Dict[str, Dict[str, Any]]
+        self, row: Any, devices: Dict[str, Dict[str, Any]]
     ) -> int:
         source_id = str(_to_int(row["id"]))
         node_id = str(row["node_id"] or "")
@@ -570,25 +866,36 @@ class IngestWorker:
 
     # ---------- clues -> verdict + message ----------
 
-    CLUE_SQL = (
-        "SELECT rowid AS _rowid, clue_id, ts, node_id, risk_dir, level, status, "
-        "chair_summary, suggested_action FROM clues"
-    )
+    # 兼容旧调用：SQLite 版 SQL（rowid 游标）。
+    CLUE_SQL = CLUE_SQL_BY_SOURCE[INGEST_SOURCE_SQLITE]
 
     def _sync_clues(
-        self, conn: sqlite3.Connection, devices: Dict[str, Dict[str, Any]]
+        self, conn: Any, devices: Dict[str, Dict[str, Any]]
     ) -> int:
-        cursor = self._get_cursor("clue_rowid")
+        if self.is_postgres_source:
+            return self._sync_clues_postgres(conn, devices)
+        return self._sync_clues_sqlite(conn, devices)
+
+    def _sync_clues_sqlite(
+        self, conn: Any, devices: Dict[str, Dict[str, Any]]
+    ) -> int:
+        """SQLite 默认行为：rowid 游标，逐条推进。"""
+        cursor = self._get_cursor(self.clue_cursor_key)
         if cursor is None:
-            rows = conn.execute(
-                self.CLUE_SQL + " ORDER BY rowid DESC LIMIT ?", (CLUE_BACKFILL,)
-            ).fetchall()
+            rows = self._fetch_rows(
+                conn,
+                build_clue_backfill_sql(INGEST_SOURCE_SQLITE),
+                (CLUE_BACKFILL,),
+            )
             ordered = list(reversed(rows))
             synced = 0
             for row in ordered:
                 synced += self._sync_clue(row, devices)
-            max_rowid = max((_to_int(row["_rowid"]) for row in ordered), default=0)
-            self._set_cursor("clue_rowid", max_rowid)
+            max_rowid = max(
+                (clue_row_cursor(row, INGEST_SOURCE_SQLITE) for row in ordered),
+                default=0,
+            )
+            self._set_cursor(self.clue_cursor_key, max_rowid)
             logger.info(
                 "clues 首次回填：读取 %d 条，同步 verdict %d 条，游标 %d",
                 len(ordered),
@@ -599,23 +906,98 @@ class IngestWorker:
         last = _to_int(cursor)
         synced = 0
         while True:
-            rows = conn.execute(
-                self.CLUE_SQL + " WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+            rows = self._fetch_rows(
+                conn,
+                build_clue_after_sql(INGEST_SOURCE_SQLITE),
                 (last, BATCH_SIZE),
-            ).fetchall()
+            )
             if not rows:
                 break
             for row in rows:
                 synced += self._sync_clue(row, devices)
                 # 线索逐条推进游标：避免崩溃重放时把同一线索挂到别的消息上
-                self._set_cursor("clue_rowid", _to_int(row["_rowid"]))
-            last = _to_int(rows[-1]["_rowid"])
+                self._set_cursor(
+                    self.clue_cursor_key, clue_row_cursor(row, INGEST_SOURCE_SQLITE)
+                )
+            last = clue_row_cursor(rows[-1], INGEST_SOURCE_SQLITE)
             if len(rows) < BATCH_SIZE:
                 break
         return synced
 
+    def _sync_clues_postgres(
+        self, conn: Any, devices: Dict[str, Dict[str, Any]]
+    ) -> int:
+        """core.clues 无自增列：created_at（毫秒）游标 + (created_at, clue_id) 键集翻页。
+
+        同一毫秒内可能先后写入多条线索：每轮都从游标毫秒重读该毫秒的行，用内存
+        clue_id 集合跳过本进程已处理过的行，因此后到的同毫秒线索也能被发现（不漏）；
+        崩溃重启后边界行最多重放一次，verdict upsert 与消息挂载都是幂等的（不重复）。
+        """
+        cursor = self._get_cursor(self.clue_cursor_key)
+        if cursor is None:
+            rows = self._fetch_rows(
+                conn,
+                build_clue_backfill_sql(INGEST_SOURCE_POSTGRES),
+                (CLUE_BACKFILL,),
+            )
+            ordered = list(reversed(rows))
+            synced = 0
+            for row in ordered:
+                synced += self._sync_clue(row, devices)
+            max_ts = max(
+                (clue_row_cursor(row, INGEST_SOURCE_POSTGRES) for row in ordered),
+                default=0,
+            )
+            self._set_cursor(self.clue_cursor_key, max_ts)
+            self._clue_boundary_ts = max_ts
+            self._clue_boundary_ids = {
+                str(row["clue_id"] or "").strip()
+                for row in ordered
+                if clue_row_cursor(row, INGEST_SOURCE_POSTGRES) == max_ts
+            }
+            logger.info(
+                "clues 首次回填（source=postgres）：读取 %d 条，同步 verdict %d 条，"
+                "created_at 游标 %d",
+                len(ordered),
+                synced,
+                max_ts,
+            )
+            return synced
+        last = _to_int(cursor)
+        if self._clue_boundary_ts != last:
+            # 进程刚启动或游标被外部改动：边界去重集合失效，重读边界行（幂等）。
+            self._clue_boundary_ts = last
+            self._clue_boundary_ids = set()
+        synced = 0
+        after_id = ""
+        while True:
+            rows = self._fetch_rows(
+                conn,
+                build_clue_after_sql(INGEST_SOURCE_POSTGRES),
+                (last, after_id, BATCH_SIZE),
+            )
+            if not rows:
+                break
+            for row in rows:
+                created = clue_row_cursor(row, INGEST_SOURCE_POSTGRES)
+                clue_id = str(row["clue_id"] or "").strip()
+                if created == last and clue_id in self._clue_boundary_ids:
+                    continue
+                synced += self._sync_clue(row, devices)
+                if created > last:
+                    last = created
+                    self._clue_boundary_ids = set()
+                self._clue_boundary_ids.add(clue_id)
+                # 游标只按 created_at 推进；同毫秒内靠 after_id 继续翻页
+                self._set_cursor(self.clue_cursor_key, last)
+            after_id = str(rows[-1]["clue_id"] or "").strip()
+            if len(rows) < BATCH_SIZE:
+                break
+        self._clue_boundary_ts = last
+        return synced
+
     def _sync_clue(
-        self, row: sqlite3.Row, devices: Dict[str, Dict[str, Any]]
+        self, row: Any, devices: Dict[str, Dict[str, Any]]
     ) -> int:
         clue_id = str(row["clue_id"] or "").strip()
         if not clue_id:
@@ -796,9 +1178,10 @@ class IngestWorker:
         )
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def build_arg_parser() -> argparse.ArgumentParser:
+    """ingest CLI 参数（数据源默认取环境变量，命令行仅做临时覆盖）。"""
     parser = argparse.ArgumentParser(
-        description="中心 SQLite -> PostgreSQL 同步 worker"
+        description="中心 SQLite / PostgreSQL core -> PostgreSQL 同步 worker"
     )
     parser.add_argument("--once", action="store_true", help="只跑一轮后退出（调试用）")
     parser.add_argument("--interval", type=float, default=0.5, help="轮询间隔秒数")
@@ -808,11 +1191,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dsn", default=None, help="覆盖 WSCF_PORTAL_DSN")
     parser.add_argument("--sqlite-path", default=None, help="覆盖 WSCF_SQLITE_PATH")
     parser.add_argument(
+        "--source",
+        default=None,
+        choices=list(VALID_INGEST_SOURCES),
+        help="覆盖 WSCF_INGEST_SOURCE：sqlite（默认）| postgres",
+    )
+    parser.add_argument(
+        "--core-dsn",
+        default=None,
+        help="覆盖 WSCF_PORTAL_CORE_DSN（--source postgres 时必填）",
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_arg_parser().parse_args(argv)
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -822,23 +1220,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         config.dsn = args.dsn
     if args.sqlite_path:
         config.sqlite_path = args.sqlite_path
+    try:
+        worker = IngestWorker(
+            config,
+            interval=args.interval,
+            slang_interval=args.slang_interval,
+            source=args.source,
+            core_dsn=args.core_dsn,
+        )
+    except ValueError as exc:
+        logger.error("ingest 配置错误: %s", exc)
+        return 2
     logger.info(
-        "ingest 启动 dsn=%s sqlite=%s interval=%.1fs slang_interval=%.1fs once=%s",
+        "ingest 启动 source=%s dsn=%s core_dsn=%s sqlite=%s "
+        "interval=%.1fs slang_interval=%.1fs once=%s",
+        worker.source,
         mask_dsn(config.dsn),
+        mask_dsn(worker.core_dsn) if worker.core_dsn else "-",
         config.sqlite_path,
         args.interval,
         args.slang_interval,
         args.once,
-    )
-    worker = IngestWorker(
-        config, interval=args.interval, slang_interval=args.slang_interval
     )
     try:
         worker.run(once=args.once)
     except KeyboardInterrupt:
         logger.info("收到中断信号，退出")
     finally:
-        worker.pg.close()
+        worker.close()
     return 0
 
 

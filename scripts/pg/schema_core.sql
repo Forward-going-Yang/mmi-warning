@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS core.clues (
   created_at       BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_clues_ts ON core.clues(ts DESC);
+-- ingest 增量游标（created_at, clue_id）用，2026-12-05 P3
+CREATE INDEX IF NOT EXISTS idx_clues_created_id ON core.clues(created_at, clue_id);
 CREATE INDEX IF NOT EXISTS idx_clues_level ON core.clues(level, status);
 
 CREATE TABLE IF NOT EXISTS core.suppressed (

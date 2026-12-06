@@ -16,7 +16,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app import emotion_baseline, emotion_profile, emotion_store, grading
 from app.adapters.emotion import EmotionNotReady, get_emotion
-from app.adapters.llm import LLMError, LLMNotReady, get_llm
+from app.adapters.llm import LLMClient, LLMError, LLMNotReady, get_llm
 from app.adapters.vector import VectorNotReady, get_vector
 from app.db import Database, now_ms
 
@@ -432,11 +432,39 @@ class CenterPipeline:
         self.config = config
         self.db = db
         self.llm = get_llm(config)
+        # 双卡异构共识（2026-12-05）：部分 reviewer 走第二推理端点（另一块 5060）
+        self.llm_secondary = None
+        self._secondary_reviewers: set = set()
+        _secondary = getattr(config.llm, "secondary", None) or {}
+        if _secondary.get("base_url") and _secondary.get("model"):
+            self.llm_secondary = LLMClient(
+                base_url=str(_secondary["base_url"]),
+                model=str(_secondary["model"]),
+                max_tokens=config.llm.max_tokens,
+                context_limit=config.llm.context_limit,
+                timeout_s=config.llm.timeout_s,
+                temperature=config.llm.temperature,
+                max_retries=config.llm.max_retries,
+                max_concurrency=int(_secondary.get("max_concurrency") or 1),
+                # Qwen3 默认会输出思考链（实测 256 token/3.8s）；第三票只要结论，关掉思考
+                extra_body={
+                    "chat_template_kwargs": {
+                        "enable_thinking": bool(_secondary.get("enable_thinking", False))
+                    }
+                },
+            )
+            self._secondary_reviewers = set(str(x) for x in (_secondary.get("reviewers") or ["c"]))
+            logger.info(
+                "第二推理端点启用：%s（model=%s, reviewers=%s）",
+                self.llm_secondary.base_url, self.llm_secondary.model, sorted(self._secondary_reviewers),
+            )
         self.asr = None  # 转写按需懒加载，避免无音频场景加载模型
         # 旧 emotion2vec 仅 legacy 模式加载；baseline 模式不加载模型（保留代码但停用）。
         self.emotion = get_emotion(config) if using_legacy_emotion() else None
         self.vector = get_vector(config)
         self.model_tag = "%s+%s" % (config.llm.model, MODEL_RULE_TAG)
+        if self.llm_secondary is not None:
+            self.model_tag = "%s|%s+%s" % (config.llm.model, self.llm_secondary.model, MODEL_RULE_TAG)
         # 关键词等级表：用于在证据里标注命中词的 L1/L2/L3；缺失时静默跳过
         try:
             grading.load_keyword_levels(
@@ -723,8 +751,14 @@ class CenterPipeline:
         payload = self._vote_payload(state)
         persona = REVIEWER_PERSONAS[reviewer]
         prompt = build_review_prompt(reviewer, payload)
+        reviewer_name = str(reviewer).replace("reviewer_", "")
+        client = (
+            self.llm_secondary
+            if self.llm_secondary is not None and reviewer_name in self._secondary_reviewers
+            else self.llm
+        )
         try:
-            data = self.llm.chat_json(
+            data = client.chat_json(
                 [{"role": "user", "content": prompt}], schema_hint=VOTE_SCHEMA_HINT
             )
         except LLMNotReady as exc:

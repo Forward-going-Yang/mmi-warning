@@ -1,6 +1,6 @@
 # 唯一 PostgreSQL 迁移方案（去 SQLite）
 
-状态：设计中（2026-12-05，用户确认路线） | 目标拓扑：PG 在 wscf-node(.156)，应用+LLM 在 xb(.142)
+状态：**P1~P4 全部完成（2026-12-05）** | 当前拓扑：PG 在 wscf-node(.156)，wscf-api + LLM 在 xb(.142)
 
 ## 0. 决策口径（2026-12-05 最终确认）
 
@@ -72,11 +72,12 @@ DDL 见 scripts/pg/schema_core.sql；迁移脚本 scripts/pg/migrate_core.py。
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | **P1（本次）** | core schema DDL + SQLite→PG 数据迁移脚本 + 行数/关键字段校验 | 迁移后 14 表行数与 SQLite 完全一致；events MAX(ts) 一致 |
-| **P2** | app/db.py 增加 PG 后端（接口不变）+ 连接池 + 方言适配；WSCF_DB_BACKEND 开关 | 全部 scripts/test_*.py 在 PG 后端通过；API smoke 通过 |
-| **P3** | ingest 改为读 core；双跑（PG 写入 + SQLite 只读）观察 | 大屏/后台数据与旧链路一致；ingest 延迟 <1s |
-| **P4** | 切默认后端为 postgres，停 SQLite 写入，删 data/wscf.db（备份 1 个月） | 回滚演练通过 |
+| **P2** | app/db.py 增加 PG 后端（接口不变）+ 连接池 + 方言适配；db.backend / db.dual_write 开关 | 全部 scripts/test_*.py 在 PG 后端通过；API smoke 通过 |
+| **P2 进展（2026-12-05）** | ✅ 已完成一版：db.py 支持 sqlite/postgres 双后端（方言自动转换、行兼容、事务、schema_meta 版本）、DualWriteDatabase 双写包装、open_database 工厂；scripts/test_db_pg.py **18/18** 与 SQLite 逐项一致；.156 已开启 dual_write 观察（SQLite 主写 + PG core 副写） | 待办：P3 前做一次全量重同步把 PG 追平；累计观察无“双写失败”日志后再切读 |
+| **P3（已完成）** | 全量重同步（events 897/clues 352/evidence 846/votes 1056/transcripts 897，主键集合哈希与 SQLite 一致）；ingest 改读 PG `core`（`WSCF_INGEST_SOURCE=postgres`，游标 `transcript_id_pg` / `clue_created_at_pg`，写 `public` 投影）；`WSCF_DB_BACKEND=postgres` 单库、双写关闭 | ✅ 验收：写 PG 后 SQLite 不再变化；ingest 日志 `source=postgres`，message 随事件同步；端到端 0.95~1.09s |
+| **P4（已完成）** | wscf-api 迁到 xb(`.142`)，直连 `.156` PG（ufw 仅放行 .142→5432/8000）；.156 的 wscf-api stop+disable；边缘 `center_url`、portal `WSCF_CENTER_API` 均指向 .142:8080；SQLite 文件归档归档到 `/home/wscf/backup/wscf.db.archived-p4-*` | ✅ 验收：.142 /v1/health 全绿、事件→PG→ingest→portal 全链路通、portal 8501/8502 200；回滚材料保留 |
 
-回滚：P2/P3 期间 SQLite 仍写入（双写开关 WSCF_DB_DUAL_WRITE=1），随时切回 WSCF_DB_BACKEND=sqlite。
+回滚：P3 切单库后改 `WSCF_DB_BACKEND=sqlite` 即可回退（P4 前 SQLite 文件仍在，双写开关 `WSCF_DB_DUAL_WRITE=1` 可临时恢复双写）；P4 删除 `data/wscf.db` 后只能「恢复备份 + 回退后端」，故删库前须先完成一次回滚演练。
 
 ## 6. 测试策略
 

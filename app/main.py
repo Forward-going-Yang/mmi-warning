@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app import __version__, auth, grading
 from app.adapters.asr import get_asr
 from app.config import AppConfig, get_config
-from app.db import CLUE_STATUSES, Database, now_ms
+from app.db import CLUE_STATUSES, Database, now_ms, open_database
 from app.pipeline import CenterPipeline, get_pipeline, resolve_audio_path
 from app.push import (
     ROLES as PUSH_ROLES,
@@ -283,7 +283,13 @@ class ServiceState:
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
-        self.db = Database(config.db.path)
+        self.db = open_database(
+            config.db.path,
+            backend=getattr(config.db, "backend", "sqlite"),
+            dsn=getattr(config.db, "dsn", ""),
+            schema=getattr(config.db, "schema", "core"),
+            dual_write=bool(getattr(config.db, "dual_write", False)),
+        )
         self.db.seed_rules(grading.default_rule_items(config))
         self.pipeline: CenterPipeline = get_pipeline(config, self.db)
         self.push = PushService(config, self.db)
@@ -302,6 +308,8 @@ class ServiceState:
             if self._ready_cache is not None and now - self._ready_at < 5.0:
                 return dict(self._ready_cache)
             llm_ready = bool(self.pipeline.llm.is_ready(timeout=1.5))
+            if self.pipeline.llm_secondary is not None:
+                llm_ready = llm_ready and bool(self.pipeline.llm_secondary.is_ready(timeout=1.5))
             asr_ready = bool(get_asr(self.config).is_ready())
             # baseline 模式不加载旧 emotion2vec（pipeline.emotion=None），属正常就绪。
             emotion_ready = (

@@ -60,6 +60,7 @@ class PortalConfig:
     center_api: str = DEFAULT_CENTER_API
     edge_api: str = DEFAULT_EDGE_API
     sqlite_path: str = DEFAULT_SQLITE_PATH
+    account_source: str = "auto"  # auto|postgres|sqlite（auto：有 DSN 用 PG）
     mode: str = "admin"
     web_dist: str = ""
     dev: bool = False
@@ -101,6 +102,7 @@ def load_config() -> PortalConfig:
         center_api=_env("WSCF_CENTER_API", DEFAULT_CENTER_API),
         edge_api=_env("WSCF_EDGE_API", DEFAULT_EDGE_API),
         sqlite_path=_env("WSCF_SQLITE_PATH", DEFAULT_SQLITE_PATH),
+        account_source=_env("WSCF_PORTAL_ACCOUNT_SOURCE", "auto").lower(),
         mode=mode,
         web_dist=_env("WSCF_PORTAL_WEB_DIST", ""),
         dev=_env_bool("WSCF_PORTAL_DEV", False),

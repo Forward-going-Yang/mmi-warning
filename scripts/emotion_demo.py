@@ -740,6 +740,41 @@ class Demo:
         return self.record_once(target)
 
     # ---- 基线 ----
+    def publish_baseline(self) -> None:
+        """把当前基线写入生产基线库（sy_data/emotion_baselines/<sha1(node_id)>.json）。"""
+        if not getattr(self.args, "publish", False):
+            return
+        baseline = self.baseline or {}
+        if not baseline.get("feature_stats"):
+            print("  ✗ 基线未生成，跳过发布。")
+            return
+        node_id = str(getattr(self.args, "node_id", None) or self._default_node_id() or self.store.profile or "").strip()
+        if not node_id:
+            print("  ✗ 发布失败：没有 node_id（用 --node-id 指定）。")
+            return
+        try:
+            from app import emotion_store
+        except Exception as exc:
+            print("  ✗ 发布失败：无法导入 app.emotion_store（需在仓库根目录）：%s" % exc)
+            return
+        try:
+            record = emotion_store.save_baseline(node_id, baseline, node_id=node_id, source="demo")
+        except Exception as exc:
+            print("  ✗ 发布失败：%s" % exc)
+            return
+        print("  ✓ 已发布基线：node_id=%s quality=%s samples=%s"
+              % (record.get("key"), record.get("quality"), record.get("sample_count")))
+
+    def _default_node_id(self) -> str:
+        """优先读仓库根目录 edge.yaml 的 node_id（部署在 .156 时即边缘节点号）。"""
+        try:
+            import yaml  # type: ignore
+            with open("edge.yaml", "r", encoding="utf-8") as handle:
+                data = yaml.safe_load(handle) or {}
+            return str(data.get("node_id") or "")
+        except Exception:
+            return ""
+
     def rebuild_baseline(self, quiet: bool = False) -> Optional[Dict[str, Any]]:
         features = [row.get("features") or {} for row in self.samples]
         baseline = eb.build_baseline(features)
@@ -753,6 +788,7 @@ class Demo:
                 int(baseline.get("sample_count") or 0), baseline.get("quality")))
             if baseline.get("quality") != "ok":
                 print("    ⚠ 少于 %d 段，偏离分只作参考。" % eb.MIN_BASELINE_SAMPLES)
+        self.publish_baseline()
         return baseline
 
     # ---- 打分 ----
@@ -1194,6 +1230,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--test-wav", default=None, help="对单个 WAV 打分并退出")
     parser.add_argument("--selftest", action="store_true", help="合成音频自检（无需麦克风）")
     parser.add_argument("--no-tail", action="store_true", help="关闭尾音趋势估计")
+    parser.add_argument("--node-id", default=None,
+                        help="发布基线的目标节点（默认读 edge.yaml 的 node_id，其次用档案名）")
+    parser.add_argument("--publish", action="store_true",
+                        help="建好基线后自动写入生产基线库（需在 .156 的仓库根目录运行）")
     return parser
 
 

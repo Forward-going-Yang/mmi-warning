@@ -16,11 +16,17 @@
 | 节点 | ESP32-S3 | 192.168.1.100 | 4s 分片音频 -> **.156:8765**（固件 EDGE_URL 已改为 .156） |
 
 - 边缘端 ASR（SenseVoice）与情绪（基线偏离）在 `.156` 实现：事件带 `text` / `emotion`，中心优先使用（见 api-contract §3.5）。
+- **双卡异构共识（2026-12-05）**：.142 的 vLLM 跑 Qwen2.5-7B-AWQ（reviewer a）；.156 的 vLLM 跑 **Qwen3-4B-AWQ**（reviewer b/c，127.0.0.1:8000，unit=deploy/wscf-vllm.service）。
+  8B-AWQ 在 8G 卡上放不下 2048 上下文（实测 OOM），故用 4B；实测投票阶段：1x7B+2x4B ≈0.65s（3x7B ≈0.75s）。
+  Qwen3 需关闭思考链（API 侧对第二端点传 chat_template_kwargs.enable_thinking=false）。
+  端到端（带文本热态）：1.36~1.40s → **0.93~0.95s**。
 - **.164（uw）已退出项目**：wscf-edge / wscf-edge-ingest 已 stop + disable，仅保留数据备查；边缘职责全部由 .156 承担。
 - 传感器（心率/加速度）**不参与判级、已确认删除**：事件契约 `sensor` 字段、`heart`/`fall` 事件类型随之移除（历史数据保留）。
 - 项目运行机器只有两台 Arch + RTX 5060：**.156（边缘+DB+portal）** 与 **.142（判级+vLLM）**；.177 为开发机，服务由人工启动。
-- 过渡期状态：当前 .156 上仍有 SQLite（历史写库），PG 已建 `core` schema 并完成数据迁移；P2~P4 完成应用切 PG 后移除 SQLite、wscf-api 迁至 .142。
-- 回滚：`.142` 旧服务与数据保持不动，把边缘 `center_url` 改回 `http://192.168.1.142:8080` 并启动旧服务即可。
+- 迁移状态（2026-12-05 晚）：**P1~P4 全部完成**。P1：PG `core` schema + 数据迁移；P2：`app/db.py` 双后端 + 双写（18/18 一致性测试）；P3：全量重同步（4499 行，与 SQLite 主键/哈希一致）、ingest 改读 PG `core`、`WSCF_DB_BACKEND=postgres` 单库；P4：wscf-api 迁至 .142 直连 .156 PG、.156 的 wscf-api 已 disable、SQLite 文件归档到 `/home/wscf/backup/wscf.db.archived-p4-*`。
+- 现在：**唯一 PG（.156），wscf-api 在 .142，portal/ingest/边缘在 .156**；ingest 从 `core` 增量投影到 `public`，portal 代码不改。
+- ingest 数据源切换后 portal 仍写 `public` schema（ingest 从 `core` 增量投影到 `public`，portal 代码不改）。
+- 回滚：SQLite 文件已归档，回滚需「恢复归档 + 后端改回 sqlite + 启用 .156 的 wscf-api」，详见 [pg-only-migration.md](pg-only-migration.md) §5。
 
 ## 1. 硬件与网络
 
