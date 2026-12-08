@@ -1,55 +1,58 @@
+import { formatTs } from "@wscf/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { tendencyOf } from "../lib/emotion";
 import {
-  LEVEL_META,
-  formatTs,
-  type MessageItem,
-  type ScreenInmate,
-} from "@wscf/shared";
-import { useMemo } from "react";
-import { deviationOf, isDeviation, tendencyOf } from "../lib/emotion";
-import { parseLevel } from "../lib/level";
+  normalizeAcousticTags,
+  type AcousticTag,
+  type LocateRequest,
+  type ScreenMessageItem,
+} from "../lib/clues";
 import { PanelDock, PanelWindowButtons, usePanelWindow } from "../lib/panelWindow";
-import { DeviationBadge } from "./DeviationBadge";
 import { EmotionTendency } from "./EmotionTendency";
-import { LevelBadge } from "./LevelBadge";
 import { Panel } from "./Panel";
 import { SlangText } from "./SlangText";
 
 interface MessageColumnProps {
-  messages: MessageItem[];
-  selected: ScreenInmate | null;
-  onClearSelection: () => void;
+  messages: ScreenMessageItem[];
+  /** inmate_id -> 监室：消息本身不带监室，用犯人卡映射补齐「犯人/监室」。 */
+  roomByInmate: Record<string, string | null | undefined>;
+  /** 点击带 clue_id 的消息：右栏高亮对应线索卡。 */
+  onMessageClick: (clueId: string) => void;
+  /** 右栏「定位到消息」：滚动到 ts 最接近的消息并高亮 3 秒。 */
+  locate: LocateRequest | null;
 }
 
-const DOCK_WIDTH = 560;
-const DOCK_HEIGHT = 940;
+const DOCK_WIDTH = 660;
+const DOCK_HEIGHT = 960;
+const HIGHLIGHT_MS = 3000;
 
-/** 中栏 · 消息：选中犯人的消息流，未选中时全部犯人混排并带犯人名标签。 */
-export function MessageColumn({ messages, selected, onClearSelection }: MessageColumnProps) {
+/** 左栏 · 实时消息：时间 / 犯人·监室 / 转写 / 情绪 / 声学标签；不显示 L1/L2/L3。 */
+export function MessageColumn({
+  messages,
+  roomByInmate,
+  onMessageClick,
+  locate,
+}: MessageColumnProps) {
   const panelWindow = usePanelWindow("实时消息", DOCK_WIDTH, DOCK_HEIGHT);
 
-  const list = useMemo(() => {
-    const filtered = selected
-      ? messages.filter((message) => message.inmate_id === selected.inmate_id)
-      : messages;
-    return [...filtered].sort((a, b) => b.ts - a.ts || b.message_id - a.message_id);
-  }, [messages, selected]);
-
-  const subtitle = selected
-    ? selected.name + " · " + (selected.room ?? "监室未定") + " · 共 " + list.length + " 条"
-    : "全部犯人 · 共 " + list.length + " 条";
-
-  const actions = (
-    <>
-      {selected ? (
-        <button type="button" className="ghost-btn" onClick={onClearSelection}>
-          全部犯人
-        </button>
-      ) : null}
-      <PanelWindowButtons api={panelWindow} />
-    </>
+  const list = useMemo(
+    () =>
+      [...messages].sort(
+        (a, b) => b.ts - a.ts || b.message_id - a.message_id,
+      ),
+    [messages],
   );
 
-  const body = <MessageList messages={list} showInmate={!selected} />;
+  const subtitle = "全部犯人 · 共 " + list.length + " 条";
+
+  const body = (
+    <MessageList
+      messages={list}
+      roomByInmate={roomByInmate}
+      onMessageClick={onMessageClick}
+      locate={locate}
+    />
+  );
 
   return (
     <>
@@ -57,7 +60,7 @@ export function MessageColumn({ messages, selected, onClearSelection }: MessageC
         rootRef={panelWindow.anchorRef}
         title="实时消息"
         subtitle={subtitle}
-        actions={actions}
+        actions={<PanelWindowButtons api={panelWindow} />}
       >
         {body}
       </Panel>
@@ -74,11 +77,42 @@ export function MessageColumn({ messages, selected, onClearSelection }: MessageC
 }
 
 interface MessageListProps {
-  messages: MessageItem[];
-  showInmate: boolean;
+  messages: ScreenMessageItem[];
+  roomByInmate: Record<string, string | null | undefined>;
+  onMessageClick: (clueId: string) => void;
+  locate: LocateRequest | null;
 }
 
-function MessageList({ messages, showInmate }: MessageListProps) {
+function MessageList({ messages, roomByInmate, onMessageClick, locate }: MessageListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [flashId, setFlashId] = useState<number | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
+  const consumedToken = useRef(-1);
+
+  useEffect(() => {
+    return () => window.clearTimeout(flashTimer.current);
+  }, []);
+
+  // 定位到 ts 最接近的消息：滚动到可视区中间并高亮 3 秒。
+  useEffect(() => {
+    if (!locate || locate.token === consumedToken.current || messages.length === 0) return;
+    consumedToken.current = locate.token;
+    let best = messages[0];
+    for (const message of messages) {
+      if (Math.abs(message.ts - locate.ts) < Math.abs(best.ts - locate.ts)) best = message;
+    }
+    const targetId = best.message_id;
+    setFlashId(targetId);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlashId(null), HIGHLIGHT_MS);
+    window.requestAnimationFrame(() => {
+      const element = listRef.current?.querySelector<HTMLElement>(
+        '[data-message-id="' + targetId + '"]',
+      );
+      element?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }, [locate, messages]);
+
   if (messages.length === 0) {
     return (
       <div className="empty">
@@ -87,70 +121,98 @@ function MessageList({ messages, showInmate }: MessageListProps) {
       </div>
     );
   }
+
   return (
-    <div className="scroll-area msg-list">
+    <div className="scroll-area msg-list" ref={listRef}>
       {messages.map((message) => (
-        <MessageCard key={message.message_id} message={message} showInmate={showInmate} />
+        <MessageCard
+          key={message.message_id}
+          message={message}
+          room={
+            message.room ??
+            (message.inmate_id ? (roomByInmate[message.inmate_id] ?? null) : null)
+          }
+          flashing={message.message_id === flashId}
+          onMessageClick={onMessageClick}
+        />
       ))}
     </div>
   );
 }
 
 interface MessageCardProps {
-  message: MessageItem;
-  showInmate: boolean;
+  message: ScreenMessageItem;
+  room: string | null;
+  flashing: boolean;
+  onMessageClick: (clueId: string) => void;
 }
 
-function MessageCard({ message, showInmate }: MessageCardProps) {
-  /**
-   * level=null：正常转写（白字，不显示等级徽标）；
-   * level=3：只有情绪偏离等弱证据才留档，绿色 L3 + 偏离徽标；
-   * L1/L2 保持红色 / 黄色不变。
-   */
-  const level = parseLevel(message.level);
-  const meta = level ? LEVEL_META[level] : null;
-  const slang = message.slang ?? [];
-  const deviation = deviationOf(message);
-  // 2026-12-04 用户口径：情绪只显示「最高且置信度 >50% 的非平静分类」；
-  // 平静不显示徽标，也不再挂悬浮提示。
+/**
+ * 实时消息卡（判级 v3）：
+ * - 不再渲染等级徽标、不再按等级染色 / 加粗；
+ * - 只显示时间、犯人/监室、转写文本、情绪徽标（>50% 且非平静）、声学小标签；
+ * - 带 clue_id 的消息可点击，联动右栏线索卡高亮。
+ */
+function MessageCard({ message, room, flashing, onMessageClick }: MessageCardProps) {
+  const acousticTags = normalizeAcousticTags(message.acoustic_tags);
   const tendency = tendencyOf(message);
+  const clueId = message.clue_id;
+  const clickable = !!clueId;
+
+  const activate = () => {
+    if (clueId) onMessageClick(clueId);
+  };
 
   return (
-    <article className={"msg lv" + (level ?? 0)}>
+    <article
+      className={
+        "msg" +
+        (clickable ? " msg--clickable" : "") +
+        (flashing ? " msg--flash" : "")
+      }
+      data-message-id={message.message_id}
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      title={clickable ? "点击在右栏定位关联线索" : undefined}
+      onClick={clickable ? activate : undefined}
+      onKeyDown={
+        clickable
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                activate();
+              }
+            }
+          : undefined
+      }
+    >
       <div className="msg-head">
         <span className="msg-time">{formatTs(message.ts, false)}</span>
-        {level ? <LevelBadge level={level} size="sm" /> : null}
-        {isDeviation(deviation) ? <DeviationBadge deviation={deviation} size="sm" /> : null}
+        <span className="msg-inmate">
+          {message.inmate_name || "未知犯人"}
+          {room ? " · " + room : ""}
+        </span>
         <EmotionTendency tendency={tendency} size="sm" />
-        {showInmate && message.inmate_name ? (
-          <span className="msg-inmate">{message.inmate_name}</span>
-        ) : null}
-        {!showInmate && message.device_sn ? (
-          <span className="msg-device">{message.device_sn}</span>
-        ) : null}
-        {slang.length > 0 ? <span className="msg-slang-chip">黑话</span> : null}
-        {!message.is_read ? <span className="msg-unread-dot" title="未读" /> : null}
+        {acousticTags.map((tag, index) => (
+          <span
+            key={tag.label + "-" + index}
+            className="msg-acoustic-chip"
+            title={acousticTitle(tag)}
+          >
+            {tag.label}
+          </span>
+        ))}
       </div>
 
-      <div
-        className="msg-text"
-        style={meta ? { color: meta.color, fontWeight: meta.weight } : undefined}
-      >
-        <SlangText text={message.text} slang={slang} />
+      <div className="msg-text">
+        <SlangText text={message.text} slang={message.slang ?? []} />
       </div>
-
-      {slang.length > 0 ? (
-        <div className="slang-note">
-          黑话：
-          {slang.map((hit, index) => (
-            <span key={hit.term + "-" + index}>
-              {index > 0 ? "；" : ""}
-              <b>「{hit.term}」</b>
-              {hit.meaning || "未标注含义"}
-            </span>
-          ))}
-        </div>
-      ) : null}
     </article>
   );
+}
+
+function acousticTitle(tag: AcousticTag): string {
+  return tag.score === null
+    ? "声学标签"
+    : "声学标签 · 置信度 " + tag.score.toFixed(2);
 }

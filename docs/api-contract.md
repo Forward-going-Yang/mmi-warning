@@ -156,7 +156,7 @@ curl -s http://192.168.1.142:8080/openapi.json | python3 -c \
 
 ~~~bash
 # 0) 边缘侧健康检查
-curl -s http://192.168.1.164:8765/health
+curl -s http://192.168.1.156:8765/health
 
 # 1) 直接发一段 wav（必须 16 kHz 单声道 16-bit）
 # 6.4 s 音频的 base64 约 273 KB，放命令行会触发 E2BIG，先写文件再 --data-binary
@@ -173,7 +173,7 @@ payload = {
 }
 json.dump(payload, open('/tmp/node-audio.json', 'w', encoding='utf-8'), ensure_ascii=False)
 PY
-curl -s -X POST http://192.168.1.164:8765/v1/node/audio \
+curl -s -X POST http://192.168.1.156:8765/v1/node/audio \
   -H 'Content-Type: application/json' \
   --data-binary @/tmp/node-audio.json
 
@@ -201,7 +201,7 @@ python3 scripts/simulate_node.py --file demo-inputs/audio/demo-anomaly.wav \
 - 每个音频请求打印一行结构化日志，便于 `tail -f ~/wscf/logs/edge-ingest.log` 现场核对：
 
 ~~~
-INGEST node=cell-07-bed-01 ip=192.168.1.164 bytes=273128 elapsed_ms=1832.4 kws=2 aed=1 events=1 reported=1 status=200
+INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2 aed=1 events=1 reported=1 status=200
 ~~~
 
 - 事件字段、`box_id` 与 `clip_ref` 规则不变：`box_id` 取边缘配置 `edge.yaml`，请求里的

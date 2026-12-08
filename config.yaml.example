@@ -50,6 +50,15 @@ media:
   root: ~/wscf/data/clips               # 音频切片目录（中心只存切片与转写文本；同上）
 
 grading:
+  # 判级 v3（2026-12-06）：per_utterance=旧逻辑（默认）；context=快慢路径上下文判级
+  mode: per_utterance
+  context_window_s: 60
+  context_prev: 2
+  context_next: 2
+  hard_signals: [救命, 我不行了, 别打了, 捅死, 流血, 自杀, 想死]
+  slang_path: config/slang_terms.json
+  demo: false
+  context_cooldown_s: 45
   l1_rules: [explicit_danger]  # 硬信号规则：仅显式危险词（传感器类规则已于 2026-12-05 删除）
   high_risk_rooms: [监室, 禁闭, 独居, 洗漱, 厕所, 谈话室]  # 扩展：高危场景房间关键字
   night_hours: [21, 6]                  # 扩展：夜间时段（含 21 点后与 6 点前）

@@ -85,13 +85,13 @@ export function InmateFormModal({
     mutationFn: (payload: InmatePayload) =>
       mode === "edit" && inmate ? updateInmate(inmate.inmate_id, payload) : createInmate(payload),
     onSuccess: (result) => {
-      message.success(mode === "edit" ? "犯人信息已保存" : "犯人已新增");
+      message.success(mode === "edit" ? "罪犯信息已保存" : "罪犯已新增");
       onSaved(result);
     },
     onError: (error) => {
       setSubmitError(
         isForbidden(error)
-          ? "当前账号为只读权限（officer 仅可查看），无法保存犯人信息。"
+          ? "当前账号为只读权限（officer 仅可查看），无法保存罪犯信息。"
           : errorMessage(error),
       );
     },
@@ -145,7 +145,7 @@ export function InmateFormModal({
   return (
     <Modal
       className="crud-modal"
-      title={mode === "edit" ? "编辑犯人" : "新增犯人"}
+      title={mode === "edit" ? "编辑罪犯" : "新增罪犯"}
       open={open}
       onOk={() => form.submit()}
       onCancel={handleClose}
@@ -171,7 +171,7 @@ export function InmateFormModal({
               name="inmate_no"
               label="编号"
               rules={[
-                { required: true, whitespace: true, message: "请输入犯人编号" },
+                { required: true, whitespace: true, message: "请输入罪犯编号" },
                 { pattern: /^[A-Za-z0-9_-]{2,32}$/, message: "编号为 2-32 位字母、数字、- 或 _" },
               ]}
             >
@@ -256,7 +256,7 @@ export function InmateFormModal({
             </Form.Item>
           </Col>
         </Row>
-        <div className="crud-form-hint">编号全局唯一；刑期以 YYYY-MM-DD 提交；仍绑定设备的犯人不能删除。</div>
+        <div className="crud-form-hint">编号全局唯一；刑期以 YYYY-MM-DD 提交；仍绑定设备的罪犯不能删除。</div>
       </Form>
     </Modal>
   );

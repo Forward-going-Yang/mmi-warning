@@ -1,0 +1,228 @@
+{
+  "festivals": {
+    "spring_festival": [
+      "2025-01-29",
+      "2026-02-17",
+      "2027-02-06",
+      "2028-01-26"
+    ],
+    "mid_autumn": [
+      "2025-10-06",
+      "2026-09-25",
+      "2027-09-15",
+      "2028-10-03"
+    ],
+    "national_day": [
+      "2025-10-01",
+      "2026-10-01",
+      "2027-10-01",
+      "2028-10-01"
+    ]
+  },
+  "terms": [
+    {
+      "id": "slang-0001",
+      "term": "回家",
+      "aliases": [
+        "回老家",
+        "回家过年"
+      ],
+      "asr_variants": [
+        "回加",
+        "会家"
+      ],
+      "category": "escape",
+      "risk_dir": "escape",
+      "severity": "medium",
+      "weight": 8,
+      "match": {
+        "mode": "substring",
+        "case_sensitive": false
+      },
+      "conditions": {
+        "months": [
+          1,
+          2,
+          12
+        ],
+        "festivals": [
+          {
+            "name": "spring_festival",
+            "offset_days": [
+              -10,
+              20
+            ]
+          }
+        ],
+        "time_windows": [
+          "21:00-06:00"
+        ],
+        "rooms": [
+          "监室",
+          "禁闭"
+        ],
+        "required_context": [
+          "看守",
+          "门",
+          "跑",
+          "翻墙"
+        ],
+        "exclude_context": [
+          "想家",
+          "思念",
+          "孩子"
+        ]
+      },
+      "season_note": "春节前后常被用作逃跑暗语",
+      "examples": {
+        "positive": [
+          "过年了我得回家，门那边我看过了"
+        ],
+        "negative": [
+          "我想回家看看孩子（正常思亲）"
+        ]
+      },
+      "enabled": true,
+      "source": "现场访谈",
+      "updated_at": "2026-12-06"
+    },
+    {
+      "id": "slang-0002",
+      "term": "月饼",
+      "aliases": [
+        "月饼到了"
+      ],
+      "asr_variants": [
+        "月并"
+      ],
+      "category": "contraband",
+      "risk_dir": "contraband",
+      "severity": "low",
+      "weight": 5,
+      "match": {
+        "mode": "substring",
+        "case_sensitive": false
+      },
+      "conditions": {
+        "months": [
+          9,
+          10
+        ],
+        "festivals": [
+          {
+            "name": "mid_autumn",
+            "offset_days": [
+              -7,
+              7
+            ]
+          }
+        ],
+        "rooms": [
+          "监室",
+          "禁闭"
+        ],
+        "required_context": [
+          "藏",
+          "换",
+          "带进来"
+        ],
+        "exclude_context": [
+          "发月饼",
+          "吃了"
+        ]
+      },
+      "season_note": "中秋前后“月饼到了”可能是违禁品交易暗语（平时是正常食品）",
+      "examples": {
+        "positive": [
+          "月饼到了，先藏在铺板下面"
+        ],
+        "negative": [
+          "今晚发月饼，大家排队"
+        ]
+      },
+      "enabled": true,
+      "source": "现场访谈",
+      "updated_at": "2026-12-06"
+    },
+    {
+      "id": "slang-0003",
+      "term": "查房",
+      "aliases": [
+        "查房了",
+        "查铺"
+      ],
+      "asr_variants": [
+        "察房"
+      ],
+      "category": "lookout",
+      "risk_dir": "order",
+      "severity": "medium",
+      "weight": 6,
+      "match": {
+        "mode": "substring",
+        "case_sensitive": false
+      },
+      "conditions": {
+        "time_windows": [
+          "00:00-05:00"
+        ],
+        "required_context": [
+          "小声",
+          "望风",
+          "快"
+        ],
+        "exclude_context": [
+          "管教过来查房"
+        ]
+      },
+      "season_note": "凌晨压低声音说“查房了”多为望风暗语",
+      "examples": {
+        "positive": [
+          "快起来，查房了，小声点"
+        ],
+        "negative": [
+          "管教过来查房，大家坐好"
+        ]
+      },
+      "enabled": true,
+      "source": "现场访谈",
+      "updated_at": "2026-12-06"
+    },
+    {
+      "id": "slang-0004",
+      "term": "老地方",
+      "aliases": [
+        "老地点"
+      ],
+      "asr_variants": [
+        "老第方"
+      ],
+      "category": "meeting",
+      "risk_dir": "order",
+      "severity": "low",
+      "weight": 5,
+      "match": {
+        "mode": "substring",
+        "case_sensitive": false
+      },
+      "conditions": {
+        "rooms": [
+          "监室",
+          "放风场"
+        ]
+      },
+      "season_note": "“老地方/老地点”常用于约点或串供，不单独定级",
+      "examples": {
+        "positive": [
+          "放风场老地方见"
+        ],
+        "negative": [
+          "食堂老地方排队"
+        ]
+      },
+      "enabled": true,
+      "source": "现场访谈",
+      "updated_at": "2026-12-06"
+    }
+  ]
+}

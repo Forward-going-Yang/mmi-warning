@@ -10,21 +10,24 @@
 
 | 项 | 状态 |
 |---|---|
-| 阶段 | MVP 已部署，两台机器在运行 |
-| 中心 | `192.168.1.142`（RTX 5060 8GB），服务 `vllm` / `wscf-api` / `wscf-portal-admin` / `wscf-portal-screen` / `wscf-portal-ingest` / `postgresql` 全部开机自启（旧 `wscf-console` 已停用） |
-| 管理后台 | <http://192.168.1.142:8501>（账号 `900001` / `123456`；模型上线 + 狱警/监区/犯人/设备管理） |
-| 大屏 | <http://192.168.1.142:8502>（犯人消息三栏 + 三级判断倒序，免登录） |
-| 边缘 | `192.168.1.164`（UN-LAB-HS12G），服务 `wscf-edge` 开机自启 |
-| 版本 | 本地 / 中心 / 边缘同一提交 |
+| 阶段 | MVP 已部署，两台机器在运行；判级 **v3（上下文判级）** 后端已实现并部署 .142（`grading.mode=per_utterance` 默认，`context` 可选）；P3 大屏 / P4 音频回听 / P5 演示案例+规则页已完成；P0b 同批新旧对比待做 |
+| 数据库 | **唯一 PostgreSQL** 在 `wscf-node` .156（`wscf_portal`：`core` + `public`）；SQLite 已归档（`/home/wscf/backup/wscf.db.archived-p4-*`） |
+| 边缘 + 数据机 | `192.168.1.156`（wscf-node，i7-12700KF / 31G）：PostgreSQL、portal-admin:8501、portal-screen:8502、portal-ingest、wscf-edge:8765（KWS/PANNs/SenseVoice ASR/情绪）、第二 vLLM Qwen3-4B:8000 |
+| 判断机 | `192.168.1.142`（xb，RTX 5060 8GB）：`wscf-api:8080`（判级流水线）+ vLLM Qwen2.5-7B:8000（仅内网） |
+| 管理后台 | <http://192.168.1.156:8501>（账号 `900001` / `123456`；模型上线 + 狱警/监区/犯人/设备管理 + **演示案例 / 黑话规则**只读页）；开发机网关 <http://192.168.1.177:8511> |
+| 大屏 | <http://192.168.1.156:8502>（三栏：实时消息 + 线索卡/筛选/仅新线索 + 音频回听，免登录）；开发机网关 <http://192.168.1.177:8512> |
+| 已退出 | `.164`（uw）已退出项目，服务 stop + disable；`.177` 为开发机，网关 8511/8512/8513 手动启动 |
+| 版本 | 本地 / 边缘 / 判断机同一提交 |
 | 验证 | 中心 D-01~D-10、边缘 E-01~E-12、推送 P-01~P-08 全部通过，详见 [docs/verification.md](docs/verification.md) |
 | 安卓端 | 警务通指挥中心 APK 已构建（`dist/jingwutong-zhihuizhongxin-debug.apk`，2026-11-30 版：免登录、固定值班民警身份，收 L1 通知 + 签收 + 语音播报） |
 | 推送 | 5 角色分级推送、签收、60/180/300 秒三级升级链已上线 |
 
-已经跑通的链路：
+已经跑通的链路（判级 v3 目标形态，见 [docs/grading-model.md](docs/grading-model.md)）：
 
 ```
-节点持续采集（4 秒/片）→ 边缘：KWS + 声学事件 + 人声门控（静音丢弃）→ 加密留档 → 上报中心
-        → 整句转写 + 情绪 + 黑话检索 + 两级词表扫描 → 硬信号/记分/语义定级 → 三级分档 → 看板 / 台账
+节点 4s 分片 → 边缘 .156：断句 + ASR + 情绪 + KWS/AED + 加密留档（7 天）
+  ├─ 快路径：只落转写/情绪/声学标签 → 实时消息（不判级）
+  └─ 慢路径：会话上下文（前 2 后 2 句 / 60s）+ 语义判定 + 证据分 → L1/L2/L3 → 三级判断（可复核、可播放）
 ```
 
 ---
@@ -46,6 +49,8 @@
 | 5 | [docs/tech-stack.md](docs/tech-stack.md) §6 | MVP 与正式版的差异（哪些是演示降级，别当正式架构验收） |
 
 一句话口径：**系统给线索、给证据、给建议复核点，不给结论；一级告警音频类 8-11 秒到人眼前。**
+
+> 判级口径以 [docs/grading-model.md](docs/grading-model.md)（v3）为准；演示走 [docs/demo-flow.md](docs/demo-flow.md) 的案例回放，不改系统时间。
 
 ### 技术读者（研发 / 评审）
 
@@ -140,8 +145,9 @@ ssh uw 'journalctl -u wscf-edge -f'
 ssh xb 'curl -s http://127.0.0.1:8080/v1/health'
 # 期望 llm/asr/emotion/vector/db 全为 true
 
-# 2. 打开看板
-#    http://192.168.1.142:8501
+# 2. 打开后台 / 大屏（.156）
+#    http://192.168.1.156:8501   （管理后台，900001/123456；「演示案例」「黑话规则」两页）
+#    http://192.168.1.156:8502   （大屏，免登录；点线索卡 ▶ 可回听音频）
 
 # 3. 注入一条样例
 curl -s -X POST http://192.168.1.142:8080/v1/ingest \
@@ -198,8 +204,8 @@ cat CONTRIBUTING.md           # 提交与文档规则
 
 | 应用 | 地址 | 说明 |
 |---|---|---|
-| 管理后台 admin | **http://192.168.1.177:8511** | React 18 + Ant Design 5；设备/犯人/狱警/监区/模型/基准线 |
-| 大屏 screen | **http://192.168.1.177:8512** | React 18 + 手写 CSS；三栏监所大屏（含情绪徽标） |
+| 管理后台 admin | **http://192.168.1.177:8511** | React 18 + Ant Design 5；设备/犯人/狱警/监区/模型/基准线/**演示案例/黑话规则** |
+| 大屏 screen | **http://192.168.1.177:8512** | React 18 + 手写 CSS；三栏监所大屏：实时消息（情绪/声学 chips，无等级）+ 线索卡（等级/依据/上下文/定位）+ 筛选（含仅新线索 v3）+ 音频回听 |
 | 实时监控 live | **http://192.168.1.177:8513** | 基线校准 + 实时偏离提示 |
 
 - 代码：web/（pnpm monorepo，React 18 + TS 5.7 + Vite 6，约 14600 行）；
@@ -260,7 +266,7 @@ config.yaml.example    中心配置模板
 | [docs/capability-boundary.md](docs/capability-boundary.md) | 每层能做什么/不能做什么、已实现与未实现清单 | 全员 |
 | [docs/push-design.md](docs/push-design.md) | 分级推送设计（5 角色、升级链、安卓端） | 技术 / 评审 |
 | [docs/manual-walkthrough.md](docs/manual-walkthrough.md) | 手动逐跳驱动全链路 | 研发 / 实施 |
-| [docs/demo-flow.md](docs/demo-flow.md) | 音频检测演示流程 | 售前 / 研发 |
+| [docs/demo-flow.md](docs/demo-flow.md) | 音频检测演示流程 + **案例回放演示（v3）** | 售前 / 研发 |
 | [docs/boundary-test-plan.md](docs/boundary-test-plan.md) | 边界测试清单（待执行） | 测试 |
 | [docs/dialect-support.md](docs/dialect-support.md) | 方言支持评估（初版） | 技术 / 产品 |
 | [docs/dialect-eval-report.md](docs/dialect-eval-report.md) | **方言多方案评测报告**（6 模型、48 条真实样本、选型结论） | 技术 / 产品 |
@@ -268,7 +274,7 @@ config.yaml.example    中心配置模板
 | [docs/changelog.md](docs/changelog.md) | 变更记录 | 全员 |
 | [docs/version-control.md](docs/version-control.md) | Git + SVN 并存方案（git 为主、SVN 镜像） | 全员 |
 | [docs/slang-library.md](docs/slang-library.md) | 黑话词库维护页（民警录入 + 场景参与检索） | 值班 / 研发 |
-| [docs/grading-model.md](docs/grading-model.md) | **分级研判模型**（六信号、两级轴、时段修正、累计积分、推送映射） | 全员 |
+| [docs/grading-model.md](docs/grading-model.md) | **分级研判模型 v3**（快慢路径、上下文窗口、七因子权重、阈值/封顶、呈现要求） | 全员 |
 | [docs/node-integration.md](docs/node-integration.md) | **感知节点接入协议**（硬件到货对接清单：格式/两级回传/验收用例） | 硬件 / 研发 |
 | [docs/performance-tuning.md](docs/performance-tuning.md) | 需要 sudo 的性能调优（vLLM 并发、CPU 绑核） | 运维 |
 | [docs/adr/](docs/adr/README.md) | **架构决策记录**（10 篇：技术栈、感知、判断、工程） | 技术 / 评审 |

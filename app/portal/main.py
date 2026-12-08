@@ -21,11 +21,14 @@ from app import __version__
 from .api import (
     areas,
     auth as auth_api,
+    clues,
+    demo,
     devices,
     emotion_live,
     health,
     inmates,
     models,
+    rules,
     screen,
     staff,
 )
@@ -159,6 +162,9 @@ def create_app(config: Optional[PortalConfig] = None) -> FastAPI:
         areas,
         inmates,
         devices,
+        clues,
+        demo,
+        rules,
         screen,
         emotion_live,
     ):

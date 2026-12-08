@@ -73,13 +73,13 @@ export function StaffFormModal({
     mutationFn: (payload: StaffPayload) =>
       mode === "edit" && staff ? updateStaff(staff.staff_id, payload) : createStaff(payload),
     onSuccess: (result) => {
-      message.success(mode === "edit" ? "狱警信息已保存" : "狱警已新增");
+      message.success(mode === "edit" ? "民警信息已保存" : "民警已新增");
       onSaved(result);
     },
     onError: (error) => {
       setSubmitError(
         isForbidden(error)
-          ? "当前账号为只读权限（officer 仅可查看），无法保存狱警信息。"
+          ? "当前账号为只读权限（officer 仅可查看），无法保存民警信息。"
           : errorMessage(error),
       );
     },
@@ -134,7 +134,7 @@ export function StaffFormModal({
   return (
     <Modal
       className="crud-modal"
-      title={mode === "edit" ? "编辑狱警" : "新增狱警"}
+      title={mode === "edit" ? "编辑民警" : "新增民警"}
       open={open}
       onOk={() => form.submit()}
       onCancel={handleClose}

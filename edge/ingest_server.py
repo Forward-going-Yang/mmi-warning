@@ -3,13 +3,15 @@
 职责边界：
 - 提供节点上传 POST /v1/node/audio、健康检查 GET /health，以及采集开关管理端点
   GET /admin/state、POST /admin/pause、POST /admin/resume（暂停 = 丢弃新上传，不识别不上报）；
+- 提供 GET /v1/clips/<clip_ref>：把加密缓存片段解密后以 audio/wav 返回（节点/看板回听），
+  可选环境变量 WSCF_EDGE_CLIP_TOKEN + 请求头 X-Edge-Token 鉴权，未配置时依赖 allow_cidrs；
 - 收到节点上传的 WAV / PCM16LE 后，默认进入“连续语音合并”（ingest.utterance_merge=true）：
   每节点 UtteranceBuffer 按 30 ms 帧喂 EnergyTrigger，有声继续、连续安静 5 s 收尾，
   把整句交给 edge.main.EdgeService.handle_segment（KWS/AED 识别 -> AES-GCM 缓存 ->
   事件上报中心），不再逐片上报；ingest.utterance_merge=false 时回退旧的逐片逻辑；
 - 通过实例级包装 KWS/AED/Reporter 捕获识别命中与上报结果（回退路径同步可见；
   合并路径在独立收尾线程处理，响应里只给 action=buffering/finished）；
-- 不做鉴权（内网 MVP），但校验来源 IP 白名单 ingest.allow_cidrs；
+- 除 /v1/clips 的可选 token 外不做鉴权（内网 MVP），但校验来源 IP 白名单 ingest.allow_cidrs；
 - 不访问 center_url 以外的地址，不调用 LLM。
 
 线程模型：ThreadingHTTPServer 每个连接一个线程；handle_segment 及其识别/缓存/上报
@@ -24,13 +26,16 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import hmac
 import io
 import ipaddress
 import json
 import logging
 import math
 import os
+import posixpath
 import queue
+import re
 import signal
 import sys
 import threading
@@ -38,8 +43,9 @@ import time
 import wave
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import numpy as np
 
@@ -74,6 +80,18 @@ DEFAULT_PORT = 8765
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024
 NOISE_FLOOR_FRAME_MS = 30
 _CTX = threading.local()  # 当前线程正在处理的请求上下文（实例级包装器读取）
+
+# 片段回听（GET /v1/clips/<clip_ref>）：把 AES-GCM 缓存里的片段解密后原样回给节点/看板。
+# 鉴权用环境变量而不是配置文件：token 属于部署期秘密，不进 edge.yaml / 仓库。
+CLIP_PATH_PREFIX = "/v1/clips/"
+CLIP_TOKEN_ENV = "WSCF_EDGE_CLIP_TOKEN"
+CLIP_TOKEN_HEADER = "X-Edge-Token"
+CLIP_MAX_FILENAME_CHARS = 120
+# 未知路径提示只维护一份，避免 GET/POST 两处各自维护时漏掉新路由。
+AVAILABLE_PATHS = (
+    "/health /admin/state /admin/pause /admin/resume /v1/node/audio /v1/clips/<clip_ref>"
+)
+_CLIP_FILENAME_RE = re.compile(r"[^0-9A-Za-z._-]")
 
 
 class IngestError(Exception):
@@ -485,6 +503,186 @@ def _parse_cidrs(values: List[str]) -> Tuple[Any, ...]:
     if not networks:
         raise ValueError("ingest.allow_cidrs 不能为空")
     return tuple(networks)
+
+
+def _clip_error_body(code: str) -> bytes:
+    """生成 clips 接口的错误体：{"error":{"code":"..."}}（片段回听扩展的固定结构）。"""
+    return json.dumps({"error": {"code": str(code)}}, separators=(",", ":")).encode("utf-8")
+
+
+# clips 接口的错误响应头：错误体一律 JSON，且不缓存（token/存在性不应被中间层缓存）
+_CLIP_ERROR_HEADERS: Dict[str, str] = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+}
+
+# 错误码 -> HTTP 状态码（与 api-contract 片段回听扩展一致）
+_CLIP_ERROR_STATUS: Dict[str, int] = {
+    "E_FORBIDDEN": 403,
+    "E_CLIP_NOT_FOUND": 404,
+    "E_CLIP_EXPIRED": 410,
+    "E_CLIP_ERROR": 500,
+}
+
+
+def _clip_error(code: str) -> Tuple[int, bytes, Dict[str, str]]:
+    """构造 clips 错误响应三元组 (状态码, 响应体, 响应头)。"""
+    status = int(_CLIP_ERROR_STATUS.get(str(code), 500))
+    return status, _clip_error_body(code), dict(_CLIP_ERROR_HEADERS)
+
+
+def _clip_disk_path(cache: Any, clip_ref: str) -> Optional[Path]:
+    """用 Cache 自己的 clip_ref 校验规则解析 .enc 磁盘路径；非法/越界时抛 CacheError。
+
+    这里只调用 cache.py 既有的 Cache._clip_path（不修改该文件）：它负责拒绝空 ref、
+    绝对路径、含 ".." 的 ref、非 .wav 后缀以及越出 clips 目录的 ref。
+    拿不到该方法（测试替身/旧版缓存）时返回 None，后续交给 load_clip 做权威校验。
+    """
+    resolver = getattr(cache, "_clip_path", None)
+    if not callable(resolver):
+        return None
+    return resolver(clip_ref)
+
+
+def _clip_filename(clip_ref: str) -> str:
+    """由 clip_ref 推导 Content-Disposition 里的安全文件名（basename + 字符白名单）。
+
+    正常 clip_ref 由 Cache._allocate_clip_path 生成，只含 [0-9A-Za-z._-] 与 "/"；
+    这里再做一次白名单过滤，防止引号/换行等字符进入响应头（头注入）。
+    """
+    base = posixpath.basename(str(clip_ref or "").replace("\\", "/"))
+    base = _CLIP_FILENAME_RE.sub("_", base)[-CLIP_MAX_FILENAME_CHARS:]
+    if not base.strip("._"):
+        base = "clip.wav"
+    if not base.lower().endswith(".wav"):
+        base += ".wav"
+    return base
+
+
+def serve_clip(
+    cache: Any,
+    clip_ref: str,
+    client_ip: str,
+    token: Optional[str],
+    now: Optional[float] = None,
+) -> Tuple[int, bytes, Dict[str, str]]:
+    """处理一次 GET /v1/clips/<clip_ref>，返回 (HTTP 状态码, 响应体, 响应头)。
+
+    契约（片段回听扩展）：
+    - 鉴权：环境变量 WSCF_EDGE_CLIP_TOKEN 非空时，请求头 X-Edge-Token 必须完全一致，
+      否则 403 E_FORBIDDEN；未配置 token 时依赖 _dispatch 里已有的 ingest.allow_cidrs 白名单。
+    - 200：Content-Type=audio/wav、Content-Disposition=inline; filename="<basename>"，
+      正文为 Cache._encode_wav(samples, sample_rate)（PCM16 单声道 WAV）。
+    - 404 E_CLIP_NOT_FOUND：片段不存在，或 clip_ref 非法/越界（两者不区分，避免泄露磁盘布局）。
+    - 410 E_CLIP_EXPIRED：文件仍在磁盘上但已超过 cache.retain_days（滚动清理删除前的窗口）。
+    - 500 E_CLIP_ERROR：密文损坏、密钥不匹配等 CacheError；细节只写边缘日志，不回给调用方。
+
+    这里刻意不拿 IngestApp._lock：load_clip 只是本地解密 + WAV 解析（毫秒级），
+    加锁会让回听请求排在节点上传/识别链路的串行锁后面，反而把主链路拖慢；
+    Cache 读取本身不修改共享状态，ThreadingHTTPServer 的每连接线程可并发调用。
+    """
+    started = time.monotonic()
+    now_ts = float(now if now is not None else time.time())
+
+    # ---- ① 可选 token 鉴权：先鉴权再查片段，避免未授权者探测片段是否存在 ----
+    expected = str(os.environ.get(CLIP_TOKEN_ENV) or "").strip()
+    if expected:
+        provided = str(token if token is not None else "")
+        try:
+            matched = hmac.compare_digest(provided, expected)  # 常数时间比较，防时序侧信道
+        except TypeError:  # 非 ASCII token 不能进 compare_digest，退回普通比较
+            matched = provided == expected
+        if not matched:
+            logger.warning(
+                "CLIP 拒绝：ip=%s clip_ref=%r 原因=X-Edge-Token 缺失或不匹配",
+                client_ip,
+                clip_ref,
+            )
+            return _clip_error("E_FORBIDDEN")
+
+    ref = str(clip_ref or "").strip()
+    if not ref:
+        logger.info("CLIP 未命中：ip=%s clip_ref=<空> 原因=clip_ref 为空", client_ip)
+        return _clip_error("E_CLIP_NOT_FOUND")
+
+    # ---- ② 用缓存自己的规则解析并校验磁盘路径（非法/越界统一 404）----
+    try:
+        path = _clip_disk_path(cache, ref)
+    except (CacheError, ValueError) as exc:
+        # ValueError 覆盖 %00 等含 NUL 的 ref（pathlib 会直接拒绝）；
+        # 这类 ref 一律按"不存在"处理，调用方只看到 404。
+        logger.info(
+            "CLIP 未命中：ip=%s clip_ref=%r 原因=非法 ref（%s）", client_ip, ref, exc
+        )
+        return _clip_error("E_CLIP_NOT_FOUND")
+    except Exception:  # 路径解析的意外错误按内部错误处理，不把栈信息回给调用方
+        logger.exception("CLIP 解析路径异常：ip=%s clip_ref=%r", client_ip, ref)
+        return _clip_error("E_CLIP_ERROR")
+
+    if path is not None:
+        try:
+            stat = path.stat()
+        except OSError:
+            logger.info(
+                "CLIP 未命中：ip=%s clip_ref=%r 原因=文件不存在", client_ip, ref
+            )
+            return _clip_error("E_CLIP_NOT_FOUND")
+        if not path.is_file():
+            logger.info("CLIP 未命中：ip=%s clip_ref=%r 原因=不是普通文件", client_ip, ref)
+            return _clip_error("E_CLIP_NOT_FOUND")
+        retain_days = int(getattr(cache, "retain_days", 7) or 0)
+        if retain_days > 0 and stat.st_mtime < now_ts - retain_days * 86400.0:
+            logger.info(
+                "CLIP 已过期：ip=%s clip_ref=%r age_h=%.1f retain_days=%d",
+                client_ip,
+                ref,
+                max(0.0, (now_ts - stat.st_mtime) / 3600.0),
+                retain_days,
+            )
+            return _clip_error("E_CLIP_EXPIRED")
+
+    # ---- ③ 解密 + 编码：本地毫秒级操作，无需额外线程/超时控制 ----
+    try:
+        samples, sample_rate = cache.load_clip(ref)
+    except CacheError as exc:
+        if path is None:
+            # 拿不到磁盘路径（测试替身）时 CacheError 只可能来自“不存在/非法”，按 404 处理
+            logger.info("CLIP 未命中：ip=%s clip_ref=%r 原因=%s", client_ip, ref, exc)
+            return _clip_error("E_CLIP_NOT_FOUND")
+        logger.error("CLIP 读取失败：ip=%s clip_ref=%r error=%s", client_ip, ref, exc)
+        return _clip_error("E_CLIP_ERROR")
+    except Exception:
+        logger.exception("CLIP 读取异常：ip=%s clip_ref=%r", client_ip, ref)
+        return _clip_error("E_CLIP_ERROR")
+
+    try:
+        rate = int(sample_rate)
+        body = Cache._encode_wav(samples, rate)
+    except Exception:
+        logger.exception("CLIP WAV 编码失败：ip=%s clip_ref=%r", client_ip, ref)
+        return _clip_error("E_CLIP_ERROR")
+
+    # ---- ④ 成功：audio/wav + inline 文件名（浏览器/播放器可直接回听）----
+    headers: Dict[str, str] = {
+        "Content-Type": "audio/wav",
+        "Content-Disposition": 'inline; filename="%s"' % _clip_filename(ref),
+        # 片段属于敏感数据，禁止任何中间层/浏览器落盘缓存
+        "Cache-Control": "private, no-store",
+    }
+    try:
+        duration_ms = int(round(len(samples) * 1000.0 / rate)) if rate > 0 else 0
+    except Exception:  # 只影响日志字段，不影响响应
+        duration_ms = 0
+    logger.info(
+        "CLIP ip=%s clip_ref=%s bytes=%d rate=%d duration_ms=%d elapsed_ms=%.1f",
+        client_ip,
+        ref,
+        len(body),
+        rate,
+        duration_ms,
+        (time.monotonic() - started) * 1000.0,
+    )
+    return 200, body, headers
 
 
 class IngestApp:
@@ -955,6 +1153,16 @@ class IngestApp:
         self.set_paused(False)
         return {"ok": True, "data": {"paused": self.is_paused()}, "error": None}
 
+    def handle_clip(
+        self, clip_ref: str, client_ip: str, token: Optional[str]
+    ) -> Tuple[int, bytes, Dict[str, str]]:
+        """GET /v1/clips/<clip_ref>：解密缓存片段并以 audio/wav 返回（见 serve_clip）。
+
+        返回 (状态码, 响应体字节, 响应头)，由 _IngestHandler._send_bytes 原样写出；
+        鉴权/404/410/500 的判定与日志都在 serve_clip 内完成。
+        """
+        return serve_clip(self.service.cache, clip_ref, client_ip, token)
+
     def handle_audio(self, raw: bytes, client_ip: str) -> Tuple[int, Dict[str, Any]]:
         """处理一次节点音频请求，返回 (HTTP 状态码, JSON 响应体)。"""
         started = time.monotonic()
@@ -1296,7 +1504,7 @@ class _IngestHandler(BaseHTTPRequestHandler):
         logger.debug("http %s %s", self.address_string(), fmt % args)
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
-        """处理 GET：/health 与 /admin/state。"""
+        """处理 GET：/health、/admin/state 与 /v1/clips/<clip_ref>（片段回听）。"""
         self._dispatch("GET")
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
@@ -1327,6 +1535,19 @@ class _IngestHandler(BaseHTTPRequestHandler):
                     self._send_json(200, app.health())
                 elif path == "/admin/state":
                     self._send_json(200, app.admin_state())
+                elif path == "/v1/clips" or path.startswith(CLIP_PATH_PREFIX):
+                    # clip_ref 形如 BOX01/20261206/134512_001.wav，允许包含 "/"；
+                    # 客户端可能把 "/" 编码成 %2F，统一 URL 解码后再交给缓存校验。
+                    # 403/404/410 由 serve_clip 决定，响应体是二进制或 JSON，故用 _send_bytes。
+                    clip_ref = (
+                        unquote(path[len(CLIP_PATH_PREFIX):])
+                        if path.startswith(CLIP_PATH_PREFIX)
+                        else ""
+                    )
+                    status, body, headers = app.handle_clip(
+                        clip_ref, client_ip, self.headers.get(CLIP_TOKEN_HEADER)
+                    )
+                    self._send_bytes(status, body, headers)
                 else:
                     self._send_json(
                         404,
@@ -1334,7 +1555,7 @@ class _IngestHandler(BaseHTTPRequestHandler):
                             IngestError(
                                 404,
                                 "E_NOT_FOUND",
-                                "未知路径: %s（可用路径 /health /admin/state /admin/pause /admin/resume /v1/node/audio）" % path,
+                                "未知路径: %s（可用路径 %s）" % (path, AVAILABLE_PATHS),
                             )
                         ),
                     )
@@ -1352,7 +1573,7 @@ class _IngestHandler(BaseHTTPRequestHandler):
                         IngestError(
                             404,
                             "E_NOT_FOUND",
-                            "未知路径: %s（可用路径 /health /admin/state /admin/pause /admin/resume /v1/node/audio）" % path,
+                            "未知路径: %s（可用路径 %s）" % (path, AVAILABLE_PATHS),
                         )
                     ),
                     close=True,
@@ -1433,6 +1654,21 @@ class _IngestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+
+    def _send_bytes(
+        self, status: int, body: bytes, headers: Dict[str, str], close: bool = False
+    ) -> None:
+        """发送二进制响应（片段回听）：调用方给 Content-Type/Disposition，这里补长度。"""
+        self.send_response(int(status))
+        for name, value in headers.items():
+            self.send_header(str(name), str(value))
+        self.send_header("Content-Length", str(len(body)))
         if close:
             self.send_header("Connection", "close")
             self.close_connection = True
@@ -1544,13 +1780,28 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     logger.info(
         "节点音频接入服务就绪：http://%s:%d/v1/node/audio（健康检查 /health，"
-        "白名单 %s，serialize=%s，max_bytes=%d）",
+        "片段回听 %s<clip_ref>，白名单 %s，serialize=%s，max_bytes=%d）",
         host,
         port,
+        CLIP_PATH_PREFIX,
         ",".join(str(item) for item in cfg.ingest.allow_cidrs),
         cfg.ingest.serialize,
         cfg.ingest.max_bytes,
     )
+    # token 只报告“开/关”，绝不打印值（日志会被收集/转发）
+    if str(os.environ.get(CLIP_TOKEN_ENV) or "").strip():
+        logger.info(
+            "片段回听鉴权：开（请求头 %s 必须与环境变量 %s 完全一致，否则 403）",
+            CLIP_TOKEN_HEADER,
+            CLIP_TOKEN_ENV,
+        )
+    else:
+        logger.warning(
+            "片段回听鉴权：关（仅依赖 ingest.allow_cidrs=%s）。"
+            "生产环境建议配置 %s：python3 -c 'import secrets; print(secrets.token_urlsafe(32))'",
+            ",".join(str(item) for item in cfg.ingest.allow_cidrs),
+            CLIP_TOKEN_ENV,
+        )
     if cfg.ingest.utterance_merge:
         logger.info(
             "连续语音合并：开（安静 %.1fs 断句，回听 %.1fs，最短 %.1fs，最长 %.1fs，"

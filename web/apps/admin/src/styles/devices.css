@@ -1,7 +1,7 @@
 /* ============================================================
    设备管理页（v2）
    - 设备类型统一「拾音终端」（type=microphone），固定 IP，IP 即音频节点标识
-   - 支持新增 / 编辑 / 删除 / 绑定犯人（设备↔犯人 1:1）
+   - 支持新增 / 编辑 / 删除 / 绑定罪犯（设备↔罪犯 1:1）
    颜色沿用 styles.css 的暗色主题变量。
    ============================================================ */
 
@@ -40,8 +40,8 @@
   border-radius: 10px;
   font-size: 18px;
   color: var(--blue);
-  background: rgba(77, 163, 255, 0.12);
-  border: 1px solid rgba(77, 163, 255, 0.24);
+  background: rgba(63, 140, 255, 0.12);
+  border: 1px solid rgba(63, 140, 255, 0.24);
   flex-shrink: 0;
 }
 
@@ -78,8 +78,8 @@
 
 .dev-stat.dev-stat-online .dev-stat-icon {
   color: var(--green);
-  background: rgba(61, 220, 151, 0.1);
-  border-color: rgba(61, 220, 151, 0.28);
+  background: rgba(47, 191, 143, 0.1);
+  border-color: rgba(47, 191, 143, 0.28);
 }
 
 .dev-stat.dev-stat-online .dev-stat-value {
@@ -103,8 +103,8 @@
   font-size: 11.5px;
   line-height: 20px;
   color: #9fd3ff;
-  background: rgba(77, 163, 255, 0.1);
-  border: 1px solid rgba(77, 163, 255, 0.28);
+  background: rgba(63, 140, 255, 0.1);
+  border: 1px solid rgba(63, 140, 255, 0.28);
   white-space: nowrap;
 }
 
@@ -146,8 +146,8 @@
   margin-bottom: 14px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(77, 163, 255, 0.06);
-  border: 1px solid rgba(77, 163, 255, 0.16);
+  background: rgba(63, 140, 255, 0.06);
+  border: 1px solid rgba(63, 140, 255, 0.16);
   font-size: 12px;
   line-height: 1.5;
 }

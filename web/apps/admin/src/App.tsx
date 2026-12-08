@@ -7,6 +7,7 @@ import { ApiError, THEME } from "@wscf/shared";
 import { AppLayout } from "./components/AppLayout";
 import { RequireAuth } from "./components/RequireAuth";
 import { LoginPage } from "./pages/LoginPage";
+import { OverviewPage } from "./pages/OverviewPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { StaffListPage } from "./pages/StaffListPage";
 import { StaffDetailPage } from "./pages/StaffDetailPage";
@@ -15,6 +16,8 @@ import { AreaDetailPage } from "./pages/AreaDetailPage";
 import { InmateListPage } from "./pages/InmateListPage";
 import { DeviceListPage } from "./pages/DeviceListPage";
 import { EmotionLivePage } from "./pages/EmotionLivePage";
+import { DemoCasesPage } from "./pages/DemoCasesPage";
+import { SlangRulesPage } from "./pages/SlangRulesPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,8 +54,8 @@ const themeConfig: ThemeConfig = {
     colorTextQuaternary: "#4d5f78",
     borderRadius: 8,
     fontFamily:
-      "'Inter', 'HarmonyOS Sans SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
-    controlOutline: "rgba(77, 163, 255, 0.18)",
+      "'HarmonyOS Sans SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    controlOutline: "rgba(63, 140, 255, 0.18)",
   },
   components: {
     Layout: {
@@ -66,8 +69,8 @@ const themeConfig: ThemeConfig = {
     Menu: {
       darkItemBg: "transparent",
       darkSubMenuItemBg: "rgba(8, 13, 22, 0.6)",
-      darkItemSelectedBg: "rgba(77, 163, 255, 0.16)",
-      darkItemHoverBg: "rgba(77, 163, 255, 0.08)",
+      darkItemSelectedBg: "rgba(63, 140, 255, 0.16)",
+      darkItemHoverBg: "rgba(63, 140, 255, 0.08)",
       darkItemColor: "#9fb1c9",
       darkItemSelectedColor: "#e9eff8",
       darkItemHoverColor: "#e9eff8",
@@ -79,7 +82,7 @@ const themeConfig: ThemeConfig = {
       headerBg: "#101827",
       headerColor: THEME.muted,
       headerSplitColor: "transparent",
-      rowHoverBg: "rgba(77, 163, 255, 0.06)",
+      rowHoverBg: "rgba(63, 140, 255, 0.06)",
       borderColor: THEME.line,
       cellPaddingBlock: 13,
       cellPaddingInline: 14,
@@ -136,7 +139,8 @@ export default function App() {
                   </RequireAuth>
                 }
               >
-                <Route index element={<Navigate to="/models" replace />} />
+                <Route index element={<Navigate to="/overview" replace />} />
+                <Route path="/overview" element={<OverviewPage />} />
                 <Route path="/models" element={<ModelsPage />} />
                 <Route path="/live" element={<EmotionLivePage />} />
                 <Route path="/manage/staff" element={<StaffListPage />} />
@@ -145,8 +149,10 @@ export default function App() {
                 <Route path="/manage/areas/:id" element={<AreaDetailPage />} />
                 <Route path="/manage/inmates" element={<InmateListPage />} />
                 <Route path="/manage/devices" element={<DeviceListPage />} />
+                <Route path="/demo/cases" element={<DemoCasesPage />} />
+                <Route path="/rules/slang" element={<SlangRulesPage />} />
               </Route>
-              <Route path="*" element={<Navigate to="/models" replace />} />
+              <Route path="*" element={<Navigate to="/overview" replace />} />
             </Routes>
           </BrowserRouter>
         </QueryClientProvider>

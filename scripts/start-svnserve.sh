@@ -36,8 +36,9 @@ case "${1:-}" in
   --status) status ;;
   "")
     if [ ! -d "$REPO" ]; then echo "仓库不存在: $REPO" >&2; exit 1; fi
+    # 注意：不能加 -R（--read-only），否则所有提交都会被拒绝且报"认证失败"。
     svnserve -d -r "$REPO" --listen-host "$HOST" --listen-port "$PORT" \
-      --log-file "$REPO/svnserve.log" --pid-file "$PIDFILE" -R
+      --log-file "$REPO/svnserve.log" --pid-file "$PIDFILE"
     sleep 1
     status
     echo "访问: svn://$HOST:$PORT/trunk"

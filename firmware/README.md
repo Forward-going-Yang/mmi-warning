@@ -9,6 +9,31 @@
 | 产物 | `build/xiao_esp32s3_sense.ino.merged.bin`（8.0 MB，从 0x0 烧） |
 | 上板验证 | **已通过**：录音/触发/上传/边缘KWS/中心L1/推送 全链路 |
 
+## 0. ⚠ 改 EDGE_URL 后必须重算镜像校验（2026-12-06 踩坑记录）
+
+直接用二进制替换固件里的 URL 字符串（同长度）会**破坏 ESP 镜像的 checksum + 尾部 SHA256**，
+板子会启动循环：`E: esp_image: Checksum failed. Calculated 0xfc read 0xfd`。
+
+正确做法二选一：
+1. 改源码重新编译（推荐）；
+2. 或按下面流程修补并重算（本次已用方法 2 救回，产物 `build/xiao_esp32s3_sense.ino.merged-repaired.bin`）：
+   - merged bin 布局：bootloader 0x0 / 分区表 0x8000 / otadata 0xE000 / **app0 0x10000**；
+   - app0 镜像末尾：checksum 字节（约 0x12229F）+ 32B SHA256；
+   - 改 URL 后把 checksum 字节改成 bootloader 报的 "Calculated" 值，
+     再对 `app0_start .. checksum+1` 重算 SHA256 写入原位置；
+   - 若 OTA 数据区（0xE000）残留旧状态导致仍不启动，把 0xE000 整段写 0xFF 强制回 app0。
+
+## 0.1 从 .156 通过 USB 刷写（板子插在 .156 时）
+
+```bash
+# 一次性
+/home/wscf/miniconda3/envs/wscf/bin/pip install esptool
+# 刷写（板子 USB 在 /dev/ttyACM0，需 sudo）
+echo 123456 | sudo -S -p '' /home/wscf/miniconda3/envs/wscf/bin/python -m esptool \
+  --chip esp32s3 -p /dev/ttyACM0 -b 460800 write-flash 0x0 /home/wscf/xiao_esp32s3_sense_merged_156_repaired.bin
+```
+刷完复位后看 `curl http://192.168.1.100/status`：`uploads` 增长、`last_http_code=200`、`up_dropped` 不再增长即正常。
+
 ## 1. 硬件
 
 | 项 | 值 |

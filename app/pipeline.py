@@ -14,11 +14,20 @@ from typing import Annotated, Any, Callable, Dict, List, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app import emotion_baseline, emotion_profile, emotion_store, grading
+from app import emotion_baseline, emotion_profile, emotion_store, grading, grading_context
 from app.adapters.emotion import EmotionNotReady, get_emotion
 from app.adapters.llm import LLMClient, LLMError, LLMNotReady, get_llm
 from app.adapters.vector import VectorNotReady, get_vector
 from app.db import Database, now_ms
+
+# 判级 v3 黑话匹配（另一 agent 正在实现 app/slang_matcher.py）：
+# 模块尚不存在时降级为空实现（只返回 []），不复制其匹配逻辑，不影响快慢路径的其他证据。
+try:  # pragma: no cover - 取决于同批并行开发的模块是否已合入
+    from app.slang_matcher import load_corpus as load_slang_corpus
+    from app.slang_matcher import match_slang
+except ImportError:  # 黑话模块未合入：黑话证据恒为空
+    load_slang_corpus = None  # type: ignore[assignment]
+    match_slang = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -478,6 +487,18 @@ class CenterPipeline:
         self._schedule_at = 0.0
         # 分级推送钩子：由 ServiceState 注入 PushService.notify_clue，未注入时不影响流水线。
         self.push_hook: Optional[Callable[[Dict[str, Any]], Any]] = None
+        # 慢路径线索的告警总线钩子（main 注入；旧路径由 main 自己 publish，不重复）
+        self.bus_hook: Optional[Callable[[Dict[str, Any]], Any]] = None
+        # ===== 判级 v3（grading.mode=context）：会话缓冲 + 慢路径调度的进程内状态 =====
+        # 每个 session（默认 node_id）一个缓冲：最近转写（带 ts）、候选句、情绪偏离时间、
+        # 上次出线索时间（冷却）、待执行的 finalize 定时器。全部由 _ctx_lock 保护。
+        self._ctx_lock = threading.RLock()
+        self._ctx_sessions: Dict[str, Dict[str, Any]] = {}
+        self._ctx_max_sessions = 256
+        self._ctx_last_gc = 0.0
+        # 黑话语料懒加载（load_corpus 可能较重；缺失/异常时置空列表）
+        self._slang_corpus: List[Dict[str, Any]] = []
+        self._slang_corpus_loaded = False
 
     # ---------- 图 ----------
 
@@ -2162,6 +2183,11 @@ class CenterPipeline:
         if stored is not None:
             stored["is_conclusion"] = False
             self._dispatch_push(stored)
+            if self.bus_hook is not None:
+                try:
+                    self.bus_hook(stored)
+                except Exception as exc:
+                    logger.warning("慢路径线索总线发布失败（不影响落库）: %s", exc)
         return stored
 
     def _dispatch_push(self, clue: Dict[str, Any]) -> None:
@@ -2174,6 +2200,870 @@ class CenterPipeline:
         except Exception as exc:
             logger.warning("分级推送分发失败（不影响线索生成）: %s", exc)
 
+    # ---------- 判级 v3：快路径 / 慢路径（grading.mode=context） ----------
+    #
+    # v3 口径见 docs/grading-model.md：
+    #   * 快路径：转写/情绪/声学落库 + 实时消息（transcripts 表，本身不带 level），
+    #     不调用三员 LLM 投票；硬信号命中立即出 L1（"即时告警，待上下文复核"）。
+    #   * 慢路径：候选句进入会话缓冲，窗口（默认 60s）结束后取前 prev/后 next 句，
+    #     调一次带上下文的 LLM 语义审查，按证据分 + 封顶规则定级。
+    # 旧 per_utterance 路径完全不受影响（run() 里分流）。
+
+    def _grading_cfg(self) -> Any:
+        return getattr(self.config, "grading", None)
+
+    def grading_mode(self) -> str:
+        """当前判级模式：context=v3 快慢路径；其它值（默认）走旧 per_utterance。"""
+        mode = str(getattr(self._grading_cfg(), "mode", "per_utterance") or "").strip().lower()
+        return "context" if mode == "context" else "per_utterance"
+
+    def _demo_flag(self) -> bool:
+        """demo 标记：优先 grading.demo，未配置时退回旧 grading.demo_mode。"""
+        cfg = self._grading_cfg()
+        value = getattr(cfg, "demo", None)
+        if value is None:
+            value = getattr(cfg, "demo_mode", False)
+        return bool(value)
+
+    def _context_window_ms(self) -> int:
+        return max(1, int(getattr(self._grading_cfg(), "context_window_s", 60) or 60)) * 1000
+
+    @staticmethod
+    def _context_session_id(event: Dict[str, Any]) -> str:
+        """会话标识：优先显式 session_id，否则用 node_id（同一监室/节点即同一会话）。"""
+        meta = event.get("meta") if isinstance(event.get("meta"), dict) else {}
+        for value in (event.get("session_id"), meta.get("session_id"), event.get("node_id")):
+            text = str(value or "").strip()
+            if text:
+                return text
+        return "unknown"
+
+    @staticmethod
+    def _merge_state_update(state: PipelineState, update: Optional[Dict[str, Any]]) -> None:
+        """把节点返回值合并进 state；errors 沿用旧图里的累加语义。"""
+        for key, value in (update or {}).items():
+            if key == "errors":
+                state["errors"] = list(state.get("errors") or []) + list(value or [])  # type: ignore[index]
+            elif value is not None or key in ("emotion", "baseline_assessment"):
+                state[key] = value  # type: ignore[literal-required]
+
+    # -- 会话缓冲（内存 + 锁；进程退出不阻塞） --
+
+    def _ctx_session_locked(self, session_id: str) -> Dict[str, Any]:
+        session = self._ctx_sessions.get(session_id)
+        if session is None:
+            session = {
+                "entries": [],
+                "candidates": [],
+                "emotion_hits": [],
+                "reviews": [],
+                "last_emit_ms": 0,
+                "timer": None,
+                "last_seen": time.time(),
+            }
+            self._ctx_sessions[session_id] = session
+        session["last_seen"] = time.time()
+        return session
+
+    def _ctx_gc_locked(self) -> None:
+        """超过上限时淘汰最久未活跃的会话，避免长时间运行内存无限增长。"""
+        moment = time.time()
+        if moment - self._ctx_last_gc < 60.0:
+            return
+        self._ctx_last_gc = moment
+        overflow = len(self._ctx_sessions) - self._ctx_max_sessions
+        if overflow <= 0:
+            return
+        stale = sorted(
+            self._ctx_sessions.items(), key=lambda item: item[1].get("last_seen") or 0.0
+        )
+        for key, _ in stale[:overflow]:
+            self._ctx_sessions.pop(key, None)
+
+    def _ctx_recent_texts(self, session_id: str, limit: int = 5) -> List[str]:
+        with self._ctx_lock:
+            session = self._ctx_sessions.get(session_id) or {}
+            entries = list(session.get("entries") or [])
+        return [str(item.get("text") or "") for item in entries[-limit:] if item.get("text")]
+
+    def _ctx_record_sentence(
+        self, session_id: str, entry: Dict[str, Any], window_ms: int
+    ) -> bool:
+        """把本句写进会话缓冲；返回“持续情绪”是否命中（窗口内 >=2 次偏离）。"""
+        ts = int(entry.get("ts") or now_ms())
+        with self._ctx_lock:
+            self._ctx_gc_locked()
+            session = self._ctx_session_locked(session_id)
+            entries = list(session.get("entries") or [])
+            entries.append(dict(entry))
+            keep_from = ts - max(window_ms, 600_000)
+            session["entries"] = [
+                item for item in entries if int(item.get("ts") or 0) >= keep_from
+            ][-50:]
+            if entry.get("baseline_hit"):
+                hits = [int(item) for item in (session.get("emotion_hits") or [])]
+                hits.append(ts)
+                session["emotion_hits"] = [item for item in hits if item >= ts - window_ms][-50:]
+            return grading_context.sustained_emotion_hit(
+                session.get("emotion_hits"), ts, window_ms
+            )
+
+    # -- 黑话（另一 agent 的 app/slang_matcher.py；缺失时为空实现） --
+
+    def _load_slang_corpus(self) -> List[Dict[str, Any]]:
+        if self._slang_corpus_loaded:
+            return self._slang_corpus
+        self._slang_corpus_loaded = True
+        self._slang_corpus = []
+        if load_slang_corpus is None:
+            return self._slang_corpus
+        path = str(getattr(self._grading_cfg(), "slang_path", "") or "")
+        for args in ((path,), ()):
+            try:
+                corpus = load_slang_corpus(*args)
+                self._slang_corpus = [item for item in (corpus or []) if isinstance(item, dict)]
+                break
+            except TypeError:
+                continue  # load_corpus 签名不同：换一种调用方式
+            except Exception as exc:  # 语料损坏/缺文件只降级黑话证据，不影响判级
+                logger.warning("黑话语料加载失败（黑话证据置空）: %s", exc)
+                self._slang_corpus = []
+                break
+        logger.info("黑话语料加载完成：%d 条", len(self._slang_corpus))
+        return self._slang_corpus
+
+    def _ctx_match_slang(
+        self, text: str, ts: int, room: Optional[str], recent_texts: List[str]
+    ) -> List[Dict[str, Any]]:
+        if match_slang is None:
+            return []
+        corpus = self._load_slang_corpus()
+        if not corpus:
+            return []
+        try:
+            data = match_slang(
+                text,
+                {"ts": int(ts), "room": room, "recent_texts": list(recent_texts or [])},
+                corpus,
+            )
+        except Exception as exc:  # 黑话模块异常不阻断快慢路径
+            logger.warning("黑话匹配失败（忽略黑话证据）: %s", exc)
+            return []
+        return [dict(item) for item in (data or []) if isinstance(item, dict)][:5]
+
+    # -- 快路径：落转写/情绪/声学 + 实时消息 + 硬信号快通道 + 安排慢路径 --
+
+    def _ctx_transcript_emotion(
+        self, state: PipelineState
+    ) -> tuple:
+        """转写落库用的情绪三字段（与旧 demo 分支同口径，不动旧代码）。"""
+        baseline = state.get("baseline_assessment") or {}
+        detail_json: Optional[str] = None
+        detail = baseline.get("emotion_detail")
+        if isinstance(detail, dict) and detail.get("primary"):
+            detail_json = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
+        if using_legacy_emotion():
+            emotion = state.get("emotion") or {}
+            return (
+                str(emotion.get("label") or ""),
+                _safe_float(emotion.get("score")),
+                detail_json,
+            )
+        if not _baseline_hit(baseline) or baseline.get("deviation") is None:
+            return "", 0.0, detail_json
+        return (
+            str(baseline.get("label") or ""),
+            round(_safe_float(baseline.get("deviation")), 2),
+            detail_json,
+        )
+
+    def _run_context(
+        self,
+        event: Dict[str, Any],
+        transcript: Optional[str],
+        audio_path: Optional[str],
+    ) -> Optional[Dict[str, Any]]:
+        """v3 快路径入口：不调用 LLM 三员投票，返回“立即产生的线索或 None”。"""
+        started = time.time()
+        state = self._prepare(event, transcript, audio_path)
+        # 只跑规则/声学两节点（黑话检索、关键词、个人基线偏离），不进入 vote_grade。
+        for node in (self._node_slang_check, self._node_emotion_infer):
+            try:
+                self._merge_state_update(state, node(state))
+            except Exception as exc:  # 单个辅助节点失败不能阻断实时消息
+                logger.warning("快路径节点 %s 失败（继续）: %s", getattr(node, "__name__", "node"), exc)
+        ts = int(event.get("ts") or now_ms())
+        node_id = str(event.get("node_id") or "")
+        scene = state.get("scene") or {}
+        room = scene.get("room") or None
+        text = str(state.get("transcript") or "").strip()
+        session_id = self._context_session_id(event)
+        cfg = self._grading_cfg()
+        window_ms = self._context_window_ms()
+
+        # A. 快路径落库：转写/情绪/声学标签。transcripts 表本身没有 level 列，
+        #    门户 ingest 会把它同步成实时消息（source=transcript），即“实时只负责看”。
+        emotion_label, emotion_score, emotion_detail = self._ctx_transcript_emotion(state)
+        try:
+            self.db.add_transcript(
+                node_id=node_id,
+                ts=ts,
+                text=text,
+                emotion_label=emotion_label,
+                emotion_score=emotion_score,
+                emotion_detail=emotion_detail,
+            )
+        except Exception as exc:
+            logger.warning("快路径转写落库失败: %s", exc)
+
+        signals = list(getattr(cfg, "hard_signals", []) or [])
+        hard_terms = grading_context.match_hard_signals(text, signals)
+        # 边缘 KWS 单路命中（ASR 未印证）也要进硬信号快通道：
+        # 实测 7 条 L1 摘要写"我不行了"，但转写文本不含该词（edge KWS only）。
+        trigger = str(event.get("trigger") or "").strip()
+        if trigger and trigger in signals and trigger not in hard_terms:
+            hard_terms.append(trigger)
+        for item in (event.get("keyword_hits") or []):
+            word = str((item or {}).get("word") or "").strip() if isinstance(item, dict) else ""
+            if word in signals and word not in hard_terms:
+                hard_terms.append(word)
+        # 声学证据：优先中心/边缘的 AED 明细；只有边缘 acoustic 事件时用 trigger+score 兜底
+        acoustic_events = [
+            item for item in (event.get("aed") or []) if isinstance(item, dict)
+        ]
+        if not acoustic_events and str(event.get("type") or "") == "acoustic" and trigger:
+            acoustic_events = [{"event": trigger, "conf": _safe_float(event.get("score"))}]
+        acoustic_hit = any(_safe_float(item.get("conf")) >= 0.5 for item in acoustic_events)
+        acoustic_strong = any(
+            str(item.get("event") or "") in grading.STRONG_AED_EVENTS
+            and _safe_float(item.get("conf")) >= 0.5
+            for item in acoustic_events
+        )
+        keyword_hits = list(state.get("keyword_hits") or [])
+        baseline = state.get("baseline_assessment") or {}
+        baseline_hit = _baseline_hit(baseline)
+        recent_texts = self._ctx_recent_texts(session_id, limit=5)
+        slang_matches = self._ctx_match_slang(text, ts, room, recent_texts)
+
+        entry = {
+            "ts": ts,
+            "text": text,
+            "node_id": node_id,
+            "room": room,
+            "event_id": str(event.get("event_id") or ""),
+            "audio_ref": str((event.get("audio") or {}).get("clip_ref") or audio_path or ""),
+            "keyword_hits": keyword_hits[:6],
+            "hard_terms": hard_terms,
+            "acoustic_hit": acoustic_hit,
+            "acoustic_strong": acoustic_strong,
+            "acoustic_events": acoustic_events[:5],
+            "slang_matches": slang_matches,
+            "baseline_hit": baseline_hit,
+            "baseline": (
+                {
+                    "label": baseline.get("label"),
+                    "direction": baseline.get("direction"),
+                    "deviation": baseline.get("deviation"),
+                    "level": baseline.get("level"),
+                }
+                if baseline.get("usable")
+                else None
+            ),
+            "scene": {"night": bool(scene.get("night")), "high_risk_room": bool(scene.get("high_risk_room"))},
+            "hard_clue_id": None,
+        }
+        sustained = self._ctx_record_sentence(session_id, entry, window_ms)
+
+        immediate: Optional[Dict[str, Any]] = None
+        if hard_terms:
+            # B. 硬信号快通道：立即 L1，标“即时告警，待上下文复核”，不等上下文。
+            hard_trace = {
+                "semantic": "fast_channel",
+                "semantic_label": "硬信号快通道",
+                "score": grading_context.WEIGHTS["hard_signal"],
+                "level": grading.LEVEL_L1,
+                "caps": [],
+                "applied": [
+                    {"factor": "hard_signal", "label": "硬信号", "weight": grading_context.WEIGHTS["hard_signal"]}
+                ],
+                "factors": {"hard_signal": True},
+            }
+            immediate = self._persist_context_clue(
+                ts=ts,
+                node_id=node_id,
+                room=room,
+                level=grading.LEVEL_L1,
+                score=grading_context.WEIGHTS["hard_signal"],
+                trace=hard_trace,
+                semantic="fast_channel",
+                risk_dir=grading_context.risk_dir_for_hard_terms(hard_terms),
+                reason="命中硬信号「%s」" % "、".join(hard_terms),
+                text=text,
+                context_refs=[{"role": "current", "ts": ts, "text": text[:300]}],
+                session_id=session_id,
+                event_id=entry["event_id"],
+                audio_ref=entry["audio_ref"],
+                hard_terms=hard_terms,
+                keyword_hits=keyword_hits,
+                acoustic_events=acoustic_events,
+                slang_matches=slang_matches,
+                sustained_emotion=sustained,
+                fast_channel=True,
+            )
+            if immediate is not None:
+                entry["hard_clue_id"] = immediate.get("clue_id")
+                with self._ctx_lock:
+                    session = self._ctx_session_locked(session_id)
+                    # 快通道 L1 已出线索：同会话冷却从现在起算，避免慢路径 60s 内再出一条。
+                    session["last_emit_ms"] = int(time.time() * 1000)
+                    for item in session.get("entries") or []:
+                        if int(item.get("ts") or 0) == ts and str(item.get("text") or "") == text:
+                            item["hard_clue_id"] = entry["hard_clue_id"]
+
+        candidate = bool(hard_terms or keyword_hits or acoustic_hit or sustained or slang_matches)
+        if candidate:
+            with self._ctx_lock:
+                session = self._ctx_session_locked(session_id)
+                session["candidates"] = (
+                    list(session.get("candidates") or []) + [dict(entry)]
+                )[-20:]
+            elapsed_ms = max(0, now_ms() - ts)
+            delay_s = max(0.0, (window_ms - elapsed_ms) / 1000.0)
+            self._schedule_context_finalize(session_id, delay_s)
+        logger.info(
+            "快路径完成 session=%s text=%r candidate=%s hard=%s cost=%.3fs",
+            session_id, _clip_text(text, 20), candidate, hard_terms, time.time() - started,
+        )
+        return immediate
+
+    def _schedule_context_finalize(self, session_id: str, delay_s: float) -> None:
+        """安排慢路径 finalize；同一会话已有待执行定时器时不重复排队（窗口合并）。"""
+        with self._ctx_lock:
+            session = self._ctx_session_locked(session_id)
+            if session.get("timer") is not None:
+                return
+            timer = threading.Timer(
+                max(0.0, float(delay_s)), self._finalize_context, args=(session_id,)
+            )
+            timer.daemon = True  # 进程退出不等待慢路径，避免阻塞服务停止
+            session["timer"] = timer
+        timer.start()
+
+    # -- 慢路径：上下文窗口 + 语义审查 + 打分/封顶 + 落库 --
+
+    @staticmethod
+    def _ensure_current_entry(
+        entries: List[Dict[str, Any]], ts: int, text: str
+    ) -> List[Dict[str, Any]]:
+        """确保当前句在上下文里（转写落库失败/被清理时用目标句补位）。"""
+        if not text:
+            return entries
+        for item in entries:
+            if str(item.get("text") or "") == text:
+                return entries
+        current = {"ts": int(ts), "text": text}
+        for index, item in enumerate(entries):
+            item_ts = item.get("ts")
+            if item_ts is not None and int(item_ts) > int(ts):
+                return list(entries[:index]) + [current] + list(entries[index:])
+        return list(entries) + [current]
+
+    @staticmethod
+    def _context_time_text(ts: int) -> str:
+        try:
+            moment = datetime.fromtimestamp(int(ts) / 1000.0)
+        except (ValueError, OSError, OverflowError):
+            return ""
+        weekday = "一二三四五六日"[moment.weekday()]
+        return moment.strftime("%Y-%m-%d %H:%M:%S") + " 周" + weekday
+
+    def _context_semantic_review(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """调一次 LLM 做带上下文的语义审查；失败降级为 uncertain/unavailable。"""
+        # 只复用 reviewer_a 的“语义审核员”角色设定；旧的 support/oppose/abstain
+        # fewshot 输出结构与本 prompt 的 semantic 枚举冲突，v3 示例内置于 grading_context。
+        prompt = grading_context.build_context_review_prompt(
+            payload, persona=REVIEWER_PERSONAS.get("reviewer_a", "")
+        )
+        try:
+            data = self.llm.chat_json(
+                [{"role": "user", "content": prompt}],
+                schema_hint=grading_context.CONTEXT_SCHEMA_HINT,
+            )
+        except LLMNotReady as exc:
+            return {
+                "semantic": grading_context.SEMANTIC_UNAVAILABLE,
+                "risk_dir": "none",
+                "level_hint": None,
+                "reason": "LLM 不可用：%s" % _clip_text(exc, 60),
+                "available": False,
+            }
+        except LLMError as exc:
+            return {
+                "semantic": grading_context.SEMANTIC_UNAVAILABLE,
+                "risk_dir": "none",
+                "level_hint": None,
+                "reason": "LLM 调用失败：%s" % _clip_text(exc, 60),
+                "available": False,
+            }
+        except Exception as exc:  # 任何异常都不阻断慢路径（最多按不可用封顶 L3）
+            return {
+                "semantic": grading_context.SEMANTIC_UNAVAILABLE,
+                "risk_dir": "none",
+                "level_hint": None,
+                "reason": "LLM 异常：%s" % _clip_text(exc, 60),
+                "available": False,
+            }
+        if not isinstance(data, dict):
+            data = {}
+        return {
+            "semantic": grading_context.normalize_semantic(data.get("semantic")),
+            "risk_dir": _normalize_risk_dir(data.get("risk_dir")),
+            "level_hint": data.get("level_hint"),
+            "reason": _clip_text(data.get("reason"), 120) or "未给出理由",
+            "available": True,
+        }
+
+    def _resolve_context_risk_dir(
+        self, review: Dict[str, Any], entry: Dict[str, Any]
+    ) -> str:
+        risk_dir = _normalize_risk_dir((review or {}).get("risk_dir"))
+        if risk_dir != "none":
+            return risk_dir
+        risk_dir = grading_context.risk_dir_for_hard_terms(entry.get("hard_terms"))
+        if risk_dir != "none":
+            return risk_dir
+        for hit in entry.get("keyword_hits") or []:
+            if not isinstance(hit, dict):
+                continue
+            category = str(hit.get("category") or "")
+            if category in ("suicide", "self_harm", "assault"):
+                return category
+        return "none"
+
+    def _record_context_review(
+        self,
+        session_id: str,
+        entry: Dict[str, Any],
+        review: Optional[Dict[str, Any]] = None,
+        level: Optional[int] = None,
+        score: Optional[int] = None,
+        suggestion: str = "",
+    ) -> None:
+        """记录慢路径复核结论（含对硬信号 L1 的“建议降级/关闭”）；不自动改历史线索。"""
+        record = {
+            "ts": int(entry.get("ts") or now_ms()),
+            "hard_clue_id": entry.get("hard_clue_id"),
+            "semantic": (review or {}).get("semantic"),
+            "reason": (review or {}).get("reason"),
+            "level": level,
+            "score": score,
+            "suggestion": suggestion,
+            "recorded_at": now_ms(),
+        }
+        with self._ctx_lock:
+            session = self._ctx_session_locked(session_id)
+            reviews = list(session.get("reviews") or [])
+            reviews.append(record)
+            session["reviews"] = reviews[-50:]
+        logger.info(
+            "上下文复核记录 session=%s clue=%s semantic=%s level=%s score=%s suggestion=%s",
+            session_id,
+            record["hard_clue_id"],
+            record["semantic"],
+            level,
+            score,
+            suggestion,
+        )
+
+    def _finalize_context(self, session_id: str) -> None:
+        """慢路径 finalize（由 threading.Timer 后台线程调用）。
+
+        一个窗口内可能有多条候选句：按时间顺序逐条处理（每条一次上下文 LLM），
+        同一会话的冷却/去重由 _finalize_candidate 内的 last_emit_ms 控制。
+        """
+        moment = time.time()
+        with self._ctx_lock:
+            session = self._ctx_sessions.get(session_id)
+            if session is None:
+                return
+            session["timer"] = None
+            session["last_seen"] = moment
+            candidates = list(session.get("candidates") or [])
+            session["candidates"] = []
+            entries = [dict(item) for item in (session.get("entries") or [])]
+            emotion_hits = list(session.get("emotion_hits") or [])
+            last_emit_ms = int(session.get("last_emit_ms") or 0)
+        if not candidates:
+            return
+        for target in candidates[-5:]:  # 单窗口最多处理 5 条候选，防异常暴涨拖垮 LLM
+            try:
+                last_emit_ms = self._finalize_candidate(
+                    session_id, target, entries, emotion_hits, last_emit_ms
+                )
+            except Exception:  # 单条候选失败不影响后续候选与主服务
+                logger.exception(
+                    "慢路径候选处理失败 session=%s ts=%s", session_id, target.get("ts")
+                )
+
+    def _finalize_candidate(
+        self,
+        session_id: str,
+        target: Dict[str, Any],
+        entries: List[Dict[str, Any]],
+        emotion_hits: List[Any],
+        last_emit_ms: int,
+    ) -> int:
+        """处理一条候选句；返回更新后的“上次出线索时间”（冷却用）。"""
+        moment = time.time()
+        now_value = int(moment * 1000)
+        window_ms = self._context_window_ms()
+        ts = int(target.get("ts") or now_value)
+        node_id = str(target.get("node_id") or "")
+        text = str(target.get("text") or "")
+        room = target.get("room")
+        cfg = self._grading_cfg()
+        prev_n = max(0, int(getattr(cfg, "context_prev", 2) or 2))
+        next_n = max(0, int(getattr(cfg, "context_next", 2) or 2))
+
+        # C. 取上下文：DB 窗口转写（新的在前）+ 内存缓冲补 ts；缺当前句时补位。
+        rows: List[Any] = []
+        try:
+            rows = list(self.db.list_transcript_texts_since(node_id, ts - window_ms, 200) or [])
+        except Exception as exc:
+            logger.warning("上下文转写查询失败（用内存缓冲兜底）: %s", exc)
+        if rows:
+            ordered = grading_context.order_context_entries(
+                grading_context.normalize_context_rows(rows)
+            )
+        else:
+            ordered = sorted(
+                [
+                    {"ts": item.get("ts"), "text": str(item.get("text") or "")}
+                    for item in entries
+                    if item.get("text")
+                ],
+                key=lambda item: int(item.get("ts") or 0),
+            )
+        ts_by_text = {
+            str(item.get("text") or ""): item.get("ts")
+            for item in entries
+            if item.get("ts") is not None
+        }
+        for item in ordered:
+            if item.get("ts") is None:
+                item["ts"] = ts_by_text.get(str(item.get("text") or ""))
+        ordered = self._ensure_current_entry(ordered, ts, text)
+        selected = grading_context.select_context_ordered(
+            ordered, ts, text, prev_n, next_n
+        )
+        context_refs = grading_context.build_context_refs(selected)
+        if not context_refs and text:
+            context_refs = [{"role": "current", "ts": ts, "text": text[:300]}]
+
+        payload = {
+            "transcript": text,
+            "ts": ts,
+            "event_time": self._context_time_text(ts),
+            "room": room or "",
+            "context_prev": [
+                {"ts": item.get("ts"), "text": str(item.get("text") or "")[:200]}
+                for item in (selected.get("prev") or [])
+            ],
+            "context_next": [
+                {"ts": item.get("ts"), "text": str(item.get("text") or "")[:200]}
+                for item in (selected.get("next") or [])
+            ],
+            "hard_terms": list(target.get("hard_terms") or []),
+            "keyword_hits": [
+                str(item.get("word") or "")
+                for item in (target.get("keyword_hits") or [])
+                if isinstance(item, dict)
+            ][:6],
+            "acoustic_events": list(target.get("acoustic_events") or []),
+            "baseline": target.get("baseline"),
+            "slang": [
+                str(item.get("term") or "")
+                for item in (target.get("slang_matches") or [])
+                if isinstance(item, dict)
+            ][:5],
+        }
+        review = self._context_semantic_review(payload)
+        semantic = review.get("semantic") or grading_context.SEMANTIC_UNCERTAIN
+        sustained = grading_context.sustained_emotion_hit(emotion_hits, ts, window_ms)
+        scene = target.get("scene") or {}
+        factors = {
+            "semantic": semantic,
+            "hard_signal": bool(target.get("hard_terms")),
+            "acoustic": bool(target.get("acoustic_hit")),
+            "acoustic_strong": bool(target.get("acoustic_strong")),
+            "sustained_emotion": sustained,
+            "soft_word": bool(target.get("keyword_hits")),
+            "slang": bool(target.get("slang_matches")),
+            "llm_available": bool(review.get("available", True)),
+            # 时间/季节只作语境，score_and_level 只把它记进 trace，不改分（§6）
+            "time_context": self._context_time_text(ts),
+            "night": bool(scene.get("night")),
+            "room": room or "",
+        }
+        level, score, caps, trace = grading_context.score_and_level(factors)
+        risk_dir = self._resolve_context_risk_dir(review, target)
+        review_reason = str(review.get("reason") or "")
+
+        # 硬信号快通道已出过 L1：慢路径只记录复核结论（可降级/关闭），不改历史线索。
+        if target.get("hard_clue_id"):
+            if level is None:
+                suggestion = "上下文复核为「%s」，建议人工关闭该快通道线索" % grading_context.semantic_label(semantic)
+            elif int(level) > 1:
+                suggestion = "上下文复核为「%s」，建议人工将该 L1 降为 L%d" % (
+                    grading_context.semantic_label(semantic), int(level)
+                )
+            else:
+                suggestion = "上下文复核维持 L1（%s）" % grading_context.semantic_label(semantic)
+            self._record_context_review(
+                session_id, target, review=review, level=level, score=score, suggestion=suggestion
+            )
+            return last_emit_ms
+
+        if level is None:
+            self._record_context_review(
+                session_id,
+                target,
+                review=review,
+                level=None,
+                score=score,
+                suggestion="未达出线索门槛（%d 分），仅保留实时消息" % int(score),
+            )
+            return last_emit_ms
+
+        # 同会话去重/冷却：30~60s 内只出一条慢路径线索（简化实现：时间戳冷却，不查库）。
+        cooldown_ms = max(0, int(getattr(cfg, "context_cooldown_s", 45) or 45)) * 1000
+        if cooldown_ms and last_emit_ms and now_value - last_emit_ms < cooldown_ms:
+            self._record_context_review(
+                session_id,
+                target,
+                review=review,
+                level=level,
+                score=score,
+                suggestion="同会话 %d 秒冷却中，本轮不重复出线索" % int(cooldown_ms / 1000),
+            )
+            return last_emit_ms
+
+        clue = self._persist_context_clue(
+            ts=ts,
+            node_id=node_id,
+            room=room,
+            level=level,
+            score=score,
+            trace=trace,
+            semantic=semantic,
+            risk_dir=risk_dir,
+            reason=review_reason,
+            text=text,
+            context_refs=context_refs,
+            session_id=session_id,
+            event_id=str(target.get("event_id") or ""),
+            audio_ref=str(target.get("audio_ref") or ""),
+            hard_terms=list(target.get("hard_terms") or []),
+            keyword_hits=list(target.get("keyword_hits") or []),
+            acoustic_events=list(target.get("acoustic_events") or []),
+            slang_matches=list(target.get("slang_matches") or []),
+            sustained_emotion=sustained,
+            caps=caps,
+        )
+        with self._ctx_lock:
+            session = self._ctx_session_locked(session_id)
+            session["last_emit_ms"] = now_value
+        if clue is not None:
+            logger.info(
+                "慢路径出线索 clue=%s level=%s score=%s semantic=%s caps=%s",
+                clue.get("clue_id"), level, score, semantic, caps,
+            )
+        return now_value
+
+    # -- 线索落库（快慢路径共用；不写三员投票，写 context_refs/grade_status/session_id/demo） --
+
+    def _persist_context_clue(
+        self,
+        *,
+        ts: int,
+        node_id: str,
+        room: Optional[str],
+        level: int,
+        score: int,
+        trace: Dict[str, Any],
+        semantic: str,
+        risk_dir: str,
+        reason: str,
+        text: str,
+        context_refs: List[Dict[str, Any]],
+        session_id: str,
+        event_id: str = "",
+        audio_ref: str = "",
+        hard_terms: Optional[List[str]] = None,
+        keyword_hits: Optional[List[Dict[str, Any]]] = None,
+        acoustic_events: Optional[List[Dict[str, Any]]] = None,
+        slang_matches: Optional[List[Dict[str, Any]]] = None,
+        sustained_emotion: bool = False,
+        caps: Optional[List[str]] = None,
+        fast_channel: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        caps = list(caps or [])
+        hard_terms = list(hard_terms or [])
+        keyword_hits = list(keyword_hits or [])
+        acoustic_events = list(acoustic_events or [])
+        slang_matches = list(slang_matches or [])
+        audio_seg = str(audio_ref or "")
+        evidence: List[Dict[str, Any]] = []
+
+        def add(modality: str, etype: str, proposition: str, reliability: float) -> None:
+            evidence.append(
+                {
+                    "eid": "E-" + uuid.uuid4().hex[:12],
+                    "modality": modality,
+                    "etype": etype,
+                    "proposition": proposition,
+                    "reliability": max(0.0, min(1.0, round(float(reliability), 3))),
+                    "raw_ref": {"audio_seg": audio_seg, "video_seg": None},
+                }
+            )
+
+        if text:
+            add("text", "transcript", "整句转写：「%s」" % text[:300], 0.9)
+        if fast_channel:
+            add(
+                "text",
+                "keyword",
+                "命中硬信号「%s」：快通道即时 L1，待上下文复核（复核可降级或关闭）。"
+                % ("、".join(hard_terms) or "硬信号"),
+                0.95,
+            )
+            add(
+                "context",
+                "context_trace",
+                "快通道证据分 %d/100（硬信号 25）；语境与语义等待慢路径复核。" % int(score),
+                0.6,
+            )
+            chair_summary = "即时告警，待上下文复核。命中硬信号「%s」。" % (
+                "、".join(hard_terms) or "硬信号"
+            )
+        else:
+            if reason:
+                add(
+                    "context",
+                    "semantic",
+                    "上下文语义判定为「%s」：%s" % (
+                        grading_context.semantic_label(semantic), reason
+                    ),
+                    0.8,
+                )
+            if context_refs:
+                add(
+                    "context",
+                    "context",
+                    "上下文共 %d 句（前 %d / 后 %d），已随线索留存，可定位复核。"
+                    % (
+                        len(context_refs),
+                        sum(1 for item in context_refs if item.get("role") == "prev"),
+                        sum(1 for item in context_refs if item.get("role") == "next"),
+                    ),
+                    0.6,
+                )
+            if hard_terms:
+                add(
+                    "text",
+                    "keyword",
+                    "命中硬信号「%s」，属于强证据（上下文复核仍可降级）。"
+                    % "、".join(hard_terms),
+                    0.95,
+                )
+            for hit in keyword_hits[:2]:
+                if isinstance(hit, dict):
+                    add(
+                        "text",
+                        "keyword",
+                        "转写命中软风险词「%s」，作为弱证据旁证。" % str(hit.get("word") or ""),
+                        0.55,
+                    )
+            for item in acoustic_events[:3]:
+                if isinstance(item, dict) and _safe_float(item.get("conf")) >= 0.5:
+                    add(
+                        "acoustic",
+                        str(item.get("event") or "acoustic"),
+                        "声学事件识别为 %s，置信度 %.2f，作为客观行为证据。"
+                        % (str(item.get("event") or ""), _safe_float(item.get("conf"))),
+                        _safe_float(item.get("conf")),
+                    )
+            if sustained_emotion:
+                add(
+                    "acoustic",
+                    "baseline_deviation",
+                    "窗口内连续出现声学偏离（>=2 次），按持续情绪证据计入 10 分。",
+                    0.5,
+                )
+            for match in slang_matches[:2]:
+                if isinstance(match, dict):
+                    add(
+                        "text",
+                        "slang",
+                        "命中疑似黑话「%s」，含义「%s」，作为领域先验弱证据。"
+                        % (str(match.get("term") or ""), str(match.get("note") or match.get("meaning") or "")[:60]),
+                        0.6,
+                    )
+            applied = " + ".join(
+                "%s%d" % (str(item.get("label") or ""), int(item.get("weight") or 0))
+                for item in (trace.get("applied") or [])
+            )
+            add(
+                "context",
+                "context_trace",
+                "证据分 %d/100（%s）；封顶：%s；等级：L%d。"
+                % (int(score), applied or "无加权证据", "、".join(caps) or "无", int(level)),
+                0.7,
+            )
+            chair_summary = grading_context.summarize(level, score, caps, trace)
+
+        confidence = (
+            grading.CONFIDENCE_HIGH if int(level) == grading.LEVEL_L1
+            else grading.CONFIDENCE_MEDIUM if int(level) == grading.LEVEL_L2
+            else grading.CONFIDENCE_LOW
+        )
+        risk_bearing = 1 if (int(level) <= grading.LEVEL_L2 or semantic == grading_context.SEMANTIC_REAL_RISK) else 0
+        clue = {
+            "clue_id": None,
+            "ts": int(ts),
+            "node_id": node_id,
+            "room": room,
+            "risk_dir": risk_dir,
+            "confidence": confidence,
+            "level": int(level),
+            "status": "new",
+            "suggested_action": grading.build_suggested_action(int(level), risk_dir),
+            "is_conclusion": False,
+            "model_tag": self.model_tag,
+            "chair_summary": chair_summary,
+            "round": 1,
+            "event_ids": [event_id] if event_id else [],
+            "risk_bearing": risk_bearing,
+            "demo_score": 0,
+            "demo_kw1": 0,
+            "demo_kw2": 0,
+            "demo_emo": 0,
+            "context_refs": context_refs,
+            "audio_ref": audio_ref or None,
+            "grade_status": "待复核",
+            "session_id": session_id,
+            "demo": self._demo_flag(),
+        }
+        try:
+            stored = self.db.create_clue(clue, evidence[:12], [])
+        except Exception as exc:
+            logger.warning("上下文线索落库失败: %s", exc)
+            return None
+        if stored is not None:
+            stored["is_conclusion"] = False
+            self._dispatch_push(stored)
+        return stored
+
     # ---------- 对外入口 ----------
 
     def run(
@@ -2183,6 +3073,10 @@ class CenterPipeline:
         audio_path: Optional[str] = None,
     ) -> Dict[str, Any]:
         """执行一次完整研判并落库，返回 api-contract §5 线索结构。"""
+        # 判级 v3 分流：context 模式走快慢路径（快路径立即返回，慢路径后台 finalize）；
+        # 其它模式（默认 per_utterance）行为与本改造前完全一致。
+        if self.grading_mode() == "context":
+            return self._run_context(event, transcript, audio_path)
         with self._run_lock:
             started = time.time()
             initial = self._prepare(event, transcript, audio_path)

@@ -58,7 +58,13 @@ CREATE TABLE clues (
   demo_emo         INTEGER NOT NULL DEFAULT 0,  -- 本条情绪分（2 的倍数，已做阈值/去重）
   reviewed_by      TEXT,
   reviewed_at      INTEGER,
-  created_at       INTEGER NOT NULL
+  created_at       INTEGER NOT NULL,
+  -- 判级 v3：上下文/音频/复核状态/会话/演示标记（旧库由 ALTER 补列）
+  context_refs     TEXT,
+  audio_ref        TEXT,
+  grade_status     TEXT,
+  session_id       TEXT,
+  demo             INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_clues_ts ON clues(ts DESC);
 CREATE INDEX idx_clues_level ON clues(level, status);
@@ -299,7 +305,10 @@ CREATE TABLE IF NOT EXISTS clues (
   event_ids TEXT NOT NULL, review_result TEXT, risk_bearing INTEGER NOT NULL DEFAULT 0,
   demo_score INTEGER NOT NULL DEFAULT 0, demo_kw1 INTEGER NOT NULL DEFAULT 0,
   demo_kw2 INTEGER NOT NULL DEFAULT 0, demo_emo INTEGER NOT NULL DEFAULT 0,
-  reviewed_by TEXT, reviewed_at BIGINT, created_at BIGINT NOT NULL
+  reviewed_by TEXT, reviewed_at BIGINT, created_at BIGINT NOT NULL,
+  -- 判级 v3：上下文/音频/复核状态/会话/演示标记
+  context_refs JSONB, audio_ref TEXT, grade_status TEXT, session_id TEXT,
+  demo INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_clues_ts ON clues(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_clues_level ON clues(level, status);
@@ -573,6 +582,16 @@ class Database:
                                 conn.execute(
                                     "ALTER TABLE clues ADD COLUMN %s INTEGER NOT NULL DEFAULT 0" % col
                                 )
+                        # v11（判级 v3）：上下文/音频/复核状态/会话/演示标记
+                        for col, ddl in (
+                            ("context_refs", "TEXT"),
+                            ("audio_ref", "TEXT"),
+                            ("grade_status", "TEXT"),
+                            ("session_id", "TEXT"),
+                            ("demo", "INTEGER NOT NULL DEFAULT 0"),
+                        ):
+                            if col not in clue_columns:
+                                conn.execute("ALTER TABLE clues ADD COLUMN %s %s" % (col, ddl))
                         # v10：transcripts 增加 emotion_detail（旧库补列）
                         transcript_columns = {
                             row[1] for row in conn.execute("PRAGMA table_info(transcripts)")
@@ -617,6 +636,17 @@ class Database:
             raw.execute("SET search_path TO %s, public" % self.schema)
             for statement in [s.strip() for s in PG_SCHEMA_SQL.split(";") if s.strip()]:
                 raw.execute(statement)
+            # v11（判级 v3）旧库补列（幂等）
+            for col, ddl in (
+                ("context_refs", "JSONB"),
+                ("audio_ref", "TEXT"),
+                ("grade_status", "TEXT"),
+                ("session_id", "TEXT"),
+                ("demo", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                raw.execute(
+                    "ALTER TABLE clues ADD COLUMN IF NOT EXISTS %s %s" % (col, ddl)
+                )
             row = raw.execute(
                 "SELECT value FROM schema_meta WHERE key = 'schema_version'"
             ).fetchone()
@@ -997,8 +1027,9 @@ class Database:
                     suggested_action, is_conclusion, model_tag, chair_summary, round,
                     event_ids, review_result, risk_bearing, demo_score,
                     demo_kw1, demo_kw2, demo_emo, reviewed_by,
-                    reviewed_at, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    reviewed_at, created_at,
+                    context_refs, audio_ref, grade_status, session_id, demo)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     clue_id,
                     int(clue.get("ts", created_at)),
@@ -1023,6 +1054,11 @@ class Database:
                     clue.get("reviewed_by"),
                     clue.get("reviewed_at"),
                     created_at,
+                    _json_dump(clue.get("context_refs")) if clue.get("context_refs") is not None else None,
+                    clue.get("audio_ref"),
+                    clue.get("grade_status"),
+                    clue.get("session_id"),
+                    1 if clue.get("demo") else 0,
                 ),
             )
             for item in evidence:
@@ -1180,6 +1216,9 @@ class Database:
         else:
             clue.pop("event_ids", None)
         clue["round"] = int(clue.get("round", 1))
+        clue["context_refs"] = _json_load(clue.get("context_refs"), None)
+        clue["demo"] = bool(int(clue.get("demo") or 0))
+        clue["grade_status"] = clue.get("grade_status") or "pending"
 
         evidence_rows = conn.execute(
             "SELECT * FROM evidence WHERE clue_id=? ORDER BY created_at, eid", (clue_id,)

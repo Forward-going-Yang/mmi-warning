@@ -1,7 +1,7 @@
 import { Table } from "antd";
 import type { TableColumnsType } from "antd";
 import type { StaffBrief } from "@wscf/shared";
-import { genderLabel, staffRoleLabel } from "../lib/labels";
+import { genderLabel, maskPhone, staffRoleLabel } from "../lib/labels";
 import { AreaChips, PersonCell } from "./badges";
 import { emptyLocale } from "./EmptyState";
 
@@ -36,14 +36,14 @@ export function StaffTable({ staff, loading = false, size = "middle", emptyText,
       title: "电话",
       dataIndex: "phone",
       width: 140,
-      render: (value: string | null) => (value ? <span className="mono">{value}</span> : <span className="muted">-</span>),
+      render: (value: string | null) => (value ? <span className="mono">{maskPhone(value)}</span> : <span className="muted">-</span>),
     },
     {
       title: "管理监区",
       dataIndex: "areas",
       render: (value: StaffBrief["areas"]) => <AreaChips areas={value} />,
     },
-    { title: "犯人", dataIndex: "inmate_count", width: 80, align: "right" },
+    { title: "罪犯", dataIndex: "inmate_count", width: 80, align: "right" },
     {
       title: "设备",
       dataIndex: "device_count",

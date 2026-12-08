@@ -60,7 +60,7 @@ export function DeviationBadge({
 }
 
 export function OnlineBadge({ online }: { online: boolean }) {
-  const color = online ? "#3ddc97" : "#ff5d5d";
+  const color = online ? "#2fbf8f" : "#e5544b";
   return (
     <span
       className="status-pill"
@@ -75,8 +75,8 @@ export function OnlineBadge({ online }: { online: boolean }) {
 export function DeviceStatusBadge({ status, online }: { status: string | null | undefined; online: boolean }) {
   if (status === "maintenance") {
     return (
-      <span className="status-pill" style={{ color: "#f5b83d", borderColor: "#f5b83d55", background: "#f5b83d12" }}>
-        <span className="dot" style={{ background: "#f5b83d" }} />
+      <span className="status-pill" style={{ color: "#e8a33d", borderColor: "#e8a33d55", background: "#e8a33d12" }}>
+        <span className="dot" style={{ background: "#e8a33d" }} />
         维护中
       </span>
     );

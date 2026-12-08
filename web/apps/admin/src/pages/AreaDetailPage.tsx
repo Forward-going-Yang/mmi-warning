@@ -60,13 +60,13 @@ export function AreaDetailPage() {
     { key: "building", label: "楼栋", children: area.building || "-" },
     { key: "floor", label: "楼层", children: area.floor || "-" },
     { key: "capacity", label: "容量", children: area.capacity === null ? "-" : area.capacity + " 人" },
-    { key: "inmates", label: "在押犯人", children: area.inmate_count + " 人" },
+    { key: "inmates", label: "在押人员", children: area.inmate_count + " 人" },
     {
       key: "devices",
       label: "设备",
       children: area.device_count + " 台 · 在线 " + area.online_device_count + " 台",
     },
-    { key: "staff", label: "狱警", children: area.staff_count + " 人" },
+    { key: "staff", label: "民警", children: area.staff_count + " 人" },
     {
       key: "unread",
       label: "未读消息",
@@ -85,7 +85,7 @@ export function AreaDetailPage() {
       key: "inmates",
       label: (
         <span>
-          <UserOutlined /> 犯人 <span className="muted">({detail.inmates.length})</span>
+          <UserOutlined /> 罪犯 <span className="muted">({detail.inmates.length})</span>
         </span>
       ),
       children: (
@@ -94,7 +94,7 @@ export function AreaDetailPage() {
           size="small"
           showSentence
           expandDevices
-          emptyText="该监区暂无在押犯人"
+          emptyText="该监区暂无在押人员"
         />
       ),
     },
@@ -119,7 +119,7 @@ export function AreaDetailPage() {
       key: "staff",
       label: (
         <span>
-          <TeamOutlined /> 狱警 <span className="muted">({detail.staff.length})</span>
+          <TeamOutlined /> 民警 <span className="muted">({detail.staff.length})</span>
         </span>
       ),
       children: (
@@ -127,7 +127,7 @@ export function AreaDetailPage() {
           staff={detail.staff}
           size="small"
           showAction
-          emptyText="该监区暂无狱警"
+          emptyText="该监区暂无民警"
           onRowClick={(staff) => navigate("/manage/staff/" + encodeURIComponent(staff.staff_id))}
         />
       ),
@@ -150,7 +150,7 @@ export function AreaDetailPage() {
             <span>{[area.building, area.floor].filter(Boolean).join(" · ") || "位置未录入"}</span>
             <span>在押 {area.inmate_count} / 容量 {area.capacity ?? "-"}</span>
             <span>设备 {area.device_count} 台（在线 {area.online_device_count}）</span>
-            <span>狱警 {area.staff_count} 人</span>
+            <span>民警 {area.staff_count} 人</span>
           </>
         }
         extra={

@@ -65,16 +65,16 @@ const DEVIATION_META: Record<string, Omit<DeviationMeta, "label">> = {
   },
   低落: {
     key: "low",
-    color: "#4da3ff",
-    bg: "rgba(77, 163, 255, 0.12)",
-    border: "rgba(77, 163, 255, 0.42)",
+    color: "#3f8cff",
+    bg: "rgba(63, 140, 255, 0.12)",
+    border: "rgba(63, 140, 255, 0.42)",
     hint: "相对个人正常水平偏低，可能低落 / 抑制（仅供参考，需人工复核）",
   },
   正常: {
     key: "normal",
-    color: "#3ddc97",
-    bg: "rgba(61, 220, 151, 0.1)",
-    border: "rgba(61, 220, 151, 0.35)",
+    color: "#2fbf8f",
+    bg: "rgba(47, 191, 143, 0.1)",
+    border: "rgba(47, 191, 143, 0.35)",
     hint: "接近个人正常水平（仅供参考，需人工复核）",
   },
 };
@@ -113,4 +113,29 @@ export function sentenceText(start: string | null | undefined, end: string | nul
 export function joinRoom(room: string | null | undefined, bed: string | null | undefined): string {
   const parts = [room, bed].filter((item): item is string => Boolean(item));
   return parts.length > 0 ? parts.join(" · ") : "-";
+}
+
+/** 基线质量三档（与后端 baseline_quality / quality 驼峰取值一致）：ok 良好 / insufficient 样本不足 / 空 未建立。 */
+export function qualityLabel(quality: string | null | undefined): string {
+  switch (quality) {
+    case "ok":
+      return "良好";
+    case "insufficient":
+      return "样本不足";
+    case "":
+    case "empty":
+      return "未建立";
+    case "good":
+      return "良好";
+    default:
+      return quality || "未建立";
+  }
+}
+
+/** 手机号脱敏：138****0101；非 11 位手机号原样返回。 */
+export function maskPhone(phone: string | null | undefined): string {
+  if (!phone) return "-";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 11) return digits.slice(0, 3) + "****" + digits.slice(7);
+  return phone;
 }

@@ -49,19 +49,19 @@ export function InmateListPage() {
   const removeMutation = useMutation({
     mutationFn: (inmate: InmateWithDevices) => deleteInmate(inmate.inmate_id),
     onSuccess: (_result, inmate) => {
-      message.success("已删除犯人「" + inmate.name + "」");
+      message.success("已删除罪犯「" + inmate.name + "」");
       void queryClient.invalidateQueries({ queryKey: ["inmates"] });
       void queryClient.invalidateQueries({ queryKey: ["inmate"] });
       void queryClient.invalidateQueries({ queryKey: ["areas"] });
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.code === "E_INMATE_HAS_DEVICE" || error.status === 409)) {
-        message.error("该犯人仍绑定设备，请先在设备管理解绑");
+        message.error("该罪犯仍绑定设备，请先在设备管理解绑");
         return;
       }
       message.error(
         isForbidden(error)
-          ? "当前账号为只读权限（officer 仅可查看），无法删除犯人"
+          ? "当前账号为只读权限（officer 仅可查看），无法删除罪犯"
           : errorMessage(error),
       );
     },
@@ -169,8 +169,8 @@ export function InmateListPage() {
           </Button>
           {canWrite ? (
             <Popconfirm
-              title={"删除犯人「" + record.name + "」"}
-              description="仍绑定设备的犯人无法删除，确认继续？"
+              title={"删除罪犯「" + record.name + "」"}
+              description="仍绑定设备的罪犯无法删除，确认继续？"
               okText="删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -194,22 +194,22 @@ export function InmateListPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        title="犯人管理"
+        title="罪犯管理"
         subtitle={
           <>
-            <span>共 {total} 名犯人</span>
+            <span>共 {total} 名罪犯</span>
             <span className={highRiskCount > 0 ? "danger" : ""}>高风险 {highRiskCount} 人</span>
-            <span className={unreadTotal > 0 ? "danger" : ""}>未读消息 {unreadTotal} 条</span>
+            <span className={unreadTotal > 0 ? "warn-text" : ""}>未读消息 {unreadTotal} 条</span>
             <span>点击行查看详情 / 绑定设备 / 最近消息与判断</span>
-            <span className={canWrite ? "" : "crud-readonly"}>
-              {canWrite ? "当前角色可新增 / 编辑 / 删除犯人" : "当前账号为只读权限，仅可查看"}
+            <span className={canWrite ? "muted" : "crud-readonly"}>
+              {canWrite ? "演示环境 · 预置演示数据，可读可写" : "当前账号为只读权限，仅可查看"}
             </span>
           </>
         }
         extra={
           canWrite ? (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ mode: "create", inmate: null })}>
-              新增犯人
+              新增罪犯
             </Button>
           ) : (
             <Tag>只读账号</Tag>
@@ -219,7 +219,7 @@ export function InmateListPage() {
       <div className="panel">
         <div className="panel-head">
           <span className="panel-title">
-            <UserOutlined /> 犯人列表
+            <UserOutlined /> 罪犯列表
             <span className="count">共 {total} 人</span>
           </span>
         </div>
@@ -255,7 +255,7 @@ export function InmateListPage() {
           ) : null}
         </div>
         {inmatesQuery.isError ? (
-          <ErrorAlert error={inmatesQuery.error} onRetry={() => inmatesQuery.refetch()} title="犯人列表加载失败" />
+          <ErrorAlert error={inmatesQuery.error} onRetry={() => inmatesQuery.refetch()} title="罪犯列表加载失败" />
         ) : null}
         <Table<InmateWithDevices>
           rowKey="inmate_id"
@@ -263,7 +263,7 @@ export function InmateListPage() {
           dataSource={items}
           loading={inmatesQuery.isLoading}
           pagination={false}
-          locale={emptyLocale(areaId || keyword ? "没有匹配的犯人" : "暂无犯人数据")}
+          locale={emptyLocale(areaId || keyword ? "没有匹配的罪犯" : "暂无罪犯数据")}
           scroll={{ x: canWrite ? 1120 : 1000 }}
           rowClassName="clickable-row"
           onRow={(record) => ({ onClick: () => setActiveInmateId(record.inmate_id) })}

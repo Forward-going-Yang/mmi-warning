@@ -6,7 +6,7 @@
 
 ## 0. 当前实际部署（2026-12-05 迁移后）
 
-> **数据库口径（已定）：唯一 PostgreSQL；不使用达梦（DM8）。** 旧的达梦方案与脚本已归档（docs/_archive/dm-migration-plan.md、scripts/_archive/dm/）。SQLite 为历史写库，**待 P4 移除**，最终全系统只有 1 个 PG 实例（详见 [pg-only-migration.md](pg-only-migration.md)）。
+> **数据库口径（已定）：唯一 PostgreSQL；不使用达梦（DM8）。** 旧的达梦方案与脚本已归档（docs/_archive/dm-migration-plan.md、scripts/_archive/dm/）。SQLite 为历史写库，**已于 P4 归档**，全系统只有 1 个 PG 实例（详见 [pg-only-migration.md](pg-only-migration.md)）。
 
 | 角色 | 机器 | 地址 | 跑什么 |
 |---|---|---|---|
@@ -27,6 +27,8 @@
 - 现在：**唯一 PG（.156），wscf-api 在 .142，portal/ingest/边缘在 .156**；ingest 从 `core` 增量投影到 `public`，portal 代码不改。
 - ingest 数据源切换后 portal 仍写 `public` schema（ingest 从 `core` 增量投影到 `public`，portal 代码不改）。
 - 回滚：SQLite 文件已归档，回滚需「恢复归档 + 后端改回 sqlite + 启用 .156 的 wscf-api」，详见 [pg-only-migration.md](pg-only-migration.md) §5。
+- **判级 v3（2026-12-06）**：后端已实现并部署 .142（`app/grading_context.py`、`app/slang_matcher.py`、`config/slang_terms.json` 4 条样例）；`grading.mode=per_utterance` 为默认，`context` 为可选的快慢路径上下文判级；改造前存档 tag `pre-grading-v3-2026-12-06`。
+- **portal P3/P4/P5（2026-12-06）**：大屏实时消息去等级 + 线索卡/筛选/仅新线索；边缘 `GET /v1/clips/<clip_ref>` + portal 音频代理；后台新增「演示案例」「黑话规则」两页。构建、分发与 env 见 §8。
 
 ## 1. 硬件与网络
 
@@ -194,6 +196,8 @@ python demo-inputs/scripts/run_demo.py --scene L1
 | `db.path` | `/home/xb/wscf/data/wscf.db` | SQLite 路径，**必须写绝对路径** |
 | `media.root` | `/home/xb/wscf/data/clips` | 音频切片目录，**必须写绝对路径** |
 | `grading.l1_rules` | `[button, tamper, explicit_danger]` | 硬信号规则 |
+| `grading.mode` | `per_utterance` | 判级 v3 开关：`per_utterance` 旧逐句判级；`context` 快慢路径上下文判级（可选） |
+| `grading.slang_path` | `config/slang_terms.json` | 黑话语料路径（当前 4 条样例，可热加载） |
 
 > 相对路径会按配置文件所在目录解析，容易落到 `config/data/` 下。一律写绝对路径。
 
@@ -260,3 +264,44 @@ python -m edge.main --selftest
 | 转写明显变慢 | CPU 被 bge-m3 占满 | 降低 bge-m3 常驻并发，或词库改为按需加载 |
 | 边缘 KWS 不触发 | 词表路径或采样率不符 | 确认 16kHz 单声道，检查 `keywords.txt` 编码为 UTF-8 |
 | 线索级别与预期不符 | 硬信号规则或提示词未校准 | 见 [verification.md](verification.md) 的校准步骤 |
+
+## 8. Portal 与音频回听部署（P3~P5，2026-12-06）
+
+### 8.1 前端构建（开发机）
+
+```bash
+bash scripts/portal/package_web.sh      # 产物 .deploy/web-dist.tar.gz（web-dist/{admin,screen,live}/）
+```
+
+admin = 后台 8501，screen = 大屏 8502（live 为 8503 实时监控，可选）。
+
+### 8.2 分发与生效（中心机 .156）
+
+```bash
+tar xzf ~/wscf/deploy/web-dist.tar.gz -C ~/wscf   # -> ~/wscf/web-dist/{admin,screen,live}
+sudo systemctl restart wscf-portal-admin wscf-portal-screen
+bash scripts/portal/smoke_test.sh 127.0.0.1
+```
+
+服务单元用 `WSCF_PORTAL_WEB_DIST=/home/xb/wscf/web-dist/admin|screen` 指定产物目录（`deploy/wscf-portal-*.service`）；运行期 env 读 `config/portal.env`（600，不入库）。
+
+### 8.3 音频回听 env（P4）
+
+| 变量 | 所在 | 说明 |
+|---|---|---|
+| `WSCF_EDGE_API` | portal `config/portal.env` | 边缘 API 基址；中心机与边缘同机时写 `http://127.0.0.1:8765`（`config/portal.env.example` 里的 .164 旧值已不适用） |
+| `WSCF_EDGE_CLIP_TOKEN` | 边缘 `~/.config/wscf/edge.env` 与 portal `config/portal.env` 配同一值 | 边缘未配置该变量时退回 `ingest.allow_cidrs` 白名单；portal 以 `X-Edge-Token` 透传 |
+
+- 边缘 `GET /v1/clips/<clip_ref>`：解密缓存返回 `audio/wav`，7 天保留；404 不存在/非法 ref、410 过期、403 token 不符。
+- portal `GET /api/clues/{id}/audio`：代理边缘并写 `public.audit_log`（`action=audio.play`，screen 模式 actor=screen，admin 为 police_id）。
+- 冒烟：`curl -s -o /tmp/a.wav -w '%{http_code}\n' -H "X-Edge-Token: $WSCF_EDGE_CLIP_TOKEN" http://127.0.0.1:8765/v1/clips/<clip_ref>`；或大屏点线索卡 ▶。
+
+### 8.4 判级 v3 切换与回滚
+
+```bash
+# .142 config/config.yaml：grading.mode: context（默认 per_utterance）
+sudo systemctl restart wscf-api
+# 回滚：改回 per_utterance 重启；改造前存档 tag pre-grading-v3-2026-12-06
+```
+
+> 演示用「案例回放」（`core.clues demo=1`，后台「演示案例」页），不改系统时间；黑话语料只读页读同一份 `config/slang_terms.json`。

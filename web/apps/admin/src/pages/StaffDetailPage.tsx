@@ -11,7 +11,7 @@ import { AreaChips, PersonCell } from "../components/badges";
 import { InmateTable } from "../components/InmateTable";
 import { DeviceTable } from "../components/DeviceTable";
 import { fetchStaffDetail } from "../lib/portal";
-import { genderLabel, staffRoleLabel } from "../lib/labels";
+import { genderLabel, maskPhone, staffRoleLabel } from "../lib/labels";
 
 export function StaffDetailPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -29,7 +29,7 @@ export function StaffDetailPage() {
     <Breadcrumb
       className="page-breadcrumb"
       items={[
-        { title: <Link to="/manage/staff">狱警管理</Link> },
+        { title: <Link to="/manage/staff">民警管理</Link> },
         { title: detail ? detail.name : id || "详情" },
       ]}
     />
@@ -39,7 +39,7 @@ export function StaffDetailPage() {
     return (
       <div className="page-stack">
         {breadcrumb}
-        <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="狱警详情加载失败" />
+        <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="民警详情加载失败" />
       </div>
     );
   }
@@ -64,7 +64,7 @@ export function StaffDetailPage() {
     {
       key: "phone",
       label: "电话",
-      children: detail.phone ? <span className="mono">{detail.phone}</span> : "-",
+      children: detail.phone ? <span className="mono">{maskPhone(detail.phone)}</span> : "-",
     },
     {
       key: "status",
@@ -81,7 +81,7 @@ export function StaffDetailPage() {
       label: "管理监区",
       children: <AreaChips areas={detail.areas} />,
     },
-    { key: "inmate_count", label: "管理犯人", children: detail.inmate_count + " 人" },
+    { key: "inmate_count", label: "管理罪犯", children: detail.inmate_count + " 人" },
     {
       key: "device_count",
       label: "管理设备",
@@ -103,7 +103,7 @@ export function StaffDetailPage() {
           <span className="muted mono"> · {area.code}</span>
         </span>
         <span className="collapse-meta">
-          <span className="mini-chip">犯人 {area.inmates.length}</span>
+          <span className="mini-chip">罪犯 {area.inmates.length}</span>
           <span className="mini-chip">设备 {area.inmates.reduce((sum, inmate) => sum + inmate.devices.length, 0) + area.devices.length}</span>
           <Link
             to={"/manage/areas/" + encodeURIComponent(area.area_id)}
@@ -121,7 +121,7 @@ export function StaffDetailPage() {
           inmates={area.inmates}
           size="small"
           expandDevices
-          emptyText="该监区暂无在押犯人"
+          emptyText="该监区暂无在押人员"
         />
         {area.devices.length > 0 ? (
           <div className="expand-devices">
@@ -148,7 +148,7 @@ export function StaffDetailPage() {
             <span>{staffRoleLabel(detail.role)}</span>
             <span>{detail.rank || "警衔未录入"}</span>
             <span>管理 {detail.areas.length} 个监区</span>
-            <span>犯人 {detail.inmate_count} 人</span>
+            <span>罪犯 {detail.inmate_count} 人</span>
             <span>设备 {detail.device_count} 台（在线 {detail.online_device_count}）</span>
           </>
         }
@@ -178,7 +178,7 @@ export function StaffDetailPage() {
           </span>
         </div>
         {detail.areas.length === 0 ? (
-          <EmptyState text="该狱警暂未管理监区" />
+          <EmptyState text="该民警暂未管理监区" />
         ) : (
           <Collapse
             className="area-collapse"
@@ -186,7 +186,7 @@ export function StaffDetailPage() {
             items={collapseItems}
           />
         )}
-        <div className="hint-line">展开监区可查看犯人表，点击犯人行左侧箭头可展开其绑定设备，实现「狱警 → 监区 → 犯人 → 设备」逐级下钻。</div>
+        <div className="hint-line">展开监区可查看罪犯表，点击罪犯行左侧箭头可展开其绑定设备，实现「民警 → 监区 → 罪犯 → 设备」逐级下钻。</div>
       </div>
     </div>
   );

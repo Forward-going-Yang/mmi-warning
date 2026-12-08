@@ -64,6 +64,13 @@ DEFAULTS: Dict[str, Any] = {
         # 偶数次（第 2、4… 次）忽略（不建线索，只留转写）
         "force_l3_phrases": ["我想走了"],
         "force_l3_alternate_window_s": 300,
+        # 判级 v3（默认关闭，切 context 才启用快慢路径）
+        "mode": "per_utterance",
+        "context_window_s": 60,
+        "context_prev": 2,
+        "context_next": 2,
+        "hard_signals": ["救命", "我不行了", "别打了", "捅死", "流血", "自杀", "想死"],
+        "slang_path": "config/slang_terms.json",
     },
     "alarm": {"enabled": True, "min_level": 1},
     "push": {
@@ -195,6 +202,19 @@ class CumulativeConfig:
 
 @dataclass
 class GradingConfig:
+    # ---- 判级 v3（上下文判级，2026-12-06）----
+    # per_utterance=旧逻辑（每句判级，默认，兼容回滚）；context=快慢路径
+    mode: str = "per_utterance"
+    context_window_s: int = 60          # 会话上下文窗口（秒）
+    context_prev: int = 2               # 取前 N 句
+    context_next: int = 2               # 等后 N 句（finalize 时已到）
+    # 硬信号（快通道：立即 L1 待复核，可被上下文复核降级）
+    hard_signals: List[str] = field(
+        default_factory=lambda: ["救命", "我不行了", "别打了", "捅死", "流血", "自杀", "想死"]
+    )
+    slang_path: str = "config/slang_terms.json"   # 黑话语料（JSON，可热加载）
+    demo: bool = False                  # 演示标记：线索写 demo=1（不改判级）
+    context_cooldown_s: int = 45        # 慢路径同会话冷却（秒）
     l1_rules: List[str] = field(default_factory=lambda: ["explicit_danger"])
     high_risk_rooms: List[str] = field(
         default_factory=lambda: ["监室", "禁闭", "独居", "洗漱", "厕所", "谈话室"]

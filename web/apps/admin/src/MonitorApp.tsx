@@ -57,14 +57,14 @@ const monitorTheme: ThemeConfig = {
     borderRadius: 8,
     fontFamily:
       "'Inter', 'HarmonyOS Sans SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
-    controlOutline: "rgba(77, 163, 255, 0.18)",
+    controlOutline: "rgba(63, 140, 255, 0.18)",
   },
   components: {
     Table: {
       headerBg: "#101827",
       headerColor: THEME.muted,
       headerSplitColor: "transparent",
-      rowHoverBg: "rgba(77, 163, 255, 0.06)",
+      rowHoverBg: "rgba(63, 140, 255, 0.06)",
       borderColor: THEME.line,
       cellPaddingBlock: 13,
       cellPaddingInline: 14,
@@ -101,7 +101,7 @@ const monitorTheme: ThemeConfig = {
 const shellStyle = {
   minHeight: "100vh",
   background:
-    "radial-gradient(1100px 560px at 12% -12%, rgba(77, 163, 255, 0.1), transparent 60%), " +
+    "radial-gradient(1100px 560px at 12% -12%, rgba(63, 140, 255, 0.1), transparent 60%), " +
     "radial-gradient(900px 480px at 92% -6%, rgba(201, 166, 255, 0.07), transparent 55%), " +
     THEME.bg,
 } as const;
@@ -118,17 +118,6 @@ const topbarStyle = {
   background: "rgba(11, 17, 28, 0.85)",
   borderBottom: "1px solid " + THEME.line,
   backdropFilter: "blur(10px)",
-} as const;
-
-const badgeStyle = {
-  padding: "1px 8px",
-  borderRadius: 999,
-  border: "1px solid rgba(77, 163, 255, 0.45)",
-  background: "rgba(77, 163, 255, 0.12)",
-  color: THEME.blue,
-  fontSize: 11,
-  lineHeight: "18px",
-  letterSpacing: "0.04em",
 } as const;
 
 /* ---------------- 极简登录 ---------------- */
@@ -189,7 +178,7 @@ function MonitorLogin({ onLoggedIn }: { onLoggedIn: (result: LoginResult) => voi
               alignItems: "center",
               justifyContent: "center",
               borderRadius: 8,
-              background: "rgba(77, 163, 255, 0.16)",
+              background: "rgba(63, 140, 255, 0.16)",
               color: THEME.blue,
               fontWeight: 700,
               fontSize: 15,
@@ -198,13 +187,20 @@ function MonitorLogin({ onLoggedIn }: { onLoggedIn: (result: LoginResult) => voi
             W
           </span>
           <span style={{ fontSize: 17, fontWeight: 700, color: THEME.text }}>实时偏离监控</span>
-          <span style={badgeStyle}>试验</span>
         </div>
         <p style={{ margin: "0 0 18px", color: THEME.muted, fontSize: 12.5, lineHeight: 1.7 }}>
           独立监控入口：请使用警号与密码登录。登录后仅显示实时偏离监测页面，不提供后台管理与导航。
         </p>
 
-        {error ? <Alert style={{ marginBottom: 14 }} type="error" showIcon message={error} /> : null}
+        {error ? (
+          <Alert
+            className="login-error"
+            style={{ marginBottom: 14, background: "rgba(255, 77, 79, 0.12)", border: "1px solid rgba(255, 77, 79, 0.45)", borderRadius: 8 }}
+            type="error"
+            showIcon
+            message={error}
+          />
+        ) : null}
 
         <Form layout="vertical" requiredMark={false} onFinish={handleFinish}>
           <Form.Item name="police_id" label="警号" rules={[{ required: true, whitespace: true, message: "请输入警号" }]}>
@@ -224,7 +220,7 @@ function MonitorLogin({ onLoggedIn }: { onLoggedIn: (result: LoginResult) => voi
         </Form>
 
         <div style={{ marginTop: 14, color: "rgba(142, 160, 184, 0.55)", fontSize: 11.5, textAlign: "center" }}>
-          内网部署 · 仅限授权人员使用
+          内部系统 · 请使用授权账号登录
         </div>
       </div>
     </div>
@@ -244,13 +240,12 @@ function MonitorShell({ user, onLogout }: { user: UserInfo | null; onLogout: () 
               height: 8,
               borderRadius: "50%",
               background: THEME.green,
-              boxShadow: "0 0 10px rgba(61, 220, 151, 0.8)",
+              boxShadow: "0 0 10px rgba(47, 191, 143, 0.8)",
             }}
           />
           <span style={{ fontSize: 15, fontWeight: 700, color: THEME.text, letterSpacing: "0.02em" }}>
             实时偏离监控
           </span>
-          <span style={badgeStyle}>试验</span>
           <span style={{ color: THEME.muted, fontSize: 12 }}>独立端口 · 仅监测</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

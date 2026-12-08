@@ -142,13 +142,13 @@ export function InmateDrawer({ inmateId, open, onClose }: InmateDrawerProps) {
       width={780}
       title={
         <span>
-          犯人详情
+          罪犯详情
           {detail ? <span className="muted"> · {detail.inmate.name}（{detail.inmate.inmate_no}）</span> : null}
         </span>
       }
     >
       {detailQuery.isError ? (
-        <ErrorAlert error={detailQuery.error} onRetry={() => detailQuery.refetch()} title="犯人详情加载失败" />
+        <ErrorAlert error={detailQuery.error} onRetry={() => detailQuery.refetch()} title="罪犯详情加载失败" />
       ) : detailQuery.isLoading || !detail ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
@@ -180,7 +180,7 @@ export function InmateDrawer({ inmateId, open, onClose }: InmateDrawerProps) {
             <div className="drawer-section-title">
               绑定设备<span className="count">{detail.inmate.devices.length} 台</span>
             </div>
-            <DeviceTable devices={detail.inmate.devices} size="small" compact emptyText="该犯人未绑定设备" />
+            <DeviceTable devices={detail.inmate.devices} size="small" compact emptyText="该罪犯未绑定设备" />
           </div>
 
           <div className="drawer-section drawer-tabs">

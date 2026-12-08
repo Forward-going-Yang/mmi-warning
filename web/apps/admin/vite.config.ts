@@ -13,7 +13,7 @@ export default defineConfig({
     port: 5173,
     host: "0.0.0.0",
     proxy: {
-      "/api": { target: "http://127.0.0.1:9000", changeOrigin: true },
+      "/api": { target: "http://192.168.1.156:8501", changeOrigin: true },
     },
   },
   build: {

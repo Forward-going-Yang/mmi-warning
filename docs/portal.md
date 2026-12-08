@@ -13,14 +13,14 @@
                     ├─▶ PostgreSQL 127.0.0.1:5432/wscf_portal（唯一库，同机）
                     ├─▶ wscf-api 192.168.1.142:8080（判级流水线；只读消费 /v1/health）
                     ├─▶ 边缘 127.0.0.1:8765（模型状态探测；边缘与 portal 同机）
-                    └─▶ SQLite 过渡写库（ingest 同步来源，P4 移除）
+                    └─▶ ingest 读 PostgreSQL core 增量 → 写 public 投影（SQLite 已归档）
 ```
 
 | 服务 | 端口 | 单位 | 说明 |
 |---|---|---|---|
 | wscf-portal-admin | 8501 | `deploy/wscf-portal-admin.service` | FastAPI + admin SPA |
 | wscf-portal-screen | 8502 | `deploy/wscf-portal-screen.service` | FastAPI + screen SPA |
-| wscf-portal-ingest | - | `deploy/wscf-portal-ingest.service` | SQLite（过渡）→ PostgreSQL 同步 worker；P3 后改读 core |
+| wscf-portal-ingest | - | `deploy/wscf-portal-ingest.service` | 读 core 增量 → 写 public 投影（WSCF_INGEST_SOURCE=postgres）；SQLite 已归档 |
 | postgresql | 127.0.0.1:5432 | 系统单元 | 新库，仅本机监听 |
 | wscf-console（旧） | 8501 | 停用 | Streamlit 值班看板，保留单元便于回滚 |
 
@@ -38,7 +38,7 @@ app/portal/                 后端（FastAPI）
   config.py                 env 配置
   db.py                     psycopg3 连接池
   auth.py                   登录（复用 app/auth.py 的 JWT 与 SQLite users 表）
-  api/                      health/auth/models/staff/areas/inmates/devices/screen
+  api/                      health/auth/models/staff/areas/inmates/devices/screen/clues/demo/rules
   ingest.py                 SQLite 只读增量同步（python -m app.portal.ingest）
   dev_seed.py               本地/演示消息种子（python -m app.portal.dev_seed）
   sql/schema.sql            建表 DDL
@@ -59,7 +59,7 @@ docs/portal-api.md          接口契约（权威）
 
 - 新库 `wscf_portal`：`prison_area`、`staff`、`staff_area`、`inmate`、`device`、`message`、`verdict`、`slang`、`model_service`、`ingest_state`、`audit_log`。
 - 关系：狱警 N─M 监区；监区 1─N 犯人；犯人 1─N 设备（设备 `node_id` 对齐采集节点）；犯人 1─N 消息；消息来自设备；`verdict` 是线索镜像。
-- 流水线过渡期的 SQLite 写库由 `ingest` **只读**增量同步（`transcripts` / `clues` / `rules` → PG）。游标存 `ingest_state`；P4 移除 SQLite 后改读 PG `core` schema。
+- `ingest` 已切到 PG 源（`WSCF_INGEST_SOURCE=postgres`）：读 `core` 增量（`transcripts` / `clues` / `rules`）写 `public` 投影；游标存 `public.ingest_state`。SQLite 已归档，仅作回滚材料。
 - 演示数据：`app/portal/sql/seed.sql`（监区/狱警/犯人/设备/6 个模型元数据）；`python -m app.portal.dev_seed` 可插入约 30 条演示消息用于页面验收（重复执行幂等）。
 - 中心机 2026-12-02 上线时已执行一次 dev_seed（30 条演示消息 + 5 条判断）；ingest 同时回填了 SQLite 里的真实历史转写/线索，后续新音频会自动追加。清空演示数据：`TRUNCATE message, verdict RESTART IDENTITY CASCADE;` 后重启 ingest 会重新回填真实数据。
 
@@ -83,6 +83,47 @@ docs/portal-api.md          接口契约（权威）
 ![模型默认未上线](screenshots/portal-models-default.png)
 
 ![设备管理](screenshots/portal-devices.png)
+
+### 3.2.1 音频回听（P4，2026-12-06）
+
+- 大屏线索卡 ▶ 调 `GET /api/clues/{id}/audio`：portal 用 `WSCF_EDGE_API`（默认 127.0.0.1:8765）代理边缘
+  `GET /v1/clips/<clip_ref>`，成功后回写 `public.audit_log`（action=audio.play，screen 模式 actor=screen）。
+- 鉴权：边缘要求 `X-Edge-Token` 与 `WSCF_EDGE_CLIP_TOKEN` 一致（未配置时退回 allow_cidrs 白名单）；
+  portal 进程需配置同一个 token。
+- clip_ref：优先 `core.clues.audio_ref`，为空用 `event_ids[0] → core.events.clip_ref` 兜底；缓存保留 7 天，
+  过期/缺失返回 404（E_AUDIO_NOT_FOUND / E_AUDIO_EXPIRED），前端 toast 提示。
+
+## 3.3 使用与呈现（判级 v3，已实现 2026-12-06）
+
+判级 v3 后端已实现并部署 .142：`grading.mode` 默认 `per_utterance`（旧逻辑），`context` 为可选的快慢路径上下文判级；回滚改回 `per_utterance` 并重启 wscf-api 即可。规则与权重权威见 [grading-model.md](grading-model.md)。
+
+| 区域 | 呈现 | 说明 |
+|---|---|---|
+| 实时消息（左栏） | 转写 + 情绪徽标 + 声学 chips（尖叫/撞击等），**不显示 L1/L2/L3** | 快路径，不等 LLM |
+| 线索卡（右栏） | 等级 / 风险方向 / 人·监室·时间 / 状态 / 依据 / 上下文展开 / 播放 / 定位 / 已复核 | 慢路径，约 10~30 秒 |
+| 交互 | 点线索卡 → 左栏定位并高亮对应句子；播放音频（边缘保留 7 天）；标记已复核 | 播放写 audit_log（见 §3.2.1） |
+| 筛选 | 状态（全部/待复核/已复核）/ 等级 / 监室 / **仅新线索(v3)** | 默认全部；`only_new=1` 只返回 `grade_status` 非空的新规则线索，历史线索（grade_status 为空）勾选后不显示 |
+| 「演示案例」页（后台，P5） | 种子案例卡，标「案例回放」+ 场景时间；点开看依据与上下文 | 读 `core.clues` 中 `demo=1` 的案例；演示用案例回放，不改系统时间 |
+| 「黑话规则」页（后台，P5） | 只读展示 `config/slang_terms.json`：词/别名/ASR 变体、月份/节日/时段/监室、同现与排除词、来源 | 只读，供评审/值班查阅 |
+
+### 3.3.1 接口与配置（P3/P4/P5）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/clues` | 查询参数 `status=pending\|reviewed\|closed\|all`、`level=1\|2\|3`、`room`、`only_new=1`、`limit`；`only_new=1` 见上表 |
+| GET | `/api/clues/{id}` | 线索详情：等级/风险方向/依据/上下文/证据/音频可用性/复核状态 |
+| POST | `/api/clues/{id}/review` | 标记已复核：screen 模式免登录（actor=screen），admin 模式需 JWT；写 `audit_log` |
+| GET | `/api/clues/{id}/audio` | 代理边缘 `GET /v1/clips/<clip_ref>` 回放；audit_log `action=audio.play`（actor=screen 或 police_id）；404 不存在/过期、410 超 7 天 |
+| GET | `/api/screen/state` | 大屏状态：新增顶层 `clues`（待复核 30 条）与 `messages[].clue_id` / `acoustic_tags` |
+| GET | `/api/demo/cases` | P5：`core.clues demo=1` 的演示案例列表（种子数据，UI 标「案例回放」） |
+| GET | `/api/rules/slang` | P5：只读 `config/slang_terms.json`（当前 4 条样例） |
+
+env（详见 §3.2.1 与 [deployment.md](deployment.md) §8）：
+
+| 变量 | 位置 | 说明 |
+|---|---|---|
+| `WSCF_EDGE_API` | portal `config/portal.env` | 边缘 API 基址，音频代理默认 `http://127.0.0.1:8765` |
+| `WSCF_EDGE_CLIP_TOKEN` | 边缘与 portal 配同一值（env，不入库） | 边缘未配置时退回 `ingest.allow_cidrs` 白名单；portal 用 `X-Edge-Token` 透传 |
 
 ## 4. 部署（开发机 → 中心机 wscf-node .156）
 
@@ -158,16 +199,18 @@ sudo systemctl enable --now wscf-console
 | 现象 | 判断/处理 |
 |---|---|
 | 8501 打不开 | `ss -lnt | grep 8501`；看 portal-admin 日志；确认 wscf-console 已停用 |
-| 大屏无消息 | `systemctl status wscf-portal-ingest`；查 PG `message` 行数；确认 `WSCF_SQLITE_PATH` 可读、`ingest_state` 游标是否已到最新 |
+| 大屏无消息 | `systemctl status wscf-portal-ingest`；查 PG `message` 行数；确认 `WSCF_INGEST_SOURCE=postgres`、`ingest_state` 游标是否已到最新 |
 | 模型页全部离线 | 判断机 `curl 192.168.1.142:8080/v1/health`；边缘 `curl 127.0.0.1:8765/health`；检查 `config/portal.env` 的 URL |
-| 登录失败 | 账号在 SQLite `users` 表（900001/123456 等），与 wscf-api 同源；本地 dev 用 `WSCF_PORTAL_DEV=1` 回退账号 |
+| 登录失败 | 账号在 PG `core.users`（900001/123456 等，`WSCF_PORTAL_ACCOUNT_SOURCE=auto`）；本地 dev 用 `WSCF_PORTAL_DEV=1` 回退账号 |
 | PG 连不上 | `systemctl status postgresql`；`pg_isready -h 127.0.0.1 -p 5432`；DSN 在 `config/portal.env`（勿提交 git） |
 
 ## 6. 验收清单
 
 - [ ] `http://192.168.1.156:8501` 登录（900001/123456）→ 模型上线页 6 个模型状态正确
 - [ ] 管理页 4 个子页可打开：狱警→监区→犯人→设备逐级可见；监区详情含犯人+设备；犯人详情含关联监区+设备；设备可改绑
-- [ ] `http://192.168.1.156:8502` 三栏大屏：点击犯人切换消息、消息气泡计数、L1/L2/L3 配色、黑话下划线+玫红释义、右栏时钟秒级、三级判断倒序
+- [ ] `http://192.168.1.156:8502` 三栏大屏：左栏实时消息（转写+情绪+声学 chips，无等级）、右栏线索卡（等级/风险方向/依据/上下文/状态）、点线索定位左栏、筛选（状态/等级/监室/仅新线索 v3）、右栏时钟秒级
+- [ ] 线索回听：点 ▶ 可播放（边缘 7 天内）；过期/缺失 toast 区分；`public.audit_log` 有 `audio.play` 记录
+- [ ] 后台 8501 新增「演示案例」「黑话规则」两页可打开；演示案例标「案例回放」，规则页只读
 - [ ] 三个板块全屏/画中画可用
 - [ ] 重启中心机后 portal 三服务 + PostgreSQL 自启；smoke_test 通过
 - [ ] 旧 8080 流水线不受影响（`/v1/health` 正常、线索照常产生）

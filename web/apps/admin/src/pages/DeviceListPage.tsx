@@ -37,7 +37,7 @@ import "../styles/devices.css";
 /**
  * 设备管理（v2）。
  * - 设备类型统一「拾音终端」，展示固定 IP；类型列固定文案，不再提供类型筛选。
- * - 支持新增 / 编辑 / 删除 / 绑定犯人（设备 ↔ 犯人 1:1，见 DeviceFormModal）。
+ * - 支持新增 / 编辑 / 删除 / 绑定罪犯（设备 ↔ 罪犯 1:1，见 DeviceFormModal）。
  * - 每台设备最多一份「基准线」：列表列展示状态 / 段数 / quality / 更新时间，
  *   弹窗内可查看 dims、从 Demo 档案导入或上传 WAV 校准、Popconfirm 删除（见 BaselineModal）。
  * - 仅 root / leader 可写；officer 只读（按钮隐藏 / 禁用）。
@@ -224,7 +224,7 @@ export function DeviceListPage() {
         ),
     },
     {
-      title: "绑定犯人",
+      title: "绑定罪犯",
       key: "inmate",
       width: 168,
       render: (_, record) =>
@@ -259,7 +259,7 @@ export function DeviceListPage() {
     {
       title: "基准线",
       key: "baseline",
-      width: 300,
+      width: 220,
       render: (_, record) => {
         const baseline = record.baseline;
         const quality = baselineQualityMeta(baseline?.quality);
@@ -355,9 +355,9 @@ export function DeviceListPage() {
               共 {total} 台 · 在线 {onlineCount} 台 · 已绑定 {boundCount} 台
             </span>
             <span>设备类型统一为拾音终端（固定 IP）</span>
-            <span>设备 ↔ 犯人绑定关系 1:1</span>
+            <span>设备 ↔ 罪犯绑定关系 1:1</span>
             <span className={canWrite ? "muted" : "danger"}>
-              {canWrite ? "当前角色可新增 / 编辑 / 删除 / 绑定" : "当前角色仅可查看（root / leader 可写）"}
+              {canWrite ? "演示环境 · 可新增 / 编辑 / 删除 / 绑定" : "当前账号为只读权限，仅可查看"}
             </span>
           </>
         }
@@ -413,7 +413,7 @@ export function DeviceListPage() {
             <LinkOutlined />
           </span>
           <span className="dev-stat-main">
-            <span className="dev-stat-label">已绑定犯人</span>
+            <span className="dev-stat-label">已绑定罪犯</span>
             <strong className="dev-stat-value">{boundCount}</strong>
           </span>
           <span className="dev-stat-foot">未绑定 {unboundCount} 台</span>
@@ -490,7 +490,7 @@ export function DeviceListPage() {
           loading={devicesQuery.isLoading}
           pagination={false}
           locale={emptyLocale(filterActive ? "没有匹配的设备" : "暂无设备数据")}
-          scroll={{ x: 1620 }}
+          scroll={{ x: 1540 }}
         />
       </div>
 

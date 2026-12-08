@@ -9,18 +9,18 @@ export const LEVEL_META: Record<Level, {
   border: string;
   weight: number;
 }> = {
-  1: { label: "L1", zh: "一级", color: "#ff5d5d", bg: "rgba(255,93,93,.14)", border: "rgba(255,93,93,.45)", weight: 800 },
-  2: { label: "L2", zh: "二级", color: "#f5b83d", bg: "rgba(245,184,61,.13)", border: "rgba(245,184,61,.40)", weight: 800 },
-  3: { label: "L3", zh: "三级", color: "#3ddc97", bg: "rgba(61,220,151,.12)", border: "rgba(61,220,151,.35)", weight: 400 },
+  1: { label: "L1", zh: "一级", color: "#e5544b", bg: "rgba(229,84,75,.14)", border: "rgba(229,84,75,.45)", weight: 800 },
+  2: { label: "L2", zh: "二级", color: "#e8a33d", bg: "rgba(232,163,61,.13)", border: "rgba(232,163,61,.40)", weight: 800 },
+  3: { label: "L3", zh: "三级", color: "#2fbf8f", bg: "rgba(47,191,143,.12)", border: "rgba(47,191,143,.35)", weight: 400 },
 };
 
 /** 大屏黑话标记色：玫红。 */
 export const SLANG_COLOR = "#ff4d8f";
 
 export const RISK_META: Record<string, { label: string; color: string }> = {
-  high: { label: "高风险", color: "#ff5d5d" },
-  medium: { label: "中风险", color: "#f5b83d" },
-  low: { label: "低风险", color: "#3ddc97" },
+  high: { label: "高风险", color: "#e5544b" },
+  medium: { label: "中风险", color: "#e8a33d" },
+  low: { label: "低风险", color: "#2fbf8f" },
 };
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -55,9 +55,9 @@ export const DEVICE_TYPE_LABELS: Record<string, string> = {
 };
 
 export const MODEL_STATUS_META: Record<ModelStatus, { zh: string; color: string }> = {
-  online: { zh: "运行中", color: "#3ddc97" },
-  degraded: { zh: "部分就绪", color: "#f5b83d" },
-  offline: { zh: "未上线", color: "#ff5d5d" },
+  online: { zh: "运行中", color: "#2fbf8f" },
+  degraded: { zh: "部分就绪", color: "#e8a33d" },
+  offline: { zh: "未上线", color: "#e5544b" },
   unknown: { zh: "未知", color: "#8ea0b8" },
 };
 
@@ -69,9 +69,9 @@ export const THEME = {
   line: "#243247",
   text: "#e9eff8",
   muted: "#8ea0b8",
-  blue: "#4da3ff",
-  red: "#ff5d5d",
-  amber: "#f5b83d",
-  green: "#3ddc97",
+  blue: "#3f8cff",
+  red: "#e5544b",
+  amber: "#e8a33d",
+  green: "#2fbf8f",
   purple: "#c9a6ff",
 } as const;

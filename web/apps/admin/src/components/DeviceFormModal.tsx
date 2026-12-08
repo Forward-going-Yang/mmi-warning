@@ -12,7 +12,7 @@ import type { DevicePayload } from "../lib/portal";
  *
  * - 设备类型统一为「拾音终端」（后端固定 type=microphone）。
  * - IP 地址必填 + 前端 IPv4 正则校验，保存后由后端写入 node_id（音频节点标识）。
- * - 绑定犯人严格 1:1：已绑定其他设备的犯人不出现在下拉里；编辑时保留当前绑定犯人。
+ * - 绑定罪犯严格 1:1：已绑定其他设备的罪犯不出现在下拉里；编辑时保留当前绑定罪犯。
  * - 提交失败（如 409 重复 IP / E_BINDING_CONFLICT）用 errorMessage 展示后端中文说明。
  */
 
@@ -59,7 +59,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
     enabled: open,
     staleTime: 15_000,
   });
-  // 1:1 校验以设备列表的 inmate_id 为准（不依赖后端是否内联犯人 devices 数组）。
+  // 1:1 校验以设备列表的 inmate_id 为准（不依赖后端是否内联罪犯 devices 数组）。
   const devicesQuery = useQuery({
     queryKey: ["devices", "device-form-options"],
     queryFn: ({ signal }) => fetchDevices({}, signal),
@@ -72,7 +72,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
     label: area.name + " · " + area.code,
   }));
 
-  /** 1:1 绑定：排除已绑定其他设备的犯人，编辑时保留当前绑定犯人。 */
+  /** 1:1 绑定：排除已绑定其他设备的罪犯，编辑时保留当前绑定罪犯。 */
   const inmateOptions = useMemo(() => {
     const items = inmatesQuery.data?.items ?? [];
     const boundElsewhere = new Set<string>();
@@ -84,7 +84,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
 
     const options = items
       .filter((inmate) => {
-        if (inmate.inmate_id === currentInmateId) return true; // 编辑时保留当前绑定犯人
+        if (inmate.inmate_id === currentInmateId) return true; // 编辑时保留当前绑定罪犯
         if (boundElsewhere.has(inmate.inmate_id)) return false;
         return (inmate.devices ?? []).every((bound) => bound.device_id === currentDeviceId);
       })
@@ -96,7 +96,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
     if (currentInmateId && !options.some((option) => option.value === currentInmateId)) {
       options.unshift({
         value: currentInmateId,
-        label: (device?.inmate_name ?? "当前绑定犯人") + (device?.inmate_no ? " · " + device.inmate_no : ""),
+        label: (device?.inmate_name ?? "当前绑定罪犯") + (device?.inmate_no ? " · " + device.inmate_no : ""),
       });
     }
     return options;
@@ -193,7 +193,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
     >
       <div className="dev-form-note">
         <Tag color="blue">拾音终端</Tag>
-        <InfoCircleOutlined style={{ color: "#4da3ff" }} />
+        <InfoCircleOutlined style={{ color: "#3f8cff" }} />
         <span className="muted">
           设备类型统一为拾音终端；<b>节点标识 node_id</b> 是固件上报的音频节点编号（如 cell-07-bed-01），留空则自动等于 IP。
           现场节点编号与 IP 不一致时务必填对，否则音频无法绑定到该设备。
@@ -249,7 +249,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
             <Input placeholder="如 cell-07-bed-01（留空 = 使用 IP）" maxLength={64} allowClear />
           </Form.Item>
           <div className="muted dev-form-hint">
-            新增时自动填入下一个可用 IP 与递增设备编号；选择犯人后按监室/床位自动生成节点标识（如 07监室 01床 → cell-07-bed-01）。
+            新增时自动填入下一个可用 IP 与递增设备编号；选择罪犯后按监室/床位自动生成节点标识（如 07监室 01床 → cell-07-bed-01）。
           </div>
           <Form.Item name="location" label="安装位置">
             <Input placeholder="如 02监室-01床" maxLength={64} allowClear />
@@ -262,7 +262,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
               allowClear
               showSearch
               optionFilterProp="label"
-              placeholder="选择监区（留空按犯人监区填充）"
+              placeholder="选择监区（留空按罪犯监区填充）"
               loading={areasQuery.isLoading}
               options={areaOptions}
               notFoundContent={areasQuery.isError ? "监区加载失败" : undefined}
@@ -270,8 +270,8 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
           </Form.Item>
           <Form.Item
             name="inmate_id"
-            label="绑定犯人"
-            extra={<span className="dev-form-hint">设备 ↔ 犯人 1:1；已绑定其他设备的犯人不在列表中</span>}
+            label="绑定罪犯"
+            extra={<span className="dev-form-hint">设备 ↔ 罪犯 1:1；已绑定其他设备的罪犯不在列表中</span>}
           >
             <Select
               allowClear
@@ -281,7 +281,7 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
               loading={inmatesQuery.isLoading || devicesQuery.isLoading}
               options={inmateOptions}
               onChange={(value) => {
-                // 新增时：选了犯人自动按监室/床位生成 node_id（现场固件命名规则 cell-XX-bed-YY）
+                // 新增时：选了罪犯自动按监室/床位生成 node_id（现场固件命名规则 cell-XX-bed-YY）
                 if (device) return;
                 const picked = (inmatesQuery.data?.items ?? []).find(
                   (item) => item.inmate_id === value,
@@ -296,9 +296,9 @@ export function DeviceFormModal({ open, device, onCancel, onSaved }: DeviceFormM
               }}
               notFoundContent={
                 inmatesQuery.isError || devicesQuery.isError
-                  ? "犯人加载失败"
+                  ? "罪犯加载失败"
                   : inmateOptions.length === 0
-                    ? "暂无可绑定犯人（均已绑定其他设备）"
+                    ? "暂无可绑定罪犯（均已绑定其他设备）"
                     : undefined
               }
             />

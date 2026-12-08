@@ -294,6 +294,8 @@ class ServiceState:
         self.pipeline: CenterPipeline = get_pipeline(config, self.db)
         self.push = PushService(config, self.db)
         self.pipeline.push_hook = self.push.notify_clue
+        # 慢路径线索（后台线程）也要走 SSE/告警总线，否则大屏红闪/声音告警收不到
+        self.pipeline.bus_hook = lambda clue: _publish_clue(self, clue)
         self.bus = EventBus()
         self.limiter = RateLimiter(config.server.ingest_rate_limit)
         self.started_at = now_ms()

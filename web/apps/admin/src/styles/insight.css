@@ -1,0 +1,322 @@
+/* ============================================================
+   WSCF 后台 P5 · 演示案例 / 黑话规则（只读页）共用样式
+   暗色语言沿用 styles.css 的 CSS 变量，不覆盖全局组件样式。
+   ============================================================ */
+
+/* ------------------------------ 演示案例 ------------------------------ */
+
+.demo-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.demo-replay-tag {
+  margin-inline-end: 0;
+  color: var(--amber);
+  border-color: rgba(245, 184, 61, 0.42);
+  background: rgba(245, 184, 61, 0.1);
+  font-size: 11px;
+}
+.demo-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.demo-summary-cell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.demo-expanded-row > td {
+  background: rgba(77, 163, 255, 0.045) !important;
+}
+.demo-detail {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.05fr) minmax(280px, 1.25fr) minmax(250px, 1fr);
+  gap: 22px;
+  padding: 6px 4px 10px;
+}
+.demo-detail-col {
+  min-width: 0;
+}
+.demo-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.demo-detail-title::before {
+  content: "";
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+.demo-detail-count {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.demo-detail-side {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(24, 35, 51, 0.42);
+}
+.demo-detail-level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.demo-grade-tag {
+  margin-inline-end: 0;
+}
+.demo-summary {
+  margin: 12px 0;
+  color: #c6d3e4;
+  font-size: 12.5px;
+  line-height: 1.8;
+  word-break: break-word;
+}
+.demo-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.demo-meta-list > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+}
+.demo-meta-label {
+  flex: 0 0 76px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.demo-evidence {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(24, 35, 51, 0.4);
+}
+.demo-evidence-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.demo-evidence-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.demo-evidence-weight {
+  color: var(--blue);
+}
+.demo-evidence-bar {
+  height: 4px;
+  margin: 7px 0 8px;
+  border-radius: 3px;
+  background: rgba(36, 50, 71, 0.85);
+  overflow: hidden;
+}
+.demo-evidence-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--blue), var(--green));
+}
+.demo-evidence-detail {
+  color: #a9bcd4;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.demo-evidence-factor {
+  margin-top: 4px;
+  color: #64778f;
+  font-size: 10.5px;
+}
+.demo-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.demo-ref {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(36, 50, 71, 0.9);
+  border-radius: 8px;
+  background: rgba(11, 17, 28, 0.55);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.demo-ref-index {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: rgba(77, 163, 255, 0.12);
+  font-size: 10.5px;
+  text-align: center;
+  line-height: 18px;
+}
+.demo-ref-role {
+  margin-inline-end: 0;
+  font-size: 10.5px;
+}
+.demo-ref-ts {
+  color: #64778f;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.demo-ref-text {
+  min-width: 0;
+  color: #c6d3e4;
+  word-break: break-word;
+}
+
+/* ------------------------------ 黑话规则 ------------------------------ */
+
+.rules-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.rules-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px 26px;
+  flex: 1;
+  min-width: 0;
+}
+.rules-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rules-meta-label {
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+.rules-meta-value {
+  color: #c6d3e4;
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.rules-meta-path .rules-meta-value {
+  color: var(--blue);
+}
+.rules-readonly-tag {
+  margin-inline-end: 0;
+  color: var(--amber);
+  border-color: rgba(245, 184, 61, 0.4);
+  background: rgba(245, 184, 61, 0.1);
+}
+.rules-search {
+  width: 262px;
+}
+.rules-term {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.rules-term-main {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.rules-term-id {
+  color: #64778f;
+  font-size: 10.5px;
+}
+.rules-term-aliases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rules-alias-tag {
+  margin-inline-end: 0;
+  padding-inline: 6px;
+  font-size: 10.5px;
+  line-height: 17px;
+}
+.rules-category-tag {
+  margin-inline-end: 0;
+  color: var(--purple);
+  border-color: rgba(201, 166, 255, 0.32);
+  background: rgba(201, 166, 255, 0.1);
+}
+.rules-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.rules-conditions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rules-cond-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+  line-height: 19px;
+}
+.rules-note {
+  color: #a9bcd4;
+}
+.rules-disabled-tag {
+  margin-inline-end: 0;
+  color: var(--muted);
+}
+.rules-warning-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.rules-warning-list li {
+  margin: 3px 0;
+  line-height: 1.7;
+}
+
+/* ------------------------------ 通用页脚说明 ------------------------------ */
+
+.insight-footnote {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  color: #64778f;
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+@media (max-width: 1180px) {
+  .demo-detail {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .rules-search {
+    width: 100%;
+  }
+}

@@ -108,7 +108,7 @@ export function InmateTable({
               expandedRowRender: (record) => (
                 <div className="expand-devices">
                   <div className="expand-title">绑定设备 · {record.name}</div>
-                  <DeviceTable devices={record.devices} size="small" emptyText="该犯人未绑定设备" />
+                  <DeviceTable devices={record.devices} size="small" emptyText="该罪犯未绑定设备" />
                 </div>
               ),
               rowExpandable: (record) => record.devices.length > 0,

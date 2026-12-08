@@ -150,7 +150,7 @@ export function AreaFormModal({ open, mode, area, onClose, onSaved }: AreaFormMo
             </Form.Item>
           </Col>
         </Row>
-        <div className="crud-form-hint">监区编号全局唯一；仍有犯人 / 设备 / 狱警的监区不能删除。</div>
+        <div className="crud-form-hint">监区编号全局唯一；仍有罪犯 / 设备 / 民警的监区不能删除。</div>
       </Form>
     </Modal>
   );

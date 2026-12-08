@@ -1,7 +1,7 @@
 /* ============================================================
-   WSCF 后台 v2 · 管理页 CRUD 共用样式
+   后台 v2 · 管理页 CRUD 共用样式
    表格操作列 / 新增编辑弹窗 / 只读提示
-   （由狱警、监区、犯人三个列表页 import，不改动 styles.css）
+   （由民警、监区、罪犯三个列表页 import，不改动 styles.css）
    ============================================================ */
 
 /* ------------------------------ 表格操作列 ------------------------------ */
@@ -20,10 +20,10 @@
 }
 .crud-actions .ant-btn.ant-btn-link:not(:disabled):hover {
   border-radius: 6px;
-  background: rgba(77, 163, 255, 0.1);
+  background: rgba(63, 140, 255, 0.1);
 }
 .crud-actions .ant-btn.ant-btn-link.ant-btn-dangerous:not(:disabled):hover {
-  background: rgba(255, 93, 93, 0.1);
+  background: rgba(229, 84, 75, 0.1);
 }
 
 /* ------------------------------ 弹窗表单 ------------------------------ */

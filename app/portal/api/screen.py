@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import common
+from . import clues, common
 from .common import (
     DAY_MS,
     MESSAGE_SELECT,
@@ -86,7 +86,9 @@ def _screen_messages(
         params.append(inmate_id)
     sql += " ORDER BY m.ts DESC, m.message_id DESC LIMIT %s"
     params.append(int(limit))
-    return [message_item(row) for row in db.fetch_all(sql, params)]
+    items = [message_item(row) for row in db.fetch_all(sql, params)]
+    # P3：补 clue_id（node_id+ts 关联 core.clues）与 acoustic_tags（暂空数组）
+    return clues.attach_message_clues(db, items)
 
 
 def _screen_verdicts(db: Any) -> List[Dict[str, Any]]:
@@ -124,6 +126,8 @@ def build_screen_state(
         "messages": _screen_messages(db, inmate_id, limit),
         "verdicts": _screen_verdicts(db),
         "stats": _screen_stats(db),
+        # P3：待复核线索（与 GET /api/clues?status=pending&limit=30 同结构）
+        "clues": clues.list_clues(db, status="pending", limit=30),
     }
 
 

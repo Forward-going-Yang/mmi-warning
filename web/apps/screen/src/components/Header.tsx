@@ -19,7 +19,7 @@ export function Header({ stats, online, hasData }: Props) {
         <span className={"status-dot " + connection} aria-hidden="true" />
         <div className="brand-text">
           <h1>监所智能管理大屏</h1>
-          <div className="brand-sub">PRISON RISK MONITOR · REAL-TIME</div>
+          <div className="brand-sub">监所风险态势 · 实时监测</div>
         </div>
         <span className={"status-pill " + connection}>
           <span className={"status-dot " + connection} aria-hidden="true" />

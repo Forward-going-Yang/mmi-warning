@@ -25,7 +25,7 @@ interface LoginLocationState {
 const FEATURES = [
   { icon: <ThunderboltOutlined />, title: "模型上线状态", desc: "6 路模型服务实时点亮与健康探测" },
   { icon: <SafetyCertificateOutlined />, title: "三级风险研判", desc: "L1 红 / L2 黄 / L3 绿 线索分级" },
-  { icon: <ApartmentOutlined />, title: "四级逐层下钻", desc: "狱警 → 监区 → 犯人 → 设备" },
+  { icon: <ApartmentOutlined />, title: "四级逐层下钻", desc: "民警 → 监区 → 罪犯 → 设备" },
   { icon: <DashboardOutlined />, title: "暗色值班界面", desc: "与中心机大屏统一的暗色语言" },
 ];
 
@@ -46,7 +46,7 @@ export function LoginPage() {
   });
 
   const state = location.state as LoginLocationState | null;
-  const from = state?.from && state.from.startsWith("/") ? state.from : "/models";
+  const from = state?.from && state.from.startsWith("/") ? state.from : "/overview";
 
   if (isLoggedIn()) {
     return <Navigate to={from} replace />;
@@ -73,20 +73,20 @@ export function LoginPage() {
   };
 
   const healthOk = healthQuery.data?.ok === true;
-  const healthColor = healthQuery.isError ? "#ff5d5d" : healthOk ? "#3ddc97" : "#8ea0b8";
+  const healthColor = healthQuery.isError ? "#e5544b" : healthOk ? "#2fbf8f" : "#8ea0b8";
   const healthText = healthQuery.isLoading
     ? "正在检测后端服务…"
     : healthQuery.isError
       ? "后端服务不可用"
       : healthOk
-        ? "后端服务正常 · v" + (healthQuery.data?.version ?? "-")
+        ? "后端服务正常 · 已连接"
         : "后端服务异常";
 
   return (
     <div className="login-page">
       <div className="login-brand">
         <div>
-          <div className="login-kicker">WSCF · PRISON INTELLIGENCE PORTAL</div>
+          <div className="login-kicker">监所智能感知研判管理平台</div>
           <h1 className="login-title">
             监所智能感知
             <br />
@@ -109,8 +109,8 @@ export function LoginPage() {
           </div>
         </div>
         <div className="login-brand-foot">
-          <span>WSCF Portal v0.1.0</span>
-          <span>内网部署 · 仅限授权人员使用</span>
+          <span>多模态智能感知 · 统一研判平台</span>
+          <span>内部系统 · 仅限授权人员使用</span>
         </div>
       </div>
 
@@ -118,7 +118,14 @@ export function LoginPage() {
         <div className="login-card">
           <div className="login-card-head">
             <div className="login-card-logo">
-              <span className="logo-mark">W</span>
+              <span className="logo-mark logo-shield">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                  <path d="M12 2l8 3v6c0 4.5-3.2 8.6-8 10-4.8-1.4-8-5.5-8-10V5l8-3z" fill="#0b1626" />
+                  <path d="M12 2.8l6.8 2.6v5.6c0 3.9-2.7 7.5-6.8 8.9-4.1-1.4-6.8-5-6.8-8.9V5.4L12 2.8z" stroke="#3f8cff" strokeWidth="1.2" />
+                  <path d="M12 7v6" stroke="#3f8cff" strokeWidth="1.4" strokeLinecap="round" />
+                  <circle cx="12" cy="15.1" r="1.15" fill="#2fbf8f" />
+                </svg>
+              </span>
             </div>
             <h2 className="login-card-title">登录管理后台</h2>
             <p className="login-card-sub">请使用警号与密码登录，系统将按角色开放对应权限</p>

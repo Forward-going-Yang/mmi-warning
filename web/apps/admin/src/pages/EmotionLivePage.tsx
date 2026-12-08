@@ -45,10 +45,11 @@ import {
   resetLiveSession,
 } from "../lib/portal";
 import type { LiveLabel, LiveScoreResponse, LiveStatusResponse, LiveStoredRecord } from "../lib/portal";
+import { qualityLabel } from "../lib/labels";
 import "../styles/live.css";
 
 /**
- * 实时偏离监测（试验）。
+ * 实时偏离监测。
  *
  * 链路：浏览器麦克风 → WebAudio 连续采集（ScriptProcessor）→ 30ms 帧算 RMS/dB
  *      → 语音活动检测（VAD）自动断句 → 降采样 16k 单声道 → 16bit PCM WAV
@@ -58,7 +59,7 @@ import "../styles/live.css";
  * 约定：
  * - 不再固定 4 秒切片：一直录，连续超过阈值约 200ms 起录；有声继续，连续安静 5 秒断句；
  *   保留起录前 0.5 秒回听，单句最短 1 秒、最长 30 秒（到 30 秒在最后 2 秒的能量低点强制收尾）；
- * - 基线 = 个人正常说话的声音（15 句，每句一个 VAD 段），只做偏离提示，不做情绪分类、不自动报警；
+ * - 基线 = 个人正常说话的声音（target 句，每句一个 VAD 段），只做偏离提示，不做情绪分类、不自动报警；
  * - 校准与监测都按「句」串行发送（上一段返回后再发下一段），避免并发；
  * - 文案固定「仅供参考，需人工复核」；
  * - 非安全上下文（http + 局域网 IP）浏览器会禁止麦克风，页面给出替代方案与「上传 WAV 测试」。
@@ -102,7 +103,7 @@ function deviceNodeKey(device: DeviceWithInmate): string {
   return (device.node_id || "").trim() || (device.ip_address || "").trim() || device.device_id;
 }
 
-/** 下拉选项文案：设备号 · 名称 · node_key（有绑定犯人时附姓名）。 */
+/** 下拉选项文案：设备号 · 名称 · node_key（有绑定罪犯时附姓名）。 */
 function deviceOptionLabel(device: DeviceWithInmate): string {
   const parts = [device.device_sn];
   if (device.name && device.name !== device.device_sn) parts.push(device.name);
@@ -852,7 +853,7 @@ export function EmotionLivePage() {
     if (status.ready) {
       setBaselineSaveState("saved");
       setBaselineNote(
-        "已恢复本次会话基线（quality=" + status.quality + "，样本 " + status.sample_count + " 段）",
+        "已恢复本次会话基线（基线质量：" + qualityLabel(status.quality) + "，样本 " + status.sample_count + " 段）",
       );
     } else if (status.stored_baseline && status.stored_record) {
       const record = status.stored_record;
@@ -860,8 +861,8 @@ export function EmotionLivePage() {
       setStoredRecords((previous) => mergeStoredRecord(previous, record));
       setBaselineSaveState("saved");
       setBaselineNote(
-        "设备已保存基线可用（quality=" +
-          record.quality +
+        "设备已保存基线可用（基线质量：" +
+          qualityLabel(record.quality) +
           "，样本 " +
           record.sample_count +
           " 段），可直接开始监测或重新校准覆盖",
@@ -948,8 +949,8 @@ export function EmotionLivePage() {
             setBaselineNote(
               "已保存到设备基线（key=" +
                 (savedKey || "-") +
-                "，quality=" +
-                response.quality +
+                "，基线质量：" +
+                qualityLabel(response.quality) +
                 "，样本 " +
                 response.sample_count +
                 " 段）",
@@ -1319,7 +1320,7 @@ export function EmotionLivePage() {
       return Upload.LIST_IGNORE;
     }
     if (!readyRef.current && !hasStoredBaseline) {
-      message.warning("请先完成基线校准（15 段）或选择已有保存基线的设备，上传的 WAV 才能用于打分");
+      message.warning("请先完成基线校准（连续 " + target + " 段）或选择已有保存基线的设备，上传的 WAV 才能用于打分");
       return Upload.LIST_IGNORE;
     }
     setUploading(true);
@@ -1422,7 +1423,7 @@ export function EmotionLivePage() {
       },
     },
     {
-      title: "绑定犯人",
+      title: "绑定罪犯",
       key: "inmate",
       width: 140,
       render: (_, record) => {
@@ -1490,12 +1491,12 @@ export function EmotionLivePage() {
   return (
     <div className="page-stack live-page">
       <PageHeader
-        title="实时偏离监测（试验）"
+        title="实时偏离监测"
         subtitle={
           <>
             <span>先选择「绑定设备」：基线按设备节点 node_key 保存，供后端流水线读取</span>
             <span>连续 VAD：连续有声约 200ms 起录，安静 5 秒自动断句，单句 1~30 秒（可超过 15 秒）</span>
-            <span>基线 = 您个人正常说话的声音（同一设备 / 场景，15 句话）</span>
+            <span>基线 = 您个人正常说话的声音（同一设备 / 场景，{target} 句话）</span>
             <span>输出仅表示相对个人正常水平的偏离：亢奋 / 低落 / 正常</span>
             <span>不做情绪分类、不自动报警</span>
             <span className="danger">仅供参考，需人工复核</span>
@@ -1554,17 +1555,17 @@ export function EmotionLivePage() {
             </span>
             {selectedDevice.inmate_name ? (
               <span>
-                绑定犯人 {selectedDevice.inmate_name}
+                绑定罪犯 {selectedDevice.inmate_name}
                 {selectedDevice.inmate_no ? (
                   <span className="muted mono"> {selectedDevice.inmate_no}</span>
                 ) : null}
               </span>
             ) : (
-              <span className="muted">未绑定犯人</span>
+              <span className="muted">未绑定罪犯</span>
             )}
             {storedRecord ? (
               <span className="live-device-saved">
-                <CheckCircleOutlined /> 设备基线已保存：quality={storedRecord.quality} · 样本{" "}
+                <CheckCircleOutlined /> 设备基线已保存：基线质量 {qualityLabel(storedRecord.quality)} · 样本{" "}
                 {storedRecord.sample_count} 段 · 更新 {formatTs(storedRecord.updated_at)}
               </span>
             ) : baselinesError ? (
@@ -1604,7 +1605,7 @@ export function EmotionLivePage() {
             step={1}
             value={vadThresholdDb}
             onChange={handleVadThresholdChange}
-            addonAfter="dBFS"
+            suffix="dBFS"
           />
           <Button type="link" size="small" onClick={() => handleVadThresholdChange(VAD_DEFAULT_THRESHOLD_DB)}>
             恢复默认 -{Math.abs(VAD_DEFAULT_THRESHOLD_DB)}
@@ -1684,10 +1685,10 @@ export function EmotionLivePage() {
                   {mode === "calibrating" ? (
                     "校准中：已采集 " + sampleCount + "/" + target + " 句"
                   ) : ready ? (
-                    <span className="live-ok">本次会话基线已建立（quality={quality}）</span>
+                    <span className="live-ok">本次会话基线已建立（基线质量：{qualityLabel(quality)}）</span>
                   ) : hasStoredBaseline ? (
                     <span className="live-ok">
-                      已加载设备已保存基线（quality={storedRecord?.quality}，样本 {storedRecord?.sample_count} 段）
+                      已加载设备已保存基线（基线质量：{qualityLabel(storedRecord?.quality)}，样本 {storedRecord?.sample_count} 段）
                     </span>
                   ) : sampleCount > 0 ? (
                     "校准未完成：本次已采集 " + sampleCount + "/" + target + " 段（未保存，重新校准会清空）"
@@ -1739,7 +1740,7 @@ export function EmotionLivePage() {
                   onClick={() => void startCalibration()}
                   disabled={mode !== "idle" || !nodeKey}
                 >
-                  开始校准（15 句正常话）
+                  开始校准（{target} 句正常话）
                 </Button>
               )}
               <Button icon={<ReloadOutlined />} disabled={mode !== "idle"} onClick={openResetDialog}>
@@ -1779,7 +1780,7 @@ export function EmotionLivePage() {
 
             <div className="live-metrics">
               <div className="live-metric">
-                <span className="live-metric-label">偏离分 deviation</span>
+                <span className="live-metric-label">偏离分</span>
                 <span className="live-metric-value mono">
                   {latest?.deviation === null || latest?.deviation === undefined
                     ? "-"
@@ -1787,16 +1788,16 @@ export function EmotionLivePage() {
                 </span>
               </div>
               <div className="live-metric">
-                <span className="live-metric-label">方向 direction</span>
+                <span className="live-metric-label">方向</span>
                 <span className="live-metric-value mono">{formatSigned(latest?.direction)}</span>
               </div>
               <div className="live-metric">
-                <span className="live-metric-label">级别 level</span>
+                <span className="live-metric-label">级别</span>
                 <span className="live-metric-value">{levelText}</span>
               </div>
               <div className="live-metric">
-                <span className="live-metric-label">基线 quality</span>
-                <span className="live-metric-value">{latest?.baseline_quality || quality}</span>
+                <span className="live-metric-label">基线准确度</span>
+                <span className="live-metric-value">{qualityLabel(latest?.baseline_quality || quality)}</span>
               </div>
             </div>
 
@@ -1940,7 +1941,7 @@ export function EmotionLivePage() {
             dataSource={storedRecords}
             loading={baselinesLoading}
             pagination={false}
-            locale={emptyLocale("暂无已保存的设备基线：在上方选择设备并完成校准（15 段）后会自动保存")}
+            locale={emptyLocale("暂无已保存的设备基线：在上方选择设备并完成校准（" + target + " 段）后会自动保存")}
             rowClassName={(record) => (record.key === nodeKey ? "live-baseline-row-active" : "")}
             scroll={{ x: 980 }}
           />

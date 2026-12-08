@@ -44,7 +44,7 @@ export function AreaListPage() {
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.code === "E_AREA_IN_USE" || error.status === 409)) {
-        message.error("该监区仍有犯人 / 设备 / 狱警，不能删除");
+        message.error("该监区仍有罪犯 / 设备 / 民警，不能删除");
         return;
       }
       message.error(
@@ -96,7 +96,7 @@ export function AreaListPage() {
       align: "right",
       render: (value: number | null) => (value === null ? <span className="muted">-</span> : value),
     },
-    { title: "犯人", dataIndex: "inmate_count", width: 90, align: "right" },
+    { title: "罪犯", dataIndex: "inmate_count", width: 90, align: "right" },
     {
       title: "设备",
       dataIndex: "device_count",
@@ -109,7 +109,7 @@ export function AreaListPage() {
         </span>
       ),
     },
-    { title: "狱警", dataIndex: "staff_count", width: 80, align: "right" },
+    { title: "民警", dataIndex: "staff_count", width: 80, align: "right" },
     {
       title: "未读",
       dataIndex: "unread_count",
@@ -154,7 +154,7 @@ export function AreaListPage() {
           {canWrite ? (
             <Popconfirm
               title={"删除监区「" + record.name + "」"}
-              description="仍有犯人 / 设备 / 狱警的监区无法删除，确认继续？"
+              description="仍有罪犯 / 设备 / 民警的监区无法删除，确认继续？"
               okText="删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -184,9 +184,9 @@ export function AreaListPage() {
             <span>共 {allAreas.length} 个监区</span>
             <span>在押 {totalInmates} 人</span>
             <span>设备在线 {onlineDevices} / {totalDevices}</span>
-            <span className={unreadCount > 0 ? "danger" : ""}>未读消息 {unreadCount}</span>
-            <span className={canWrite ? "" : "crud-readonly"}>
-              {canWrite ? "当前角色可新增 / 编辑 / 删除监区" : "当前账号为只读权限，仅可查看"}
+            <span className={unreadCount > 0 ? "warn-text" : ""}>未读消息 {unreadCount}</span>
+            <span className={canWrite ? "muted" : "crud-readonly"}>
+              {canWrite ? "演示环境 · 预置演示数据，可读可写" : "当前账号为只读权限，仅可查看"}
             </span>
           </>
         }

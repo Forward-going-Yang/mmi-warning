@@ -16,6 +16,7 @@ import {
 import type { TableColumnsType, UploadFile, UploadProps } from "antd";
 import { DeleteOutlined, InboxOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { qualityLabel } from "../lib/labels";
 import {
   deleteDeviceBaseline,
   errorMessage,
@@ -66,9 +67,9 @@ export interface BaselineModalProps {
 /** 质量展示：ok 绿色；其它（insufficient 等）warning 色；「-」灰色。 */
 export function baselineQualityMeta(quality: string | null | undefined): { text: string; color: string } {
   const text = (quality || "").trim() || "-";
-  if (text === "ok") return { text, color: "#3ddc97" };
+  if (text === "ok") return { text, color: "#2fbf8f" };
   if (text === "-") return { text, color: "#8ea0b8" };
-  return { text, color: "#f5b83d" };
+  return { text, color: "#e8a33d" };
 }
 
 /** Unix 毫秒 -> MM-DD HH:mm。 */
@@ -191,7 +192,7 @@ export function BaselineModal({ open, initialMode, device, canWrite, onClose, on
     () =>
       (profilesQuery.data?.items ?? []).map((item: BaselineProfile) => ({
         value: item.name,
-        label: item.name + " · " + item.samples + " 段 · " + (item.quality || "-"),
+        label: item.name + " · " + item.samples + " 段 · " + qualityLabel(item.quality),
       })),
     [profilesQuery.data],
   );

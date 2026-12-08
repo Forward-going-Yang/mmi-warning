@@ -1,7 +1,7 @@
 /* ============================================================
-   WSCF 监所管理后台 · 暗色主题
+   监所管理后台 · 暗色主题
    与中心机大屏共用一套暗色语言：#0a0e16 底 / #131b28 面板
-   红 #ff5d5d · 黄 #f5b83d · 绿 #3ddc97
+   红 #e5544b · 黄 #e8a33d · 绿 #2fbf8f
    ============================================================ */
 
 :root {
@@ -11,12 +11,12 @@
   --line: #243247;
   --text: #e9eff8;
   --muted: #8ea0b8;
-  --blue: #4da3ff;
-  --red: #ff5d5d;
-  --amber: #f5b83d;
-  --green: #3ddc97;
+  --blue: #3f8cff;
+  --red: #e5544b;
+  --amber: #e8a33d;
+  --green: #2fbf8f;
   --purple: #c9a6ff;
-  --font-sans: "Inter", "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI",
+  --font-sans: "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI",
     "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 }
@@ -72,7 +72,7 @@ body {
 .app-shell {
   min-height: 100vh;
   background:
-    radial-gradient(1100px 560px at 12% -12%, rgba(77, 163, 255, 0.1), transparent 60%),
+    radial-gradient(1100px 560px at 12% -12%, rgba(63, 140, 255, 0.1), transparent 60%),
     radial-gradient(900px 480px at 92% -6%, rgba(201, 166, 255, 0.07), transparent 55%),
     var(--bg);
 }
@@ -111,8 +111,8 @@ body {
   font-size: 18px;
   font-weight: 800;
   color: #06121f;
-  background: linear-gradient(135deg, #4da3ff 0%, #3ddc97 100%);
-  box-shadow: 0 0 22px rgba(77, 163, 255, 0.38);
+  background: linear-gradient(135deg, #3f8cff 0%, #2fbf8f 100%);
+  box-shadow: 0 0 22px rgba(63, 140, 255, 0.38);
   flex-shrink: 0;
 }
 .logo-text {
@@ -158,7 +158,7 @@ body {
   height: 18px;
   border-radius: 2px;
   background: var(--blue);
-  box-shadow: 0 0 10px rgba(77, 163, 255, 0.85);
+  box-shadow: 0 0 10px rgba(63, 140, 255, 0.85);
 }
 .app-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: var(--text);
@@ -183,7 +183,7 @@ body {
   height: 7px;
   border-radius: 50%;
   background: var(--green);
-  box-shadow: 0 0 8px rgba(61, 220, 151, 0.8);
+  box-shadow: 0 0 8px rgba(47, 191, 143, 0.8);
 }
 
 .app-header {
@@ -212,7 +212,7 @@ body {
 }
 .collapse-btn:hover {
   color: var(--text) !important;
-  background: rgba(77, 163, 255, 0.1) !important;
+  background: rgba(63, 140, 255, 0.1) !important;
 }
 .header-crumb {
   color: #5f7291;
@@ -241,7 +241,7 @@ body {
 }
 .dot-online {
   background: var(--green);
-  box-shadow: 0 0 8px rgba(61, 220, 151, 0.85);
+  box-shadow: 0 0 8px rgba(47, 191, 143, 0.85);
   animation: dot-breathe 2.4s ease-in-out infinite;
 }
 @keyframes dot-breathe {
@@ -267,11 +267,11 @@ body {
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 .user-chip:hover {
-  border-color: rgba(77, 163, 255, 0.55);
-  background: rgba(77, 163, 255, 0.1);
+  border-color: rgba(63, 140, 255, 0.55);
+  background: rgba(63, 140, 255, 0.1);
 }
 .user-avatar {
-  background: linear-gradient(135deg, rgba(77, 163, 255, 0.6), rgba(201, 166, 255, 0.5)) !important;
+  background: linear-gradient(135deg, rgba(63, 140, 255, 0.6), rgba(201, 166, 255, 0.5)) !important;
   color: #eaf3ff !important;
 }
 .user-name {
@@ -324,8 +324,8 @@ body {
   width: 4px;
   height: 22px;
   border-radius: 2px;
-  background: linear-gradient(180deg, var(--blue), rgba(77, 163, 255, 0.15));
-  box-shadow: 0 0 12px rgba(77, 163, 255, 0.55);
+  background: linear-gradient(180deg, var(--blue), rgba(63, 140, 255, 0.15));
+  box-shadow: 0 0 12px rgba(63, 140, 255, 0.55);
 }
 .page-subtitle {
   display: flex;
@@ -449,8 +449,8 @@ body {
   border-radius: 5px;
   font-size: 11px;
   color: #a9bcd4;
-  background: rgba(77, 163, 255, 0.1);
-  border: 1px solid rgba(77, 163, 255, 0.22);
+  background: rgba(63, 140, 255, 0.1);
+  border: 1px solid rgba(63, 140, 255, 0.22);
   white-space: nowrap;
 }
 
@@ -486,9 +486,9 @@ body {
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 700;
-  color: #ffd9d9;
-  background: rgba(255, 93, 93, 0.18);
-  border: 1px solid rgba(255, 93, 93, 0.4);
+  color: #ffe9b8;
+  background: rgba(232, 163, 61, 0.16);
+  border: 1px solid rgba(232, 163, 61, 0.42);
 }
 .l1-count {
   display: inline-flex;
@@ -499,16 +499,16 @@ body {
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 700;
-  color: #ffd9d9;
-  background: rgba(255, 93, 93, 0.14);
-  border: 1px solid rgba(255, 93, 93, 0.4);
+  color: #f3c9c6;
+  background: rgba(229, 84, 75, 0.14);
+  border: 1px solid rgba(229, 84, 75, 0.4);
   white-space: nowrap;
 }
 .l1-count .dot {
   width: 6px;
   height: 6px;
   background: var(--red);
-  box-shadow: 0 0 8px rgba(255, 93, 93, 0.85);
+  box-shadow: 0 0 8px rgba(229, 84, 75, 0.85);
 }
 .unread-dot {
   display: inline-block;
@@ -516,7 +516,7 @@ body {
   height: 7px;
   border-radius: 50%;
   background: var(--red);
-  box-shadow: 0 0 8px rgba(255, 93, 93, 0.85);
+  box-shadow: 0 0 8px rgba(229, 84, 75, 0.85);
 }
 .person {
   display: inline-flex;
@@ -533,15 +533,15 @@ body {
   font-size: 12px;
   font-weight: 600;
   color: #cfe4ff;
-  background: linear-gradient(135deg, rgba(77, 163, 255, 0.32), rgba(201, 166, 255, 0.24));
-  border: 1px solid rgba(77, 163, 255, 0.25);
+  background: linear-gradient(135deg, rgba(63, 140, 255, 0.32), rgba(201, 166, 255, 0.24));
+  border: 1px solid rgba(63, 140, 255, 0.25);
   flex-shrink: 0;
 }
 .area-avatar {
   border-radius: 8px;
   color: #dff7ec;
-  background: linear-gradient(135deg, rgba(61, 220, 151, 0.28), rgba(77, 163, 255, 0.2));
-  border-color: rgba(61, 220, 151, 0.25);
+  background: linear-gradient(135deg, rgba(47, 191, 143, 0.28), rgba(63, 140, 255, 0.2));
+  border-color: rgba(47, 191, 143, 0.25);
 }
 .person-name {
   display: flex;
@@ -674,7 +674,7 @@ body {
   white-space: nowrap;
 }
 .stat-error {
-  color: rgba(255, 93, 93, 0.85);
+  color: rgba(229, 84, 75, 0.85);
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -711,7 +711,7 @@ body {
   height: 14px;
   border-radius: 2px;
   background: var(--blue);
-  box-shadow: 0 0 8px rgba(77, 163, 255, 0.7);
+  box-shadow: 0 0 8px rgba(63, 140, 255, 0.7);
 }
 .panel-headline-extra {
   font-size: 12px;
@@ -728,8 +728,8 @@ body {
   border-radius: 999px;
   font-size: 11.5px;
   color: #9fd3ff;
-  background: rgba(77, 163, 255, 0.12);
-  border: 1px solid rgba(77, 163, 255, 0.28);
+  background: rgba(63, 140, 255, 0.12);
+  border: 1px solid rgba(63, 140, 255, 0.28);
 }
 .boot-indicator .anticon {
   font-size: 11px;
@@ -818,13 +818,13 @@ body {
 }
 
 .status-online {
-  --accent: #3ddc97;
+  --accent: #2fbf8f;
 }
 .status-degraded {
-  --accent: #f5b83d;
+  --accent: #e8a33d;
 }
 .status-offline {
-  --accent: #ff5d5d;
+  --accent: #e5544b;
 }
 .status-unknown {
   --accent: #8ea0b8;
@@ -941,7 +941,7 @@ body {
   align-items: center;
 }
 
-/* ------------------------------ 狱警 / 监区详情 ------------------------------ */
+/* ------------------------------ 民警 / 监区详情 ------------------------------ */
 
 .area-collapse .ant-collapse-item {
   margin-bottom: 12px;
@@ -1033,7 +1033,7 @@ body {
   border-radius: 12px;
   border: 1px solid var(--line);
   background:
-    radial-gradient(420px 160px at 0% 0%, rgba(77, 163, 255, 0.12), transparent 70%),
+    radial-gradient(420px 160px at 0% 0%, rgba(63, 140, 255, 0.12), transparent 70%),
     linear-gradient(160deg, rgba(24, 35, 51, 0.9), rgba(13, 20, 32, 0.95));
 }
 .drawer-hero-name {
@@ -1071,7 +1071,7 @@ body {
   height: 13px;
   border-radius: 2px;
   background: var(--blue);
-  box-shadow: 0 0 8px rgba(77, 163, 255, 0.65);
+  box-shadow: 0 0 8px rgba(63, 140, 255, 0.65);
 }
 .drawer-section-title .count {
   color: var(--muted);
@@ -1170,13 +1170,13 @@ body {
   font-size: 11px;
   line-height: 19px;
   color: var(--amber);
-  background: rgba(245, 184, 61, 0.12);
-  border: 1px solid rgba(245, 184, 61, 0.35);
+  background: rgba(232, 163, 61, 0.12);
+  border: 1px solid rgba(232, 163, 61, 0.35);
 }
 .verdict-acked {
   color: var(--green);
-  background: rgba(61, 220, 151, 0.1);
-  border-color: rgba(61, 220, 151, 0.32);
+  background: rgba(47, 191, 143, 0.1);
+  border-color: rgba(47, 191, 143, 0.32);
 }
 .verdict-summary {
   margin-top: 7px;
@@ -1199,7 +1199,7 @@ body {
   min-height: 100vh;
   overflow: hidden;
   background:
-    radial-gradient(920px 520px at 18% 8%, rgba(77, 163, 255, 0.14), transparent 62%),
+    radial-gradient(920px 520px at 18% 8%, rgba(63, 140, 255, 0.14), transparent 62%),
     radial-gradient(760px 480px at 88% 90%, rgba(201, 166, 255, 0.08), transparent 60%),
     var(--bg);
 }
@@ -1208,8 +1208,8 @@ body {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(77, 163, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(77, 163, 255, 0.045) 1px, transparent 1px);
+    linear-gradient(rgba(63, 140, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 140, 255, 0.045) 1px, transparent 1px);
   background-size: 54px 54px;
   -webkit-mask-image: radial-gradient(ellipse at 26% 30%, #000 12%, transparent 68%);
   mask-image: radial-gradient(ellipse at 26% 30%, #000 12%, transparent 68%);
@@ -1226,8 +1226,8 @@ body {
 }
 .login-kicker {
   color: var(--blue);
-  font-size: 11.5px;
-  letter-spacing: 0.32em;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
   font-weight: 600;
 }
 .login-title {
@@ -1266,7 +1266,7 @@ body {
   transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
 }
 .login-feature:hover {
-  border-color: rgba(77, 163, 255, 0.4);
+  border-color: rgba(63, 140, 255, 0.4);
   background: rgba(24, 35, 51, 0.72);
   transform: translateY(-2px);
 }
@@ -1278,8 +1278,8 @@ body {
   border-radius: 8px;
   font-size: 15px;
   color: var(--blue);
-  background: rgba(77, 163, 255, 0.12);
-  border: 1px solid rgba(77, 163, 255, 0.25);
+  background: rgba(63, 140, 255, 0.12);
+  border: 1px solid rgba(63, 140, 255, 0.25);
   flex-shrink: 0;
 }
 .login-feature-text {
@@ -1319,7 +1319,7 @@ body {
   position: absolute;
   inset: 12% 6%;
   border-radius: 32px;
-  background: radial-gradient(circle at 55% 35%, rgba(77, 163, 255, 0.14), transparent 62%);
+  background: radial-gradient(circle at 55% 35%, rgba(63, 140, 255, 0.14), transparent 62%);
   filter: blur(38px);
   pointer-events: none;
 }
@@ -1331,7 +1331,7 @@ body {
   border-radius: 18px;
   border: 1px solid rgba(58, 83, 116, 0.55);
   background: linear-gradient(165deg, rgba(24, 35, 51, 0.94), rgba(11, 17, 28, 0.97));
-  box-shadow: 0 44px 110px -46px #000, inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(77, 163, 255, 0.06);
+  box-shadow: 0 44px 110px -46px #000, inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(63, 140, 255, 0.06);
   backdrop-filter: blur(8px);
 }
 .login-card-head {
@@ -1355,14 +1355,39 @@ body {
 .login-error {
   margin-bottom: 16px;
 }
+.login-error.ant-alert-error,
+.login-error .ant-alert-error {
+  background: rgba(255, 77, 79, 0.12);
+  border: 1px solid rgba(255, 77, 79, 0.45);
+  border-radius: 8px;
+}
+.login-error.ant-alert-error .ant-alert-message,
+.login-error .ant-alert-error .ant-alert-message {
+  color: #ffb3b3;
+}
+.login-error .ant-alert-icon {
+  color: #e5544b;
+}
 .login-submit {
   height: 44px;
   margin-top: 4px;
   font-size: 14px;
   letter-spacing: 0.28em;
   font-weight: 600;
-  background: linear-gradient(120deg, #3f8fe0 0%, #4da3ff 60%, #5ab8e8 100%);
-  box-shadow: 0 14px 32px -16px rgba(77, 163, 255, 0.8);
+  background: linear-gradient(120deg, #3f8fe0 0%, #3f8cff 60%, #5ab8e8 100%);
+  box-shadow: 0 14px 32px -16px rgba(63, 140, 255, 0.8);
+}
+.login-submit:hover,
+.login-submit:focus-visible {
+  filter: brightness(1.12);
+  border-color: #6ab6ff !important;
+}
+.login-card .ant-input:focus,
+.login-card .ant-input-focused,
+.login-card .ant-input-outlined:focus,
+.login-card .ant-input-outlined:focus-within {
+  border-color: #3f8cff;
+  box-shadow: 0 0 0 2px rgba(63, 140, 255, 0.25);
 }
 .login-demo {
   display: flex;
@@ -1417,7 +1442,7 @@ body {
 }
 .ant-table-tbody > tr.ant-table-row:hover > td,
 .ant-table-tbody > tr.ant-table-row-selected > td {
-  background: rgba(77, 163, 255, 0.07) !important;
+  background: rgba(63, 140, 255, 0.07) !important;
 }
 .ant-table-expanded-row > td {
   background: rgba(10, 14, 22, 0.5) !important;
@@ -1487,7 +1512,7 @@ body {
   border: 1px solid var(--line);
 }
 .ant-btn-primary {
-  box-shadow: 0 10px 24px -14px rgba(77, 163, 255, 0.75);
+  box-shadow: 0 10px 24px -14px rgba(63, 140, 255, 0.75);
 }
 .ant-input-affix-wrapper,
 .ant-input {
@@ -1553,4 +1578,192 @@ body {
   .user-role {
     display: none;
   }
+}
+
+/* ============================================================
+   登录页视觉增强（监狱专业感）：
+   信头式盾徽 / 标题分区线 / 卡片顶部标识线 / 页脚信息栏
+   ============================================================ */
+
+/* 左品牌区：顶部纵向“信头”标尺，收齐品牌叙事 */
+.login-brand::before {
+  content: "";
+  position: absolute;
+  left: 52px;
+  top: 64px;
+  bottom: 78px;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(63, 140, 255, 0.65), rgba(63, 140, 255, 0.06));
+  pointer-events: none;
+}
+
+/* 信头盾徽：渐变盾形 + 柔和辉光 */
+.login-kicker::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 15px;
+  margin-right: 9px;
+  vertical-align: -2px;
+  background: linear-gradient(160deg, #6db3ff 0%, #2f7fd6 100%);
+  clip-path: polygon(50% 0, 100% 18%, 88% 72%, 50% 100%, 12% 72%, 0 18%);
+  box-shadow: 0 0 10px rgba(63, 140, 255, 0.6);
+}
+
+/* 标题下方渐变分隔线，收齐“标题→描述”层级 */
+.login-title {
+  position: relative;
+  padding-bottom: 18px;
+}
+.login-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--blue), rgba(63, 140, 255, 0.06));
+  box-shadow: 0 0 12px rgba(63, 140, 255, 0.45);
+}
+
+/* 页脚信息栏：上边框 + 分栏竖线，强化“正式密级页脚”观感 */
+.login-brand-foot {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(36, 50, 71, 0.9);
+}
+.login-brand-foot::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 72px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(63, 140, 255, 0.8), transparent);
+}
+.login-brand-foot span:first-child::after {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 11px;
+  margin: 0 12px -2px;
+  background: rgba(63, 140, 255, 0.35);
+}
+
+/* 卡片顶部 3px 渐变标识线（警蓝→青），强化“正式系统窗口”感 */
+.login-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, var(--blue) 0%, rgba(47, 191, 143, 0.9) 100%);
+  box-shadow: 0 0 14px rgba(63, 140, 255, 0.5);
+}
+
+/* 卡片头部与表单之间细分隔线 */
+.login-card-head {
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(36, 50, 71, 0.55);
+}
+
+/* 盾徽（登录卡 + 后台侧栏）统一样式 */
+.logo-shield {
+  display: inline-grid;
+  place-items: center;
+}
+.logo-shield svg {
+  display: block;
+}
+
+/* ============================================================
+   竞赛评审版微调：
+   - 中文字号升一级：正文 14px、关键数字 32px+、次要 13px、微型 12px
+   - 登录输入前缀与文字留白
+   - 表格固定列背景修补（消除竖向接缝 / 半截色块）
+   - 琥珀色「演示数据」常驻标识
+   ============================================================ */
+
+body {
+  font-size: 14px;
+}
+.mono {
+  font-size: 13px;
+}
+.page-subtitle {
+  font-size: 13px;
+}
+.hint-line {
+  font-size: 13px;
+}
+.filter-hint {
+  font-size: 13px;
+}
+.mini-chip {
+  font-size: 12px;
+}
+.row-action {
+  font-size: 13px;
+}
+.header-crumb {
+  font-size: 13px;
+}
+.user-name {
+  font-size: 14px;
+}
+.user-role {
+  font-size: 12px;
+}
+.logo-text span {
+  font-size: 12px;
+}
+.page-breadcrumb .ant-breadcrumb-link,
+.page-breadcrumb .ant-breadcrumb-separator {
+  font-size: 13px;
+}
+.sider-footer {
+  color: #8ea0b8;
+  font-size: 12px;
+  padding-bottom: 18px;
+}
+.warn-text {
+  color: var(--amber);
+}
+.login-card .ant-input-prefix {
+  margin-inline-end: 8px;
+}
+
+/* 表格固定列：底色与 body/thead 对齐，清除阴影接缝 */
+.ant-table-cell-fix-left,
+.ant-table-cell-fix-right {
+  background: var(--panel) !important;
+}
+.ant-table-thead .ant-table-cell-fix-left,
+.ant-table-thead .ant-table-cell-fix-right {
+  background: #101827 !important;
+}
+.ant-table-cell-fix-left-last::after,
+.ant-table-cell-fix-right-first::after {
+  background: transparent !important;
+}
+
+/* 常驻「演示数据」琥珀标识 */
+.demo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #3a2a05;
+  background: linear-gradient(135deg, #f2c14d, #e8a33d);
+  box-shadow: 0 0 12px rgba(232, 163, 61, 0.35);
+  margin-right: 14px;
 }

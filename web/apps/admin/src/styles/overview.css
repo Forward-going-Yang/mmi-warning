@@ -1,0 +1,447 @@
+/* ============================================================
+   态势总览页（/overview · 竞赛演示默认落地页）
+   左：监区树 240 ｜ 中：SVG 监区平面图 ｜ 右：实时告警流 360
+   底：KPI 数值带（关键数字 32px+）
+   ============================================================ */
+
+.ovw {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ------------------------------ 底部 KPI 条 ------------------------------ */
+
+.ovw-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.ovw-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 15px 18px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(24, 35, 51, 0.86), rgba(13, 20, 32, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.ovw-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+}
+.ovw-kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+.ovw-kpi-unit {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ovw-kpi-foot {
+  color: #6f8199;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ------------------------------ 主区三栏 ------------------------------ */
+
+.ovw-body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 360px;
+  gap: 14px;
+  align-items: stretch;
+}
+.ovw-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: linear-gradient(165deg, rgba(22, 32, 47, 0.78), rgba(14, 21, 33, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+.ovw-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(36, 50, 71, 0.8);
+  flex-shrink: 0;
+}
+.ovw-col-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ovw-col-title .anticon {
+  color: var(--blue);
+}
+.ovw-col-extra {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ovw-col-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+.ovw-col-body.flush {
+  padding: 0;
+}
+
+/* ------------------------------ 左：监区树 ------------------------------ */
+
+.ovw-area-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.ovw-area-item:hover {
+  background: rgba(63, 140, 255, 0.08);
+}
+.ovw-area-item.active {
+  background: rgba(63, 140, 255, 0.12);
+  border-color: rgba(63, 140, 255, 0.35);
+}
+.ovw-area-meta {
+  flex: 1;
+  min-width: 0;
+}
+.ovw-area-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ovw-area-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.ovw-area-alert {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ovw-alert-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+.ovw-alert-dot.l1 {
+  background: var(--red);
+  box-shadow: 0 0 8px rgba(229, 84, 75, 0.85);
+  animation: ovw-pulse 1.6s ease-in-out infinite;
+}
+.ovw-alert-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.ovw-alert-num.l1 {
+  color: var(--red);
+  font-weight: 700;
+}
+
+/* ------------------------------ 中：平面图 ------------------------------ */
+
+.ovw-stage {
+  background:
+    radial-gradient(560px 320px at 88% -10%, rgba(201, 166, 255, 0.06), transparent 60%),
+    radial-gradient(640px 360px at 0% 110%, rgba(63, 140, 255, 0.08), transparent 55%);
+}
+.ovw-map-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+.ovw-map-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+}
+.ovw-area-tag {
+  font-size: 13px;
+  font-weight: 600;
+  fill: #9fb1c9;
+  letter-spacing: 0.12em;
+}
+.ovw-zone-labels {
+  font-size: 11px;
+  fill: #5c6f89;
+  letter-spacing: 0.08em;
+  text-anchor: middle;
+}
+.ovw-device-dot {
+  fill: var(--blue);
+}
+.ovw-device-dot.gateway {
+  fill: var(--purple);
+}
+.ovw-device-dot.offline {
+  fill: #52647e;
+}
+.ovw-device-pulse {
+  fill: var(--red);
+  animation: ovw-pulse 1.5s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.ovw-device-ring {
+  fill: none;
+  stroke: rgba(229, 84, 75, 0.55);
+  stroke-width: 1.6;
+  animation: ovw-ring 2s ease-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.ovw-map-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(36, 50, 71, 0.8);
+  color: var(--muted);
+  font-size: 12px;
+}
+.ovw-map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ovw-map-legend-item .l {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+/* ------------------------------ 右：实时告警流 ------------------------------ */
+
+.ovw-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.ovw-alert {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(36, 50, 71, 0.9);
+  background: rgba(19, 27, 40, 0.66);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.ovw-alert:hover {
+  border-color: rgba(63, 140, 255, 0.4);
+  background: rgba(63, 140, 255, 0.06);
+}
+.ovw-alert.newest {
+  border-color: rgba(63, 140, 255, 0.4);
+  background: rgba(63, 140, 255, 0.08);
+}
+.ovw-alert-l1 {
+  border-color: rgba(229, 84, 75, 0.4);
+  background: linear-gradient(90deg, rgba(229, 84, 75, 0.12), rgba(19, 27, 40, 0.75));
+}
+.ovw-alert-l1.newest {
+  border-color: rgba(229, 84, 75, 0.6);
+  box-shadow: 0 0 0 1px rgba(229, 84, 75, 0.2), 0 10px 26px -20px rgba(229, 84, 75, 0.8);
+}
+.ovw-alert-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ovw-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 19px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ovw-alert-badge.lv1 {
+  color: var(--red);
+  background: rgba(229, 84, 75, 0.13);
+  border: 1px solid rgba(229, 84, 75, 0.42);
+}
+.ovw-alert-badge.lv2 {
+  color: var(--amber);
+  background: rgba(232, 163, 61, 0.13);
+  border: 1px solid rgba(232, 163, 61, 0.4);
+}
+.ovw-alert-badge.lv3 {
+  color: var(--green);
+  background: rgba(47, 191, 143, 0.12);
+  border: 1px solid rgba(47, 191, 143, 0.35);
+}
+.ovw-alert-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ovw-alert-time {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #5c6f89;
+}
+.ovw-alert-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #7d8fa8;
+}
+.ovw-alert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ovw-alert-src {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ovw-status {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.ovw-status .s-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.ovw-status.handling .s-dot {
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(232, 163, 61, 0.8);
+  animation: ovw-breathe 1.8s ease-in-out infinite;
+}
+.ovw-status.done .s-dot {
+  background: var(--green);
+}
+.ovw-status.handling {
+  color: var(--amber);
+}
+.ovw-status.done {
+  color: var(--green);
+}
+.ovw-empty-alert {
+  padding: 28px 12px;
+  text-align: center;
+  color: #5c6f89;
+  font-size: 13px;
+}
+.ovw-col-body .ovw-more {
+  padding: 8px 0 2px;
+}
+
+/* 空态守卫：任何情况都不出现「暂无数据」 */
+.ovw-guard {
+  font-size: 13px;
+  color: #7d8fa8;
+  padding: 4px 2px;
+}
+
+/* ------------------------------ 动画 ------------------------------ */
+
+@keyframes ovw-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ovw-ring {
+  0% {
+    opacity: 0.8;
+    r: 8px;
+  }
+  80%,
+  100% {
+    opacity: 0;
+    r: 20px;
+  }
+}
+@keyframes ovw-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ------------------------------ 响应式 ------------------------------ */
+
+@media (max-width: 1360px) {
+  .ovw-body {
+    grid-template-columns: 210px minmax(0, 1fr) 320px;
+  }
+}
+@media (max-width: 1180px) {
+  .ovw-body {
+    grid-template-columns: 1fr;
+  }
+  .ovw-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .ovw-kpis {
+    grid-template-columns: 1fr;
+  }
+  .ovw-map-svg {
+    min-height: 360px;
+  }
+}

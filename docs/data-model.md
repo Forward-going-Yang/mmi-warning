@@ -9,6 +9,15 @@
 > 迁移方案见 [pg-only-migration.md](pg-only-migration.md)。**不用达梦（DM8）**。
 >
 > 下文 DDL 为 SQLite 时代的原稿（schema v4），字段语义仍有效，但类型/自增/索引以 PG 版为准。
+>
+> **2026-12-06 更新（判级 v3 规划）**：
+> - 唯一 PostgreSQL 已落地：`wscf_portal` 在 wscf-node .156（`core` + `public`）；SQLite 已归档（`/home/wscf/backup/wscf.db.archived-p4-*`），仅作回滚材料。
+> - 已生效：`portal-ingest` 读 `core` 增量写 `public` 投影（`WSCF_INGEST_SOURCE=postgres`，游标 `public.ingest_state`）；portal 登录读 `core.users`（`WSCF_PORTAL_ACCOUNT_SOURCE=auto`）。
+> - **规划中（未实施，见 [grading-model.md](grading-model.md)）**：
+>   - `clue` 增 `context_refs`(JSONB，前后句引用) / `audio_ref` / `grade_status`（待复核/已复核） / `session_id` / `demo`；
+>   - `message` 不再展示等级（历史数据保留），实时消息只含转写/情绪/声学标签；
+>   - `evidence` 记录因子贡献（语义/硬信号/声学/持续情绪/软词/黑话/时间）；
+>   - 历史线索保留并标「旧规则」，不参与 v3 统计。
 
 MVP 使用 SQLite 单文件数据库，路径由配置项 `db.path` 指定。正式版迁移 PostgreSQL 时保持表名与字段语义不变。
 

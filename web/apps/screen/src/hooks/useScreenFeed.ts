@@ -1,5 +1,7 @@
-import { ApiError, apiGetWithEtag, type ScreenState } from "@wscf/shared";
+import { apiGetWithEtag } from "@wscf/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { describeApiError } from "../lib/apiError";
+import type { ScreenStateWithClues } from "../lib/clues";
 import {
   mergeLatestDeviations,
   type LatestDeviationRecord,
@@ -11,7 +13,7 @@ const POLL_VISIBLE_MS = 1000;
 const POLL_HIDDEN_MS = 5000;
 
 export interface ScreenFeed {
-  state: ScreenState | null;
+  state: ScreenStateWithClues | null;
   error: string | null;
   /** 最近一次请求是否成功（顶部在线状态点用）。 */
   online: boolean;
@@ -26,16 +28,6 @@ export interface ScreenFeed {
   latestDeviations: Record<string, LatestDeviationRecord>;
 }
 
-function describeError(err: unknown): string {
-  if (err instanceof ApiError) {
-    // 后端非 JSON 错误时 ApiError.message 就是 "请求失败 HTTP 500"，避免重复拼接状态码。
-    if (!err.status || /HTTP\s*\d+/i.test(err.message)) return err.message;
-    return err.message + "（HTTP " + err.status + "）";
-  }
-  if (err instanceof Error) return err.message || err.name;
-  return String(err);
-}
-
 /**
  * 1s ETag 轮询大屏状态。
  * - 页面隐藏时 5s，恢复可见立即刷新并回到 1s；
@@ -43,7 +35,7 @@ function describeError(err: unknown): string {
  * - 失败保留上一份数据，只把错误交给顶部错误条。
  */
 export function useScreenFeed(inmateId: string | null): ScreenFeed {
-  const [state, setState] = useState<ScreenState | null>(null);
+  const [state, setState] = useState<ScreenStateWithClues | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
   const [latestDeviations, setLatestDeviations] = useState<
@@ -72,7 +64,7 @@ export function useScreenFeed(inmateId: string | null): ScreenFeed {
       const controller = new AbortController();
       inFlight = controller;
       try {
-        const result = await apiGetWithEtag<ScreenState>(
+        const result = await apiGetWithEtag<ScreenStateWithClues>(
           path,
           force ? null : etagRef.current,
           { signal: controller.signal },
@@ -100,7 +92,7 @@ export function useScreenFeed(inmateId: string | null): ScreenFeed {
         if (disposed) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
         setOnline(false);
-        setError(describeError(err));
+        setError(describeApiError(err));
       }
     }
 

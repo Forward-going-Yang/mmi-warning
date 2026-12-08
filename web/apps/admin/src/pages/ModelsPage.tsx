@@ -283,7 +283,13 @@ export function ModelsPage() {
     if (busyRef.current.has(code) || batchRef.current) return;
     busyRef.current.add(code);
     try {
-      await detectCard(code);
+      const result = await detectCard(code);
+      const meta = MODEL_CATALOG.find((item) => item.code === code);
+      if (result.phase === "online") {
+        message.success("模型「" + (meta?.name ?? code) + "」已上线");
+      } else if (result.phase === "failed") {
+        message.error("模型「" + (meta?.name ?? code) + "」上线失败");
+      }
     } finally {
       busyRef.current.delete(code);
     }
@@ -322,7 +328,7 @@ export function ModelsPage() {
   };
 
   const handleRefresh = async () => {
-    if (!summary || refreshing || batchRunning) return;
+    if (refreshing || batchRunning) return;
     setRefreshing(true);
     try {
       const data = await fetchModelsStatus(true);
@@ -415,8 +421,8 @@ export function ModelsPage() {
           <Button
             icon={<ReloadOutlined />}
             loading={refreshing}
-            disabled={!detected || batchRunning}
-            title={!detected ? "完成首次检测后可刷新状态" : "重新拉取中心机 / 边缘盒 / GPU 状态"}
+            disabled={batchRunning}
+            title="重新拉取中心机 / 边缘盒 / GPU 状态"
             onClick={() => {
               void handleRefresh();
             }}

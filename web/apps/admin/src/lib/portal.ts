@@ -124,7 +124,7 @@ export function fetchModelsStatus(force?: boolean, signal?: AbortSignal): Promis
   return request<ModelsStatus>("GET", "/api/models/status" + (force ? "?force=1" : ""), undefined, signal);
 }
 
-/* ---------------- 狱警 ---------------- */
+/* ---------------- 民警 ---------------- */
 
 export function fetchStaffList(q: string, signal?: AbortSignal): Promise<ItemsResponse<StaffBrief>> {
   return request<ItemsResponse<StaffBrief>>("GET", "/api/staff" + buildQuery({ q }), undefined, signal);
@@ -144,7 +144,7 @@ export function fetchAreaDetail(areaId: string, signal?: AbortSignal): Promise<A
   return request<AreaDetail>("GET", "/api/areas/" + encodeURIComponent(areaId), undefined, signal);
 }
 
-/* ---------------- 犯人 ---------------- */
+/* ---------------- 罪犯 ---------------- */
 
 export function fetchInmates(
   params: { q?: string; area_id?: string | null },
@@ -416,7 +416,7 @@ export function probeDevices(): Promise<DeviceProbeResult> {
   return request<DeviceProbeResult>("POST", "/api/devices/probe");
 }
 
-/* ---------------- 实时偏离监测（试验） ---------------- */
+/* ---------------- 实时偏离监测 ---------------- */
 
 /** 后端返回的三种展示标签（不做情绪分类，只表示相对个人基线的方向）。 */
 export type LiveLabel = "亢奋" | "低落" | "正常";
@@ -430,7 +430,7 @@ export interface LiveTopFeature {
 /**
  * /live 链路里设备节点的可选参数（后端契约见 docs/emotion-baseline-integration.md）：
  * - nodeKey：设备节点标识，优先 device.node_id，其次 ip_address / device_id；
- * - inmateId：设备当前绑定的犯人 id，仅校准保存基线时写入记录。
+ * - inmateId：设备当前绑定的罪犯 id，仅校准保存基线时写入记录。
  */
 export interface LiveTarget {
   nodeKey?: string;
@@ -577,4 +577,93 @@ export function deleteLiveBaseline(
     "DELETE",
     "/api/emotion/live/baseline/" + encodeURIComponent(key),
   );
+}
+/* ---------------- 演示案例（P5：只读案例回放） ---------------- */
+
+/** 单条判级依据（后端由 risk_dir / chair_summary 生成，weight 为 0~1 展示权重）。 */
+export interface DemoEvidence {
+  factor: string;
+  label: string;
+  weight: number | null;
+  detail: string;
+}
+
+/** context_refs 是 core.clues 的 JSONB，前端按"防御性渲染"处理，不约束具体键。 */
+export type DemoContextRef = Record<string, unknown>;
+
+/** GET /api/demo/cases 列表项。 */
+export interface DemoCaseItem {
+  clue_id: string;
+  ts: number;
+  level: number | null;
+  risk_dir: string;
+  risk_label: string;
+  room: string | null;
+  inmate_name: string | null;
+  chair_summary: string;
+  context_refs: DemoContextRef[];
+  grade_status: string;
+  demo: boolean;
+  evidence: DemoEvidence[];
+}
+
+export interface DemoCasesResponse {
+  items: DemoCaseItem[];
+  total: number;
+}
+
+/** 演示案例列表（后台只读；limit 默认 50，后端上限 200）。 */
+export function fetchDemoCases(limit = 50, signal?: AbortSignal): Promise<DemoCasesResponse> {
+  return request<DemoCasesResponse>(
+    "GET",
+    "/api/demo/cases" + buildQuery({ limit: String(limit) }),
+    undefined,
+    signal,
+  );
+}
+
+/* ---------------- 黑话规则（P5：只读语料） ---------------- */
+
+export interface SlangFestivalCondition {
+  name: string;
+  offset_days?: number[] | null;
+  [key: string]: unknown;
+}
+
+/** conditions 的已知键：月份 / 节日 / 时段 / 房间 / 同现 / 排除（其余键原样透传）。 */
+export interface SlangConditions {
+  months?: number[];
+  festivals?: Array<SlangFestivalCondition | string>;
+  time_windows?: string[];
+  rooms?: string[];
+  required_context?: string[];
+  exclude_context?: string[];
+  [key: string]: unknown;
+}
+
+export interface SlangTerm {
+  id: string;
+  term: string;
+  aliases: string[];
+  category: string;
+  severity: string;
+  weight: number | null;
+  conditions: SlangConditions;
+  season_note: string;
+  source: string;
+  enabled: boolean;
+}
+
+/** GET /api/rules/slang 响应；文件缺失/损坏时 terms 为空、warnings 说明原因。 */
+export interface SlangRulesResponse {
+  path: string;
+  updated_at: string | null;
+  festivals: Record<string, string[]>;
+  terms: SlangTerm[];
+  warnings: string[];
+}
+
+/** 黑话规则只读列表（语料文件缺失/损坏时后端降级返回 warnings，不会 5xx）。 */
+export function fetchSlangRules(signal?: AbortSignal): Promise<SlangRulesResponse> {
+  return request<SlangRulesResponse>("GET", "/api/rules/slang", undefined, signal);
 }

@@ -52,7 +52,7 @@ export function DeviceTable({
   if (showInmate) {
     columns.push(
       {
-        title: "绑定犯人",
+        title: "绑定罪犯",
         key: "inmate",
         width: 150,
         render: (_, record) =>
