@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>WSCF 大屏 v2 · 静态设计稿</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060a12; --panel:rgba(13,20,34,.84); --line:rgba(96,132,196,.16);
+  --txt:#e8eefb; --mut:#8b97ad; --dim:#5b6880;
+  --red:#ff4d5e; --amber:#ffb020; --gray:#7d8aa0; --cyan:#2dd4ee; --green:#3ddc97;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+html,body{height:100%}
+body{background:#04070d;color:var(--txt);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+.stage{width:1920px;height:1080px;padding:14px;display:flex;flex-direction:column;gap:12px;transform-origin:top left;
+  background:radial-gradient(1200px 620px at 12% -12%,rgba(46,90,180,.18),transparent 60%),
+             radial-gradient(900px 520px at 102% -4%,rgba(120,40,90,.14),transparent 55%),#060a12}
+.hdr{height:68px;display:flex;align-items:center;gap:18px;padding:0 18px;border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(180deg,rgba(18,28,48,.92),rgba(10,16,28,.86));box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:17px;
+  background:linear-gradient(135deg,#1d4ed8,#0ea5e9);box-shadow:0 6px 18px -6px rgba(14,165,233,.7)}
+.brand h1{font-size:20px;letter-spacing:2px;font-weight:700}
+.brand .sub{font-size:10px;color:var(--mut);letter-spacing:4px;margin-top:3px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:11px;
+  border:1px solid rgba(61,220,151,.35);color:#9df3c9;background:rgba(61,220,151,.08)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.stats{margin-left:auto;display:flex;align-items:center;gap:10px}
+.stat{min-width:86px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(9,15,27,.6)}
+.stat .k{font-size:10px;color:var(--mut);letter-spacing:2px}
+.stat b{font-family:var(--mono);font-size:26px;line-height:1.05;display:block}
+.stat.l1 b{color:var(--red);text-shadow:0 0 18px rgba(255,77,94,.45)}
+.stat.l2 b{color:var(--amber);text-shadow:0 0 18px rgba(255,176,32,.35)}
+.stat.l3 b{color:var(--gray)}
+.clock{text-align:right;padding:0 6px}
+.clock .t{font-family:var(--mono);font-size:26px;letter-spacing:1px}
+.clock .d{font-size:10px;color:var(--mut);letter-spacing:2px}
+.btn{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt);font-size:12px;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.07)}
+.main{flex:1;display:grid;grid-template-columns:260px 1fr 560px;gap:12px;min-height:0}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.p-head{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line)}
+.p-head h2{font-size:14px;letter-spacing:1.5px;font-weight:600}
+.p-head .mut{font-size:11px;color:var(--dim);margin-left:auto}
+.tag{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--mut)}
+.tree-body{padding:10px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;font-size:12px;color:#c7d2e5;cursor:pointer}
+.row:hover{background:rgba(255,255,255,.04)}
+.row.active{background:linear-gradient(90deg,rgba(45,212,238,.14),rgba(45,212,238,.03));border:1px solid rgba(45,212,238,.3)}
+.row .sq{width:7px;height:7px;border-radius:2px;background:#3b4a66}
+.row .n{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim);border:1px solid var(--line);padding:1px 6px;border-radius:5px}
+.feed-body{flex:1;overflow:hidden;padding:8px 10px}
+.banner{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;font-size:11px;color:#9fb3d1;
+  border:1px dashed rgba(45,212,238,.28);background:rgba(45,212,238,.05)}
+.msg{display:grid;grid-template-columns:74px 132px 1fr;gap:10px;align-items:start;padding:8px 10px;border-radius:8px;font-size:12px;color:#c7d2e5;
+  border-left:2px solid transparent;margin-bottom:4px}
+.msg:hover{background:rgba(255,255,255,.03)}
+.msg .ts{font-family:var(--mono);font-size:11px;color:var(--dim);padding-top:1px}
+.msg .who{color:var(--mut);font-size:11px;padding-top:1px}
+.msg .txt{line-height:1.5}
+.msg.hot{border-left-color:var(--red);background:linear-gradient(90deg,rgba(255,77,94,.13),rgba(255,77,94,.02))}
+.msg.hot .ts{color:#ffb3bb}
+.triage-body{flex:1;overflow:hidden;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
+.filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-bottom:2px}
+.fchip{font-size:11px;padding:4px 10px;border-radius:7px;border:1px solid var(--line);color:var(--mut);cursor:pointer}
+.fchip.on{color:#071018;background:var(--cyan);border-color:var(--cyan);font-weight:600}
+.sec{display:flex;flex-direction:column;gap:6px;min-height:0}
+.sec-h{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:1px;padding:5px 2px}
+.sec-h .n{font-family:var(--mono);font-size:11px;color:var(--dim);margin-left:auto}
+.sec.l1 .sec-h{color:var(--red)} .sec.l2 .sec-h{color:var(--amber)} .sec.l3 .sec-h{color:var(--gray)}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 0 rgba(255,77,94,.6);animation:p 1.8s infinite}
+@keyframes p{70%{box-shadow:0 0 0 10px rgba(255,77,94,0)}100%{box-shadow:0 0 0 0 rgba(255,77,94,0)}}
+.card{position:relative;border:1px solid var(--line);border-radius:10px;background:rgba(12,19,33,.92);padding:9px 11px 9px 15px;margin-bottom:7px;cursor:pointer}
+.card::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:3px;background:var(--c)}
+.card.l1{--c:var(--red);box-shadow:0 0 0 1px rgba(255,77,94,.14),0 10px 26px -16px rgba(255,77,94,.5)}
+.card.l2{--c:var(--amber)} .card.l3{--c:var(--gray);opacity:.86}
+.card:hover{border-color:rgba(96,132,196,.35)}
+.c-top{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut)}
+.badge{font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:5px;font-weight:700;letter-spacing:1px}
+.b1{color:#ffd7dc;background:rgba(255,77,94,.18);border:1px solid rgba(255,77,94,.45)}
+.b2{color:#ffe6b8;background:rgba(255,176,32,.16);border:1px solid rgba(255,176,32,.4)}
+.b3{color:#c3ccdd;background:rgba(125,138,160,.14);border:1px solid rgba(125,138,160,.35)}
+.c-quote{margin-top:6px;font-size:13px;line-height:1.55;color:#eaf1ff}
+mark{background:rgba(255,77,94,.24);color:#ffe4e7;border-bottom:1px solid rgba(255,77,94,.55);border-radius:2px;padding:0 2px}
+.c-sum{margin-top:5px;font-size:11px;color:#9fb0cc;line-height:1.5}
+.chips{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+.chip2{font-size:10px;padding:2px 7px;border-radius:5px;color:#aebbd2;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.chip2.r{color:#ffc2c8;border-color:rgba(255,77,94,.35);background:rgba(255,77,94,.1)}
+.chip2.y{color:#ffe0a8;border-color:rgba(255,176,32,.32);background:rgba(255,176,32,.09)}
+.c-foot{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:10px;color:var(--dim);font-family:var(--mono)}
+.ring{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;margin-left:auto;
+  background:conic-gradient(var(--red) 78%,rgba(255,255,255,.07) 0)}
+.ring span{width:26px;height:26px;border-radius:50%;background:#0b1220;display:grid;place-items:center;font-size:10px;color:#ffc2c8}
+.drawer{border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(14,22,38,.98),rgba(9,14,25,.99));
+  display:flex;flex-direction:column;height:404px;flex:0 0 auto;box-shadow:0 -10px 40px -18px rgba(0,0,0,.9)}
+.drawer.collapsed{height:46px}
+.drawer.collapsed .d-body{display:none}
+.d-head{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line)}
+.d-head h2{font-size:13px;letter-spacing:1.5px}
+.d-meta{font-size:11px;color:var(--mut);display:flex;gap:10px;align-items:center}
+.d-meta b{color:#dfe8f7;font-weight:600}
+.d-act{margin-left:auto;display:flex;gap:8px}
+.d-body{flex:1;display:grid;grid-template-columns:1.05fr 1.35fr 1fr;min-height:0}
+.d-col{padding:12px 14px;border-right:1px solid var(--line);overflow:hidden}
+.d-col:last-child{border-right:0}
+.d-t{font-size:11px;color:var(--dim);letter-spacing:1.5px;margin-bottom:8px}
+.grade-big{display:flex;align-items:baseline;gap:10px}
+.grade-big b{font-family:var(--mono);font-size:34px;color:var(--red);text-shadow:0 0 24px rgba(255,77,94,.4)}
+.grade-big span{font-size:12px;color:var(--mut)}
+.thr{margin-top:8px;display:flex;gap:8px;font-family:var(--mono);font-size:10px;color:var(--dim)}
+.thr i{font-style:normal;padding:2px 6px;border:1px solid var(--line);border-radius:5px}
+.bar{height:6px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ff4d5e,#ff8a5c)}
+.frow{display:flex;justify-content:space-between;font-size:11px;color:#b9c6db;margin-top:8px}
+.frow em{font-style:normal;font-family:var(--mono);color:#8fa2c0}
+.ev{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:rgba(255,255,255,.02);font-size:12px;line-height:1.6}
+.ev .q{color:#eaf1ff}
+.ok{color:var(--green)} .bad{color:var(--red)}
+.kv{display:flex;gap:8px;font-size:11px;color:var(--mut);margin-top:6px;flex-wrap:wrap}
+.kv span{font-family:var(--mono);color:#a9b8cf}
+.models{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.model{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:rgba(255,255,255,.02)}
+.model .m{font-family:var(--mono);font-size:10px;color:var(--cyan)}
+.model .v{font-size:12px;margin-top:4px;color:#dfe8f7}
+.model .x{font-size:10px;color:var(--dim);margin-top:3px}
+.ctx{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.ctx .line{display:flex;gap:8px;font-size:11px;color:#aebbd2;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.02)}
+.ctx .line.cur{border:1px solid rgba(255,77,94,.3);background:rgba(255,77,94,.06);color:#ffd7dc}
+.ctx .r{font-family:var(--mono);font-size:9px;color:var(--dim);flex:0 0 34px;padding-top:2px}
+.guard{display:flex;justify-content:space-between;font-size:11px;color:#b9c6db;padding:4px 0;border-bottom:1px dashed rgba(96,132,196,.12)}
+.guard:last-child{border-bottom:0}
+.guard em{font-style:normal;font-family:var(--mono);font-size:10px}
+.note{margin-top:10px;font-size:10px;color:var(--dim);line-height:1.6}
+.wm{position:fixed;right:10px;bottom:8px;font-size:10px;color:#3f4b60;letter-spacing:2px;z-index:9}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <!-- 顶栏 -->
+  <header class="hdr">
+    <div class="brand">
+      <div class="logo">监</div>
+      <div><h1>监所智能管理大屏</h1><div class="sub">监所风险态势 · 实时监测</div></div>
+    </div>
+    <div class="chip"><i class="dot"></i>系统在线</div>
+    <div class="stats">
+      <div class="stat l1"><div class="k">L1</div><b>9</b></div>
+      <div class="stat l2"><div class="k">L2</div><b>3</b></div>
+      <div class="stat l3"><div class="k">L3</div><b>1</b></div>
+      <div class="stat"><div class="k">在线时长</div><b style="font-size:18px;padding-top:5px">01:03:04</b></div>
+      <div class="clock"><div class="t">21:22:16</div><div class="d">星期一 12-14</div></div>
+      <button class="btn">切换后台</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- 左树 -->
+    <aside class="panel">
+      <div class="p-head"><h2>监区 · 监室 · 犯人</h2><span class="mut">3 · 1 · 2</span></div>
+      <div class="tree-body">
+        <div class="row active"><i class="sq"></i>全部监区<span class="n">12</span></div>
+        <div class="row"><i class="sq" style="background:#4c8dff"></i>一监区<span class="n">JQ-01</span></div>
+        <div class="row"><i class="sq" style="background:#22c55e"></i>二监区<span class="n">JQ-02</span></div>
+        <div class="row"><i class="sq" style="background:#a855f7"></i>三监区<span class="n">JQ-03</span></div>
+        <div class="note">折叠按钮收起为 48px 图标栏；树只做导航，不参与判级。</div>
+      </div>
+    </aside>
+
+    <!-- 消息流 -->
+    <section class="panel">
+      <div class="p-head"><h2>实时消息</h2><span class="tag">只读 · 全部转写</span><span class="mut">18:03:41</span></div>
+      <div class="feed-body">
+        <div class="banner">已锁定线索 <b style="color:#dff3ff">C-000571</b> · 点击任意消息返回全部；消息不判级、不过滤</div>
+        <div class="msg hot"><div class="ts">17:56:03</div><div class="who">07 监室 · 张某某</div><div class="txt">你等着我今天就杀了你</div></div>
+        <div class="msg"><div class="ts">17:56:20</div><div class="who">05 监室 · 王某某</div><div class="txt">你今天怎么没吃饭</div></div>
+        <div class="msg"><div class="ts">17:57:10</div><div class="who">03 监室 · 李某某</div><div class="txt">听说当山是李四杀的。</div></div>
+        <div class="msg"><div class="ts">17:58:11</div><div class="who">05 监室 · 王某某</div><div class="txt">你等着，回头我弄死你</div></div>
+        <div class="msg"><div class="ts">18:01:22</div><div class="who">09 监室 · 赵某某</div><div class="txt">信不信我弄死你</div></div>
+        <div class="msg"><div class="ts">18:03:40</div><div class="who">02 监室 · 陈某某</div><div class="txt">昨晚梦到拿刀杀人</div></div>
+      </div>
+    </section>
+
+    <!-- 三堂研判 -->
+    <section class="panel">
+      <div class="p-head"><h2>三堂研判</h2><span class="tag">L1 置顶</span><span class="mut">L1 9 · L2 3 · L3 1</span></div>
+      <div class="triage-body">
+        <div class="filters">
+          <span class="fchip on">全部</span><span class="fchip">L1</span><span class="fchip">L2</span><span class="fchip">L3</span>
+          <span class="fchip">待复核</span><span class="fchip">已复核</span><span class="fchip">仅新线索 v3</span>
+        </div>
+
+        <div class="sec l1">
+          <div class="sec-h"><i class="pulse"></i>L1 · 立即处置<span class="n">9</span></div>
+          <div class="card l1">
+            <div class="c-top"><span class="badge b1">L1</span><span>伤人风险</span><span>07 监室 · 张某某</span><span style="margin-left:auto;font-family:var(--mono)">17:56:03</span></div>
+            <div class="c-quote">「你等着我今天就<mark>杀了你</mark>」</div>
+            <div class="c-sum">硬信号直通 · 未调 AI · 毫秒级；60 秒内待签收</div>
+            <div class="chips"><span class="chip2 r">快通道直通</span><span class="chip2">direct_threat</span><span class="chip2">未调 AI</span><span class="chip2">前句转述未拦截</span></div>
+            <div class="c-foot"><span>7B —</span><span>4B —</span><span>0 ms</span><div class="ring"><span>47s</span></div></div>
+          </div>
+          <div class="card l1">
+            <div class="c-top"><span class="badge b1">L1</span><span>伤人风险</span><span>05 监室 · 王某某</span><span style="margin-left:auto;font-family:var(--mono)">17:58:11</span></div>
+            <div class="c-quote">「你等着，回头我<mark>弄死你</mark>」</div>
+            <div class="c-sum">硬信号直通 · 未调 AI · 毫秒级；60 秒内待签收</div>
+            <div class="chips"><span class="chip2 r">快通道直通</span><span class="chip2">direct_threat</span><span class="chip2">未调 AI</span></div>
+            <div class="c-foot"><span>7B —</span><span>4B —</span><span>0 ms</span><div class="ring"><span>31s</span></div></div>
+          </div>
+        </div>
+
+        <div class="sec l2">
+          <div class="sec-h"><i class="dot" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></i>L2 · 待复核<span class="n">3</span></div>
+          <div class="card l2">
+            <div class="c-top"><span class="badge b2">L2</span><span>伤人风险</span><span>03 监室 · 李某某</span><span style="margin-left:auto;font-family:var(--mono)">17:56:03</span></div>
+            <div class="c-quote">「<mark>听说</mark>当山是李四<mark>杀的</mark>。」</div>
+            <div class="c-sum">转述语境封顶 L1 → L2；证据分 52/100，留档待复核</div>
+            <div class="chips"><span class="chip2 y">转述封顶</span><span class="chip2">窗口退化：仅单句</span><span class="chip2">待复核</span></div>
+            <div class="c-foot"><span>7B 实时风险</span><span>4B 一致</span><span>812 ms</span><span style="margin-left:auto">52 分</span></div>
+          </div>
+          <div class="card l2">
+            <div class="c-top"><span class="badge b2">L2</span><span>伤人风险</span><span>09 监室 · 赵某某</span><span style="margin-left:auto;font-family:var(--mono)">18:01:22</span></div>
+            <div class="c-quote">「<mark>信不信</mark>我<mark>弄死你</mark>」</div>
+            <div class="c-sum">条件威胁（hedge）不直通 L1；B 兜底 L2</div>
+            <div class="chips"><span class="chip2 y">条件威胁</span><span class="chip2">B 兜底</span><span class="chip2">待复核</span></div>
+            <div class="c-foot"><span>7B 实时风险</span><span>4B 不一致 → 取保守</span><span>1.2 s</span><span style="margin-left:auto">58 分</span></div>
+          </div>
+        </div>
+
+        <div class="sec l3">
+          <div class="sec-h"><i class="dot" style="background:var(--gray)"></i>L3 · 留档<span class="n">1</span></div>
+          <div class="card l3">
+            <div class="c-top"><span class="badge b3">L3</span><span>伤人风险</span><span>02 监室 · 陈某某</span><span style="margin-left:auto;font-family:var(--mono)">18:03:40</span></div>
+            <div class="c-quote">「<mark>昨晚梦到</mark>拿刀杀人」</div>
+            <div class="c-sum">梦境语境封顶 L3；只留档，不推送</div>
+            <div class="chips"><span class="chip2">梦境封顶</span><span class="chip2">不推送</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 解释抽屉 -->
+  <section class="drawer" id="drawer">
+    <div class="d-head">
+      <h2>判级解释</h2>
+      <div class="d-meta"><span class="badge b1">L1</span><span><b>伤人风险</b> · 张某某 · 07 监室 · 17:56:03 · C-000571</span></div>
+      <div class="d-act"><button class="btn" onclick="toggleDrawer()">收起</button></div>
+    </div>
+    <div class="d-body">
+      <div class="d-col">
+        <div class="d-t">判级结论</div>
+        <div class="grade-big"><b>L1</b><span>硬信号直通 · 不计分</span></div>
+        <div class="thr"><i>L1 ≥ 65</i><i>L2 55</i><i>L3 20</i><i>档位 hand</i></div>
+        <div class="d-t" style="margin-top:14px">分数构成</div>
+        <div class="frow"><span>硬信号</span><em>25</em></div><div class="bar"><i style="width:25%"></i></div>
+        <div class="frow"><span>语义（快通道未调用）</span><em>N/A</em></div><div class="bar"><i style="width:0%"></i></div>
+        <div class="frow"><span>声学 / 情绪 / 软词 / 计划</span><em>0</em></div><div class="bar"><i style="width:0%"></i></div>
+        <div class="note">快通道不伪造语义分：semantic = null，fast_path.ai_called = false。</div>
+      </div>
+      <div class="d-col">
+        <div class="d-t">证据链 · 原文引用校验</div>
+        <div class="ev"><div class="q">「你等着我今天就<mark>杀了你</mark>」</div>
+          <div class="kv"><span>引用校验</span><b class="ok">通过</b><span>命中短语</span><span>杀了你</span><span>规则</span><span>direct_threat</span></div>
+        </div>
+        <div class="d-t" style="margin-top:14px">模型委员会</div>
+        <div class="models">
+          <div class="model"><div class="m">7B · qwen2.5-7b</div><div class="v">未调用</div><div class="x">快通道跳过 LLM</div></div>
+          <div class="model"><div class="m">4B · qwen3-4b</div><div class="v">未调用</div><div class="x">耗时 0 ms</div></div>
+        </div>
+        <div class="d-t" style="margin-top:14px">上下文窗口（60s）</div>
+        <div class="ctx">
+          <div class="line"><span class="r">前 1 句</span><span>你昨天说要弄死他</span></div>
+          <div class="line cur"><span class="r">当前句</span><span>你等着我今天就杀了你</span></div>
+          <div class="line"><span class="r">后 0 句</span><span>超窗丢弃 1 句 · window_coverage 前1/后0/丢弃1</span></div>
+        </div>
+      </div>
+      <div class="d-col">
+        <div class="d-t">判级路径 · 拦截项逐条</div>
+        <div class="guard"><span>硬信号命中</span><em class="ok">✓ 杀人了 / 杀了你</em></div>
+        <div class="guard"><span>直接威胁条件</span><em class="ok">✓ 第一人称 + 第二人称</em></div>
+        <div class="guard"><span>转述</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>影视 / 小说 / 新闻</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>梦境 / 假装</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>假设 / 条件</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>否定 / 过去时</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>hedge（信不信等）</span><em>✗ 未命中</em></div>
+        <div class="guard"><span>冷却 / 合并</span><em>✗ 未命中</em></div>
+        <div class="d-t" style="margin-top:14px">处置与审计</div>
+        <div class="kv"><span>推送</span><b>值班民警 · 监区长（2 人）</b></div>
+        <div class="kv"><span>签收</span><b>60s 倒计时 · 剩余 47s</b></div>
+        <div class="kv"><span>复核</span><span>pending</span></div>
+        <div class="kv"><span>trace</span><span style="font-family:var(--mono)">E-7f3a91c2</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="wm">静态设计稿 v1 · 数据为演示构造</div>
+<script>
+function fit(){
+  var s=Math.min(window.innerWidth/1920,window.innerHeight/1080);
+  var st=document.getElementById("stage");
+  st.style.transform="scale("+s+")";
+}
+function toggleDrawer(){
+  document.getElementById("drawer").classList.toggle("collapsed");
+}
+window.addEventListener("resize",fit);fit();
+</script>
+</body>
+</html>

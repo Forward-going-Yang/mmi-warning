@@ -44,7 +44,7 @@ export function AreaListPage() {
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.code === "E_AREA_IN_USE" || error.status === 409)) {
-        message.error("该监区仍有罪犯 / 设备 / 民警，不能删除");
+        message.error("该监区仍有罪犯 / 设备 / 狱警，不能删除");
         return;
       }
       message.error(
@@ -109,7 +109,7 @@ export function AreaListPage() {
         </span>
       ),
     },
-    { title: "民警", dataIndex: "staff_count", width: 80, align: "right" },
+    { title: "狱警", dataIndex: "staff_count", width: 80, align: "right" },
     {
       title: "未读",
       dataIndex: "unread_count",
@@ -154,7 +154,7 @@ export function AreaListPage() {
           {canWrite ? (
             <Popconfirm
               title={"删除监区「" + record.name + "」"}
-              description="仍有罪犯 / 设备 / 民警的监区无法删除，确认继续？"
+              description="仍有罪犯 / 设备 / 狱警的监区无法删除，确认继续？"
               okText="删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}

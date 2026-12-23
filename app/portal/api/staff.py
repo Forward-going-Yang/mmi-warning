@@ -70,7 +70,9 @@ def list_staff(
     q: Optional[str] = Query(default=None, description="按姓名/警号/ID 模糊搜索"),
     area_id: Optional[str] = Query(default=None, description="按监区过滤"),
 ) -> dict:
-    items = common.list_staff(common.get_db(request), q=q, area_id=area_id)
+    items = common.list_staff(
+        common.get_db(request), q=q, area_id=area_id, user=user
+    )
     return {"items": items, "total": len(items)}
 
 
@@ -124,7 +126,7 @@ def create_staff(
         staff_id,
         _update_audit_detail(body, area_ids, primary),
     )
-    return common.get_staff(db, staff_id) or {}
+    return common.get_staff(db, staff_id, user=user) or {}
 
 
 @router.put("/{staff_id}")
@@ -139,6 +141,19 @@ def update_staff(
     current = common.get_staff(db, staff_id)
     if current is None:
         raise PortalError("E_NOT_FOUND", "狱警不存在或已删除", 404)
+    # 脱敏视图回写防御：非 root 不接受含 * 的占位值，避免把 "张*"/"900***" 写回库
+    if not common.staff_is_unmasked(user):
+        masked_fields = [
+            label
+            for field, label in (("name", "姓名"), ("police_no", "警号"), ("phone", "手机"))
+            if "*" in str(getattr(body, field, "") or "")
+        ]
+        if masked_fields:
+            raise PortalError(
+                "E_MASKED_INPUT",
+                "脱敏视图不可编辑（%s），请使用 root 账号" % "、".join(masked_fields),
+                400,
+            )
     _check_police_no_unique(db, body.police_no, exclude_id=staff_id)
     primary_row = db.fetch_one(
         "SELECT area_id FROM staff_area WHERE staff_id = %s AND is_primary LIMIT 1",
@@ -178,7 +193,7 @@ def update_staff(
         staff_id,
         _update_audit_detail(body, area_ids, primary),
     )
-    return common.get_staff(db, staff_id) or {}
+    return common.get_staff(db, staff_id, user=user) or {}
 
 
 @router.delete("/{staff_id}")
@@ -203,7 +218,7 @@ def delete_staff(
 @router.get("/{staff_id}")
 def staff_detail(staff_id: str, request: Request, user: CurrentUser) -> dict:
     db = common.get_db(request)
-    brief = common.get_staff(db, staff_id)
+    brief = common.get_staff(db, staff_id, user=user)
     if brief is None:
         raise PortalError("E_NOT_FOUND", "狱警不存在或已删除", 404)
     areas_out = []

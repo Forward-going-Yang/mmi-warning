@@ -6,13 +6,13 @@
     python edge/test_utterance_merge.py
 
 覆盖：
-1. 2 s 静音 + 2 s 语音 + 4 s 静音 + 2 s 语音 + 6 s 静音，按 4 s 片喂入：
-   静音间隔 < 5 s，应只收尾 1 个合并整句，且时长覆盖两段语音；
-2. 静音间隔 > 5 s：应按静音切成两段；
+1. 2 s 静音 + 2 s 语音 + 1 s 静音 + 2 s 语音 + 6 s 静音，按 4 s 片喂入：
+   静音间隔 < 1.5 s（断句阈值），应只收尾 1 个合并整句，且时长覆盖两段语音；
+2. 静音间隔 6 s > 1.5 s：应按静音切成两段；
 3. 连续 8 s 语音 + max_s=5：封顶为 1 个 truncated 片段（安全上限生效）；
 4. < min_s 的碎片丢弃；断流 flush 能把进行中的半句交出去；
 5. 轻量高通（80 Hz）对 50 Hz 抑制、对 400 Hz 基本无损；
-6. 配置默认值/校验：utterance_merge 默认开、安静 5 s、最长 30 s、Speech 0.45、
+6. 配置默认值/校验：utterance_merge 默认开、安静 1.5 s、最长 30 s、Speech 0.45、
    静音下限 -35 dBFS、Trigger.open_db=12；非法配置启动期报错；
 7. IngestApp 端到端（假 EdgeService，不加载模型）：
    - 合并模式：4 次 4 s 上传只调用 1 次 handle_segment，整句时长正确；
@@ -113,20 +113,20 @@ def default_params(**overrides: object) -> UtteranceParams:
 # ---------- 缓冲区单测 ----------
 
 def test_short_gap_merges_one_utterance() -> str:
-    """4 s 静音间隔 < 5 s 断句阈值：两段语音合并成一个整句、只上报一次。"""
+    """1 s 静音间隔 < 1.5 s 断句阈值：两段语音合并成一个整句、只上报一次。"""
     audio = np.concatenate(
-        [silence(2.0, seed=11), speech(2.0, seed=12), silence(4.0, seed=13),
+        [silence(2.0, seed=11), speech(2.0, seed=12), silence(1.0, seed=13),
          speech(2.0, seed=14), silence(6.0, seed=15)]
     )
     buffer = UtteranceBuffer("cell-test", default_params())
     finished = feed_chunks(buffer, audio)
-    assert len(finished) == 1, "4 s 静音间隔应合并为 1 个整句，实际 %d 个" % len(finished)
+    assert len(finished) == 1, "1 s 静音间隔应合并为 1 个整句，实际 %d 个" % len(finished)
     segment = finished[0]
     duration_s = segment.duration_ms / 1000.0
-    assert 8.6 <= duration_s <= 10.0, "合并整句应覆盖两段语音（约 9.2 s），实际 %.2fs" % duration_s
+    assert 5.8 <= duration_s <= 7.0, "合并整句应覆盖两段语音，实际 %.2fs" % duration_s
     assert segment.samples.size == int(round(segment.duration_ms * SR / 1000.0))
-    # 两段语音（合并音频内约 0.7~2.7 s、6.7~8.7 s）都应保留
-    for offset_s, label in ((0.9, "第一段语音"), (7.0, "第二段语音")):
+    # 两段语音（合并音频内约 0.8~2.8 s、3.8~5.8 s）都应保留
+    for offset_s, label in ((1.0, "第一段语音"), (4.5, "第二段语音")):
         start = int(offset_s * SR)
         window = segment.samples[start : start + int(0.6 * SR)]
         rms = float(np.sqrt(np.mean(np.square(window.astype(np.float64)))))
@@ -272,7 +272,7 @@ def test_config_defaults_and_validation() -> str:
     )
     ic = cfg.ingest
     assert ic.utterance_merge is True
-    assert ic.utterance_silence_s == 5.0
+    assert ic.utterance_silence_s == 1.5
     assert ic.utterance_pre_roll_s == 0.8
     assert ic.utterance_max_s == 30.0
     assert ic.utterance_min_s == 1.0
@@ -342,7 +342,7 @@ def test_config_defaults_and_validation() -> str:
         assert loaded.trigger.max_clip_s == 20.0
         assert loaded.trigger.silence_abs_db == -42.0
     return (
-        "open_db=12、close_db=6、最长 15s、绝对静音 -40dBFS；ingest 安静 5s、最长 30s、"
+        "open_db=12、close_db=6、最长 15s、绝对静音 -40dBFS；ingest 安静 1.5s、最长 30s、"
         "Speech 0.45、静音 -35dBFS；%d 组非法配置均拒绝；YAML 新键生效" % rejected
     )
 
@@ -457,10 +457,14 @@ def post_chunks(app: IngestApp, audio: np.ndarray, chunk_s: float = 4.0) -> list
 
 
 def test_ingest_app_merges_chunks() -> str:
-    """端到端：4 次 4 s 上传只触发 1 次 handle_segment，整句时长正确。"""
+    """端到端：4 次 4 s 上传只触发 1 次 handle_segment，整句时长正确。
+
+    silence 阈值 1.5 s：末段语音结束于 11 s，+1.5 s 收尾落在最后一片（12~16 s），
+    因此前三片均为 buffering、仅末片 finished（与旧 5 s 阈值的时序一致）。
+    """
     audio = np.concatenate(
-        [silence(2.0, seed=61), speech(2.0, seed=62), silence(4.0, seed=63),
-         speech(2.0, seed=64), silence(6.0, seed=65)]
+        [silence(6.0, seed=61), speech(2.0, seed=62), silence(1.0, seed=63),
+         speech(2.0, seed=64), silence(5.0, seed=65)]
     )
     app, service = build_app(merge=True)
     app.start()
@@ -490,7 +494,7 @@ def test_ingest_app_merges_chunks() -> str:
     label, segment = service.processed[0]
     assert label == "node:cell-test:utterance", "来源标签应标明整句合并，实际 %s" % label
     duration_s = segment.duration_ms / 1000.0
-    assert 8.6 <= duration_s <= 10.0, "整句时长异常：%.2fs" % duration_s
+    assert 5.8 <= duration_s <= 7.0, "整句时长异常：%.2fs" % duration_s
     assert len(service.reporter.events) == 1, "应上报 1 个事件，实际 %d" % len(
         service.reporter.events
     )
@@ -541,8 +545,8 @@ def test_ingest_app_stop_flushes_active() -> str:
 def test_http_server_returns_fast() -> str:
     """HTTP 层：节点每片都快速拿到 200（action=buffering/finished），识别异步进行。"""
     audio = np.concatenate(
-        [silence(2.0, seed=61), speech(2.0, seed=62), silence(4.0, seed=63),
-         speech(2.0, seed=64), silence(6.0, seed=65)]
+        [silence(6.0, seed=61), speech(2.0, seed=62), silence(1.0, seed=63),
+         speech(2.0, seed=64), silence(5.0, seed=65)]
     )
     app, service = build_app(merge=True)
     server = _IngestHTTPServer(("127.0.0.1", 0), app)  # type: ignore[arg-type]

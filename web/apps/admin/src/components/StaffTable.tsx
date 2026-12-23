@@ -1,26 +1,32 @@
-import { Table } from "antd";
+import { Table, Tag } from "antd";
 import type { TableColumnsType } from "antd";
-import type { StaffBrief } from "@wscf/shared";
 import { genderLabel, maskPhone, staffRoleLabel } from "../lib/labels";
+import type { StaffRecord } from "../lib/manageApi";
 import { AreaChips, PersonCell } from "./badges";
 import { emptyLocale } from "./EmptyState";
 
 export interface StaffTableProps {
-  staff: StaffBrief[];
+  staff: StaffRecord[];
   loading?: boolean;
   size?: "small" | "middle";
   emptyText?: string;
   showAction?: boolean;
-  onRowClick?: (staff: StaffBrief) => void;
+  onRowClick?: (staff: StaffRecord) => void;
 }
 
+/** 管理页狱警表：非 root 的脱敏视图用后端返回的 masked 值直接展示，不做二次脱敏。 */
 export function StaffTable({ staff, loading = false, size = "middle", emptyText, showAction = false, onRowClick }: StaffTableProps) {
-  const columns: TableColumnsType<StaffBrief> = [
+  const columns: TableColumnsType<StaffRecord> = [
     {
       title: "警号",
       dataIndex: "police_no",
-      width: 110,
-      render: (value: string) => <span className="mono">{value}</span>,
+      width: 120,
+      render: (value: string, record) => (
+        <span className="mono">
+          {value}
+          {record.masked ? <Tag className="manage-mask-tag">脱敏</Tag> : null}
+        </span>
+      ),
     },
     {
       title: "姓名",
@@ -33,7 +39,7 @@ export function StaffTable({ staff, loading = false, size = "middle", emptyText,
     { title: "警衔", dataIndex: "rank", width: 100, render: (value: string | null) => value || "-" },
     { title: "职务", dataIndex: "role", width: 130, render: (value: string | null) => staffRoleLabel(value) },
     {
-      title: "电话",
+      title: "手机",
       dataIndex: "phone",
       width: 140,
       render: (value: string | null) => (value ? <span className="mono">{maskPhone(value)}</span> : <span className="muted">-</span>),
@@ -41,7 +47,7 @@ export function StaffTable({ staff, loading = false, size = "middle", emptyText,
     {
       title: "管理监区",
       dataIndex: "areas",
-      render: (value: StaffBrief["areas"]) => <AreaChips areas={value} />,
+      render: (value: StaffRecord["areas"]) => <AreaChips areas={value} />,
     },
     { title: "罪犯", dataIndex: "inmate_count", width: 80, align: "right" },
     {
@@ -69,7 +75,7 @@ export function StaffTable({ staff, loading = false, size = "middle", emptyText,
   }
 
   return (
-    <Table<StaffBrief>
+    <Table<StaffRecord>
       rowKey="staff_id"
       size={size}
       columns={columns}

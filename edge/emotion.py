@@ -40,14 +40,31 @@ def _direction(feature_z: Dict[str, float]) -> Optional[float]:
 
 def _label(direction: Optional[float], level: str, threshold: float) -> str:
     if direction is None:
-        return ""
+        return "未评估"
     if level not in ("warn", "alarm"):
-        return "正常"
+        return "正常" if level == "ok" else "未评估"
     if direction >= threshold:
         return "亢奋"
     if direction <= -threshold:
         return "低落"
     return "正常"
+
+
+def _unassessed(reason: str) -> Dict[str, Any]:
+    """统一返回「未评估」四态之一（不再返回 None，保证大屏每条消息都有角标）。"""
+    return {
+        "usable": False,
+        "reason": reason,
+        "deviation": None,
+        "direction": None,
+        "label": "未评估",
+        "level": "invalid",
+        "top_features": [],
+        "emotion_detail": None,
+        "baseline_quality": None,
+        "baseline_sample_count": 0,
+        "source": "edge",
+    }
 
 
 class EmotionEngine:
@@ -74,13 +91,13 @@ class EmotionEngine:
                 baseline = emotion_store.load_baseline(self.node_id)
                 if not baseline:
                     self.last_error = "未建立基线"
-                    return None
+                    return _unassessed("未建立基线")
                 buffer = io.BytesIO()
                 sf.write(buffer, np.asarray(samples, dtype=np.float32), sample_rate, format="WAV", subtype="PCM_16")
                 features = eb.extract_features(wav_bytes=buffer.getvalue())
                 if not features.get("usable"):
                     self.last_error = str(features.get("reason") or "质量门控未通过")
-                    return None
+                    return _unassessed(self.last_error)
                 scored = eb.score_features(features, baseline)
                 feature_z = scored.get("feature_z") or {}
                 direction = _direction(feature_z)
@@ -107,4 +124,4 @@ class EmotionEngine:
         except Exception as exc:  # pragma: no cover
             self.last_error = str(exc)
             logger.warning("边缘情绪计算失败: %s", exc)
-            return None
+            return _unassessed("计算失败")

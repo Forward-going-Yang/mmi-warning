@@ -1,3 +1,5 @@
+> 历史档案：仅记录当时决策，不代表当前实现；当前实现以 docs/README.md 为准。
+
 # 三幕技术流程：听见 → 听懂 → 听懂话外
 
 状态：汇报用 | 更新：2026-11-30 | 图：`three-acts-flow.svg` / `three-acts-flow.png`

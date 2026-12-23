@@ -95,7 +95,7 @@ bash scripts/health_check.sh --e2e
 | API 可达性 | `ssh xb 'systemctl restart wscf-api'`，再看 `journalctl -u wscf-api -n 50` |
 | 模块 llm 未就绪 | vLLM 还在启动或显存不足；`ssh xb 'journalctl -u vllm -n 50'` |
 | 模块 vector 未就绪 | bge-m3 加载失败；看中心日志 |
-| 账号登录失败 | 密码被改 / 服务未起；`sqlite3 data/wscf.db 'select police_id,role from users'` |
+| 账号登录失败 | 密码被改 / 服务未起；`psql "$WSCF_PORTAL_DSN" -c 'select police_id,role from core.users'` |
 | 边缘 systemd 非 active | `ssh wscf@192.168.1.156 'journalctl -u wscf-edge -n 50'` |
 | KWS/AED 未见加载 | 边缘刚启动还没写日志，或模型路径失效；看 `logs/edge-ingest.log` |
 | Portal 8501 打不开 | `ssh wscf@192.168.1.156 "systemctl restart wscf-portal-admin"`；看 `~/wscf/logs/portal-admin.err.log` |

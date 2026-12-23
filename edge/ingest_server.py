@@ -6,7 +6,7 @@
 - 提供 GET /v1/clips/<clip_ref>：把加密缓存片段解密后以 audio/wav 返回（节点/看板回听），
   可选环境变量 WSCF_EDGE_CLIP_TOKEN + 请求头 X-Edge-Token 鉴权，未配置时依赖 allow_cidrs；
 - 收到节点上传的 WAV / PCM16LE 后，默认进入“连续语音合并”（ingest.utterance_merge=true）：
-  每节点 UtteranceBuffer 按 30 ms 帧喂 EnergyTrigger，有声继续、连续安静 5 s 收尾，
+  每节点 UtteranceBuffer 按 30 ms 帧喂 EnergyTrigger，有声继续、连续安静 1.5 s 收尾，
   把整句交给 edge.main.EdgeService.handle_segment（KWS/AED 识别 -> AES-GCM 缓存 ->
   事件上报中心），不再逐片上报；ingest.utterance_merge=false 时回退旧的逐片逻辑；
 - 通过实例级包装 KWS/AED/Reporter 捕获识别命中与上报结果（回退路径同步可见；
@@ -45,12 +45,13 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import numpy as np
 
 from . import __version__
 from .aed import AudioTaggingEngine, AedModelError
+from .asr import latency_trace_enabled
 from .cache import Cache, CacheError, CacheKeyError
 from .config import SAMPLE_RATE, EdgeConfig, IngestConfig, load_config
 from .kws import KeywordSpotterEngine, KwsModelError
@@ -75,6 +76,26 @@ from .utterance import HighPassFilter, UtteranceBuffer, UtteranceParams
 
 logger = logging.getLogger(__name__)
 
+
+def _trace(enabled: bool, stage: str, **fields: Any) -> None:
+    """链路时延打点：仅开关打开时输出 INFO，格式固定为 LATENCY stage=... k=v。
+
+    只接受标量字段（计数/毫秒/节点名），调用方不得传入音频样本或转写文本；
+    这里也把浮点统一保留 1 位小数，方便 grep/awk 后处理。
+    """
+    if not enabled:
+        return
+    parts = ["LATENCY", "stage=%s" % stage]
+    for key in sorted(fields):
+        value = fields[key]
+        if value is None:
+            continue
+        if isinstance(value, float):
+            value = "%.1f" % value
+        parts.append("%s=%s" % (key, value))
+    logger.info(" ".join(parts))
+
+
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 8765
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024
@@ -89,7 +110,7 @@ CLIP_TOKEN_HEADER = "X-Edge-Token"
 CLIP_MAX_FILENAME_CHARS = 120
 # 未知路径提示只维护一份，避免 GET/POST 两处各自维护时漏掉新路由。
 AVAILABLE_PATHS = (
-    "/health /admin/state /admin/pause /admin/resume /v1/node/audio /v1/clips/<clip_ref>"
+    "/health /admin/state /admin/pause /admin/resume /admin/recording /v1/node/audio /v1/clips/<clip_ref>"
 )
 _CLIP_FILENAME_RE = re.compile(r"[^0-9A-Za-z._-]")
 
@@ -955,6 +976,24 @@ class IngestApp:
                 total += 1
                 self._bump_utterance_stat("finished")
                 self._bump_utterance_stat("truncated", 1 if segment.truncated else 0)
+                _trace(
+                    latency_trace_enabled(self.cfg.log),
+                    "edge_vad_end",
+                    node=node_id,
+                    utterance_ms=int(segment.duration_ms),
+                    silence_ms=int(
+                        round(
+                            float(
+                                getattr(self.ingest, "utterance_silence_s", 5.0)
+                            )
+                            * 1000.0
+                        )
+                    ),
+                    stop_flush=1,
+                    start_ts=int(segment.start_ms),
+                    trigger_ts=int(segment.trigger_ms),
+                    truncated=int(bool(segment.truncated)),
+                )
                 self._enqueue_utterance(node_id, segment, {})
         return total
 
@@ -976,6 +1015,16 @@ class IngestApp:
                 logger.info(
                     "节点断流 flush：node=%s 时长=%.2fs（%.0f s 无新分片）",
                     node_id, segment.duration_ms / 1000.0, idle_s,
+                )
+                _trace(
+                    latency_trace_enabled(self.cfg.log),
+                    "edge_vad_end",
+                    node=node_id,
+                    utterance_ms=int(segment.duration_ms),
+                    idle_flush_s=float(idle_s),
+                    start_ts=int(segment.start_ms),
+                    trigger_ts=int(segment.trigger_ms),
+                    truncated=int(bool(segment.truncated)),
                 )
                 self._enqueue_utterance(node_id, segment, {})
 
@@ -1111,18 +1160,19 @@ class IngestApp:
         with self._lock:
             segments = int(self.service.counters.get("segments", 0))
             events = int(self.service.counters.get("events", 0))
-        return {
-            "ok": True,
-            "data": {
-                "status": "ok",
-                "uptime_s": int(time.monotonic() - self.started_at),
-                "segments": segments,
-                "events": events,
-                "paused": self.is_paused(),
-                "utterance": self._utterance_snapshot(),
-            },
-            "error": None,
+        data = {
+            "status": "ok",
+            "uptime_s": int(time.monotonic() - self.started_at),
+            "segments": segments,
+            "events": events,
+            "paused": self.is_paused(),
+            "utterance": self._utterance_snapshot(),
         }
+        # 边缘直写消息（默认关闭）：只暴露开关/计数/黑话来源，绝不含 DSN 或口令。
+        writer = getattr(self.service, "message_writer", None)
+        if writer is not None:
+            data["message_write"] = writer.health()
+        return {"ok": True, "data": data, "error": None}
 
     def admin_state(self) -> Dict[str, Any]:
         """返回采集开关状态与计数快照（供中心看板 8501 轮询）。"""
@@ -1130,18 +1180,18 @@ class IngestApp:
             segments = int(self.service.counters.get("segments", 0))
             events = int(self.service.counters.get("events", 0))
             reported = int(self.service.counters.get("reported", 0))
-        return {
-            "ok": True,
-            "data": {
-                "paused": self.is_paused(),
-                "uptime_s": int(time.monotonic() - self.started_at),
-                "segments": segments,
-                "events": events,
-                "reported": reported,
-                "utterance": self._utterance_snapshot(),
-            },
-            "error": None,
+        data = {
+            "paused": self.is_paused(),
+            "uptime_s": int(time.monotonic() - self.started_at),
+            "segments": segments,
+            "events": events,
+            "reported": reported,
+            "utterance": self._utterance_snapshot(),
         }
+        writer = getattr(self.service, "message_writer", None)
+        if writer is not None:
+            data["message_write"] = writer.health()
+        return {"ok": True, "data": data, "error": None}
 
     def admin_pause(self) -> Dict[str, Any]:
         """远程暂停采集：边缘丢弃新上传的节点音频。"""
@@ -1152,6 +1202,20 @@ class IngestApp:
         """远程恢复采集。"""
         self.set_paused(False)
         return {"ok": True, "data": {"paused": self.is_paused()}, "error": None}
+
+    def admin_recording(self, enabled: Optional[bool] = None) -> Dict[str, Any]:
+        """统一「录音开关」入口：enabled=true 恢复采集，false 暂停；不传只查状态。
+
+        等价于 /admin/resume 与 /admin/pause，但对上层只暴露一个语义参数，
+        便于门户/运维脚本用同一路径控制"边缘节点收集"。
+        """
+        if enabled is not None:
+            self.set_paused(not bool(enabled))
+        return {
+            "ok": True,
+            "data": {"recording": not self.is_paused(), "paused": self.is_paused()},
+            "error": None,
+        }
 
     def handle_clip(
         self, clip_ref: str, client_ip: str, token: Optional[str]
@@ -1219,6 +1283,18 @@ class IngestApp:
         self, request: _NodeRequest
     ) -> Tuple[int, Dict[str, Any], int, int, int, int]:
         """按 phase / 合并开关分派：整句缓存、首传（可能请求续传）或续传。"""
+        # 音频片到达：只打点节点/相位/片长/时间戳与到达滞后，不含音频内容。
+        # lag_ms = 边缘收片墙钟 - 节点声明的片尾 ts（含板端与边缘的时钟偏差，跨机看趋势即可）。
+        _trace(
+            latency_trace_enabled(self.cfg.log),
+            "edge_chunk_arrive",
+            node=request.node_id,
+            phase=request.phase,
+            chunk_ms=int(round(request.samples.size * 1000.0 / SAMPLE_RATE)),
+            ts=request.ts_ms,
+            lag_ms=_now_ms() - int(request.ts_ms),
+            merge=self._utterance_enabled(),
+        )
         if request.phase == "extended":
             # 续传路径只在回退模式使用；合并模式下不应出现，出现时仍按旧逻辑合并
             if not self._utterance_enabled():
@@ -1254,6 +1330,31 @@ class IngestApp:
         for segment in finished:
             self._bump_utterance_stat("finished")
             self._enqueue_utterance(request.node_id, segment, request.meta)
+        # VAD 结束：silence_ms 是配置的断句门限；end_lag_ms = 边缘判定时墙钟 - 整句理论结束时刻，
+        # 其中包含“等下一个 4 s 分片到达”的分片边界残差（4 s 分片下均值约 2 s）。
+        if finished:
+            silence_ms = int(
+                round(
+                    float(getattr(self.ingest, "utterance_silence_s", 5.0)) * 1000.0
+                )
+            )
+            trace = latency_trace_enabled(self.cfg.log)
+            for segment in finished:
+                _trace(
+                    trace,
+                    "edge_vad_end",
+                    node=request.node_id,
+                    utterance_ms=int(segment.duration_ms),
+                    silence_ms=silence_ms,
+                    start_ts=int(segment.start_ms),
+                    trigger_ts=int(segment.trigger_ms),
+                    end_lag_ms=max(
+                        0,
+                        _now_ms()
+                        - (int(segment.start_ms) + int(segment.duration_ms)),
+                    ),
+                    truncated=int(bool(segment.truncated)),
+                )
         action = "finished" if finished else "buffering"
         data: Dict[str, Any] = {
             "accepted": True,
@@ -1475,6 +1576,7 @@ class IngestApp:
         ctx.kws_dedupe = lambda hits: self._dedupe_hits(node_id, hits)
         before_events = int(self.service.counters.get("events", 0))
         before_reported = int(self.service.counters.get("reported", 0))
+        handle_started = time.monotonic()
         _CTX.current = ctx
         try:
             self.service.handle_segment(segment, source_label=source_label, report=report)
@@ -1482,6 +1584,7 @@ class IngestApp:
             _CTX.current = None
         if not report and not ctx.action:
             ctx.action = "deferred"
+        handle_ms = (time.monotonic() - handle_started) * 1000.0
         events = int(self.service.counters.get("events", 0)) - before_events
         reported = int(self.service.counters.get("reported", 0)) - before_reported
         kws = [
@@ -1489,6 +1592,21 @@ class IngestApp:
             for hit in ctx.kws_hits
         ]
         aed = [{"event": str(hit.event), "conf": float(hit.conf)} for hit in ctx.aed_hits]
+        # 识别+落盘+上报在这一段内完成（KWS/AED/边缘ASR/加密缓存/Reporter）。
+        # 打点不含任何音频或转写内容，只给阶段耗时与命中计数。
+        _trace(
+            latency_trace_enabled(self.cfg.log),
+            "edge_recognize_done",
+            node=node_id,
+            audio_ms=int(duration_ms),
+            recognize_ms=handle_ms,
+            kws=len(kws),
+            aed=len(aed),
+            events=events,
+            reported=reported,
+            action=str(ctx.action or ""),
+            extended=int(bool(extended)),
+        )
         return kws, aed, events, reported, ctx
 
 
@@ -1535,6 +1653,11 @@ class _IngestHandler(BaseHTTPRequestHandler):
                     self._send_json(200, app.health())
                 elif path == "/admin/state":
                     self._send_json(200, app.admin_state())
+                elif path == "/admin/recording":
+                    query = parse_qs(urlsplit(self.path).query)
+                    raw = (query.get("enabled") or [None])[0]
+                    enabled = None if raw is None else str(raw).lower() in ("1", "true", "yes", "on")
+                    self._send_json(200, app.admin_recording(enabled))
                 elif path == "/v1/clips" or path.startswith(CLIP_PATH_PREFIX):
                     # clip_ref 形如 BOX01/20261206/134512_001.wav，允许包含 "/"；
                     # 客户端可能把 "/" 编码成 %2F，统一 URL 解码后再交给缓存校验。
@@ -1565,6 +1688,12 @@ class _IngestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/admin/resume":
                 self._send_json(200, app.admin_resume())
+                return
+            if path == "/admin/recording":
+                query = parse_qs(urlsplit(self.path).query)
+                raw = (query.get("enabled") or [None])[0]
+                enabled = None if raw is None else str(raw).lower() in ("1", "true", "yes", "on")
+                self._send_json(200, app.admin_recording(enabled))
                 return
             if path != "/v1/node/audio":
                 self._send_json(
@@ -1741,6 +1870,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     _setup_logging(args.log_level or cfg.log.level)
     logger.info("wscf-edge-ingest %s 启动，配置 %s", __version__, cfg.source_path or "<内置默认>")
+    logger.info(
+        "链路时延打点：%s（edge.yaml log.latency_trace: true 或环境变量 "
+        "WSCF_LATENCY_TRACE=1；只打阶段/耗时字段，不打印音频内容）",
+        "开" if latency_trace_enabled(cfg.log) else "关",
+    )
     if not cfg.ingest.enabled:
         logger.error("ingest.enabled=false，节点音频接入服务不启动")
         print("ingest.enabled=false，节点音频接入服务不启动", file=sys.stderr)
@@ -1802,6 +1936,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             ",".join(str(item) for item in cfg.ingest.allow_cidrs),
             CLIP_TOKEN_ENV,
         )
+    if cfg.ingest.low_latency_utterance:
+        logger.info(
+            "低延迟断句预设：开（按 ingest.utterance_silence_low_latency_s=%.1fs 断句；"
+            "默认 false 时沿用 utterance_silence_s，不改线上行为）",
+            cfg.ingest.utterance_silence_low_latency_s,
+        )
     if cfg.ingest.utterance_merge:
         logger.info(
             "连续语音合并：开（安静 %.1fs 断句，回听 %.1fs，最短 %.1fs，最长 %.1fs，"
@@ -1823,6 +1963,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             cfg.ingest.speech_prob_min,
             cfg.ingest.silence_abs_db,
         )
+    writer = getattr(service, "message_writer", None)
+    if writer is not None and writer.enabled:
+        logger.info(
+            "边缘直写消息：开（source=edge，写 core.transcripts + public.message；"
+            "黑话语料优先 public.slang_terms，回退 %s）",
+            getattr(writer, "slang_path", "config/slang_terms.json"),
+        )
+    else:
+        logger.info(
+            "边缘直写消息：关（message_write.enabled=false 或 DSN/psycopg 不可用；"
+            "识别与上报行为不变）"
+        )
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
@@ -1837,6 +1989,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             service.reporter.flush_outbox()
         except Exception as exc:
             logger.warning("退出前补发离线事件失败: %s", exc)
+        # 整句收尾线程已停止，最后关闭边缘直写消息的数据库连接
+        close_service = getattr(service, "close", None)
+        if callable(close_service):
+            try:
+                close_service()
+            except Exception as exc:
+                logger.debug("退出前关闭边缘直写消息失败（忽略）: %s", exc)
     logger.info("节点音频接入服务退出")
     return 0
 

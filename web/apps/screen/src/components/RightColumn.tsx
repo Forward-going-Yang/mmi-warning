@@ -1,6 +1,5 @@
-import { ApiError, clockParts, formatTs } from "@wscf/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNow } from "../hooks/useNow";
+import { ApiError, formatTs, type Level } from "@wscf/shared";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ClueFeed } from "../hooks/useClues";
 import { audioUrl, describeAudioPlaybackError } from "../lib/audio";
 import {
@@ -9,15 +8,21 @@ import {
   contextRoleLabel,
   isCurrentContextRole,
   riskMetaOf,
+  toggleLevelFilter,
   type ClueContextRef,
+  type ClueCounts,
+  type ClueFilters,
   type ClueHighlight,
   type ClueItem,
+  type ClueStatusFilter,
 } from "../lib/clues";
 import { PanelDock, PanelWindowButtons, usePanelWindow } from "../lib/panelWindow";
 import { LevelBadge } from "./LevelBadge";
 import { Panel } from "./Panel";
+import "../styles/related.css";
 
 interface RightColumnProps {
+  /** 线索数据源（含筛选后的 clues / 计数 / 监室 / loading / error / review）。 */
   feed: ClueFeed;
   /** 左栏点击带 clue_id 的消息后，滚动并高亮对应线索卡 3 秒。 */
   highlight: ClueHighlight | null;
@@ -25,34 +30,87 @@ interface RightColumnProps {
   onReview: (clueId: string) => Promise<void>;
   /** 音频播放失败提示（区分已过期 / 不可用）。 */
   onAudioError: (message: string) => void;
+
+  /** 当前选中线索（底部解释面板展示中）；由 shell 维护。 */
+  selectedClueId?: string | null;
+  /** 点卡片 = 选中；再点同一张 = 取消（传 null）。 */
+  onSelectClue?: (clueId: string | null) => void;
+
+  /**
+   * 顶部筛选节点（shell 传入 ClueFilterBar 即可）：
+   * - 不传（undefined）：用 filters/counts/feed.rooms/onFiltersChange 内联渲染；
+   * - 传 null：不渲染任何筛选（筛选条已由 shell 放在页面顶部）；
+   * - 传节点：原样渲染在右栏顶部。
+   */
+  filterBar?: ReactNode;
+  filters?: ClueFilters;
+  counts?: ClueCounts;
+  onFiltersChange?: (next: ClueFilters) => void;
+
+  /** 覆盖 feed.clues（可选；正常直接用 feed.clues）。 */
+  clues?: readonly ClueItem[];
 }
 
 const DOCK_WIDTH = 620;
 const DOCK_HEIGHT = 980;
 const HIGHLIGHT_MS = 3000;
 
-/** 右栏 · 三级判断（线索卡）：线索按时间倒序，点击可定位消息、标记已复核。 */
+/**
+ * 右栏 · 三级判断（线索卡）：
+ *   顶部筛选（shell 传入或内联）+ 本地时钟 + 线索卡（等级/风险/依据/上下文/播放/复核/解释）；
+ *   点卡片选中 -> shell 在底部展开 ExplanationPanel，并把中间列切到 related.messages。
+ */
 export function RightColumn({
   feed,
   highlight,
   onLocateMessage,
   onReview,
   onAudioError,
+  selectedClueId,
+  onSelectClue,
+  filterBar,
+  filters,
+  counts,
+  onFiltersChange,
+  clues,
 }: RightColumnProps) {
   const panelWindow = usePanelWindow("三级判断", DOCK_WIDTH, DOCK_HEIGHT);
+  const source = clues ?? feed.clues;
   const list = useMemo(
-    () => [...feed.clues].sort((a, b) => b.ts - a.ts || a.clue_id.localeCompare(b.clue_id)),
-    [feed.clues],
+    () => [...source].sort((a, b) => b.ts - a.ts || a.clue_id.localeCompare(b.clue_id)),
+    [source],
   );
+  const effectiveCounts = counts ?? feed.counts;
+  const selectedId = selectedClueId ?? null;
+
+  const filterNode = useMemo<ReactNode>(() => {
+    if (filterBar !== undefined) return filterBar;
+    if (!filters || !onFiltersChange) return null;
+    return (
+      <InlineClueFilter
+        filters={filters}
+        counts={effectiveCounts}
+        rooms={feed.rooms}
+        onChange={onFiltersChange}
+      />
+    );
+  }, [filterBar, filters, onFiltersChange, effectiveCounts, feed.rooms]);
 
   const subtitle =
-    "线索卡 · 倒序 · 当前 " + list.length + " 条" + (feed.source === "state" && feed.error ? " · 快照数据" : "");
+    "线索卡 · 倒序 · 当前 " +
+    list.length +
+    " 条" +
+    (feed.source === "state" && feed.error ? " · 快照数据" : "") +
+    (selectedId ? " · 已选中 1 条" : "");
 
   const body = (
     <RightBody
       clues={list}
       feed={feed}
       highlight={highlight}
+      filterNode={filterNode}
+      selectedClueId={selectedId}
+      onSelectClue={onSelectClue}
       onLocateMessage={onLocateMessage}
       onReview={onReview}
       onAudioError={onAudioError}
@@ -85,6 +143,9 @@ interface RightBodyProps {
   clues: ClueItem[];
   feed: ClueFeed;
   highlight: ClueHighlight | null;
+  filterNode: ReactNode;
+  selectedClueId: string | null;
+  onSelectClue?: (clueId: string | null) => void;
   onLocateMessage: (clue: ClueItem) => void;
   onReview: (clueId: string) => Promise<void>;
   onAudioError: (message: string) => void;
@@ -94,6 +155,9 @@ function RightBody({
   clues,
   feed,
   highlight,
+  filterNode,
+  selectedClueId,
+  onSelectClue,
   onLocateMessage,
   onReview,
   onAudioError,
@@ -123,7 +187,7 @@ function RightBody({
 
   return (
     <>
-      <ClockHero />
+      {filterNode ? <div className="right-filter">{filterNode}</div> : null}
       {feed.error && clues.length > 0 ? (
         <div className="clue-source-hint">线索接口不可用，当前显示大屏快照数据</div>
       ) : null}
@@ -145,6 +209,8 @@ function RightBody({
               key={clue.clue_id}
               clue={clue}
               flashing={flashId === clue.clue_id}
+              selected={selectedClueId === clue.clue_id}
+              onSelectClue={onSelectClue}
               cardRef={(element) => {
                 if (element) cardRefs.current.set(clue.clue_id, element);
                 else cardRefs.current.delete(clue.clue_id);
@@ -160,21 +226,135 @@ function RightBody({
   );
 }
 
-/** 本地时钟：24 小时制秒级，每秒更新，不依赖接口。 */
-function ClockHero() {
-  const now = useNow();
-  const { date, time, weekday } = clockParts(now);
+interface InlineClueFilterProps {
+  filters: ClueFilters;
+  counts: ClueCounts;
+  rooms: readonly string[];
+  /** 只改指定字段（{...filters, status}），保留 ClueFilters 上 shell 扩展的字段。 */
+  onChange: (next: ClueFilters) => void;
+}
 
+const STATUS_OPTIONS: ReadonlyArray<{ value: ClueStatusFilter; label: string }> = [
+  { value: "all", label: "全部" },
+  { value: "pending", label: "待复核" },
+  { value: "reviewed", label: "已复核" },
+];
+
+const LEVEL_OPTIONS: ReadonlyArray<{ level: Level | null; label: string }> = [
+  { level: null, label: "全部" },
+  { level: 1, label: "L1" },
+  { level: 2, label: "L2" },
+  { level: 3, label: "L3" },
+];
+
+/**
+ * 右栏内置紧凑筛选（不依赖 shell 的 ClueFilterBar，避免并行改动互相卡编译）：
+ * 状态 / 等级 / 监室 / 仅新线索；监区-监室-犯人由左树点击驱动，demo/area/cell/inmate
+ * 这类扩展筛选由 shell 通过 filterBar 插槽传入 ClueFilterBar 提供。
+ */
+function InlineClueFilter({ filters, counts, rooms, onChange }: InlineClueFilterProps) {
   return (
-    <div className="clock-hero">
-      <div className="clock-time">
-        {time.slice(0, 5)}
-        <span className="clock-seconds">:{time.slice(6)}</span>
+    <div className="filter-bar">
+      <span className="filter-title">
+        <span className="filter-title-dot" aria-hidden="true" />
+        线索筛选
+      </span>
+
+      <div className="filter-group" role="group" aria-label="状态筛选">
+        <span className="filter-label">状态</span>
+        {STATUS_OPTIONS.map((option) => {
+          const active = filters.status === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              className={"filter-btn" + (active ? " active" : "")}
+              aria-pressed={active}
+              onClick={() => onChange({ ...filters, status: option.value })}
+            >
+              {option.label}
+              <span className="filter-btn-count">{counts[option.value]}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="clock-meta">
-        <span>{date}</span>
-        <span className="clock-weekday">{weekday}</span>
-        <span className="clock-zone">本地时间</span>
+
+      <div className="filter-group" role="group" aria-label="等级筛选">
+        <span className="filter-label">等级</span>
+        {LEVEL_OPTIONS.map((option) => {
+          const active =
+            option.level === null
+              ? filters.levels.length === 0
+              : filters.levels.includes(option.level);
+          const meta = option.level === null ? null : CLUE_LEVEL_META[option.level];
+          const style = meta
+            ? {
+                color: active ? "#0a0e16" : meta.color,
+                background: active ? meta.color : meta.bg,
+                borderColor: meta.border,
+              }
+            : undefined;
+          return (
+            <button
+              key={option.level === null ? "all" : String(option.level)}
+              type="button"
+              className={"filter-btn filter-btn--level" + (active ? " active" : "")}
+              style={style}
+              aria-pressed={active}
+              title="等级可多选：点按加入/取消；全部清空"
+              onClick={() => onChange(toggleLevelFilter(filters, option.level))}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <label className="filter-group">
+        <span className="filter-label">监室</span>
+        <select
+          className="filter-select"
+          value={filters.room ?? ""}
+          onChange={(event) =>
+            onChange({ ...filters, room: event.target.value ? event.target.value : null })
+          }
+        >
+          <option value="">全部监室</option>
+          {rooms.map((room) => (
+            <option key={room} value={room}>
+              {room}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="filter-group" role="group" aria-label="新线索筛选">
+        <button
+          type="button"
+          className={"filter-btn filter-btn--new" + (filters.onlyNew ? " active" : "")}
+          aria-pressed={filters.onlyNew}
+          title={
+            filters.onlyNew
+              ? "当前只显示新规则（判级 v3）线索，点按显示全部线索"
+              : "只显示新规则（判级 v3）线索，隐藏旧版无判级线索"
+          }
+          onClick={() => onChange({ ...filters, onlyNew: !filters.onlyNew })}
+        >
+          仅新线索(v3)
+        </button>
+      </div>
+
+      <div className="filter-counts">
+        <span>
+          待复核 <b className="count-pending">{counts.pending}</b>
+        </span>
+        <span>
+          已复核 <b className="count-reviewed">{counts.reviewed}</b>
+        </span>
+        {counts.closed > 0 ? <span>关闭 {counts.closed}</span> : null}
+        <span>
+          共 <b>{counts.all}</b>
+        </span>
       </div>
     </div>
   );
@@ -183,6 +363,8 @@ function ClockHero() {
 interface ClueCardProps {
   clue: ClueItem;
   flashing: boolean;
+  selected: boolean;
+  onSelectClue?: (clueId: string | null) => void;
   cardRef: (element: HTMLElement | null) => void;
   onLocateMessage: (clue: ClueItem) => void;
   onReview: (clueId: string) => Promise<void>;
@@ -193,11 +375,13 @@ interface ClueCardProps {
  * 线索卡（判级 v3）：
  * 等级色块 L1 红 / L2 黄 / L3 灰 + 风险方向 + 犯人/监室/时间 + 状态
  * + 一行 chair_summary + 可展开 context_refs（前一句/当前句/后一句）
- * + 播放（Audio 播放 /api/clues/{id}/audio，再次点击停止）/ 定位到消息 / 已复核。
+ * + 播放（Audio 播放 /api/clues/{id}/audio，再次点击停止）/ 定位到消息 / 解释依据 / 已复核。
  */
 function ClueCard({
   clue,
   flashing,
+  selected,
+  onSelectClue,
   cardRef,
   onLocateMessage,
   onReview,
@@ -209,6 +393,7 @@ function ClueCard({
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioFailedRef = useRef(false);
+  const selectable = !!onSelectClue;
 
   /** 停止并释放当前 Audio 对象（再次点击 / 播放结束 / 卸载共用）。 */
   const stopAudio = () => {
@@ -289,15 +474,33 @@ function ClueCard({
       .finally(() => setReviewing(false));
   };
 
+  /** 卡片空白处点击 = 选中/取消；内部按钮、下拉等交互不触发选中。 */
+  const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (!onSelectClue) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, select, input, textarea, audio")) return;
+    onSelectClue(selected ? null : clue.clue_id);
+  };
+
   return (
     <article
       className={
         "clue" +
         (clue.level ? " clue--lv" + clue.level : "") +
-        (flashing ? " clue--flash" : "")
+        (flashing ? " clue--flash" : "") +
+        (selectable ? " clue--selectable" : "") +
+        (selected ? " clue--selected" : "")
       }
       ref={cardRef}
       style={levelMeta ? { borderLeftColor: levelMeta.color } : undefined}
+      onClick={selectable ? handleCardClick : undefined}
+      title={
+        selectable
+          ? selected
+            ? "已选中，底部展示判级解释；再次点击收起"
+            : "点击查看判级解释（因素占比 / 相关消息）"
+          : undefined
+      }
     >
       <div className="clue-head">
         <LevelBadge level={clue.level} size="sm" tone="clue" />
@@ -309,7 +512,6 @@ function ClueCard({
           {clue.room ? " · " + clue.room : " · 监室未定"}
         </span>
         <span className="clue-time">{formatTs(clue.ts, false)}</span>
-        {clue.demo ? <span className="clue-demo">案例回放</span> : null}
         <span
           className="clue-status"
           style={{
@@ -373,6 +575,21 @@ function ClueCard({
         >
           定位到消息
         </button>
+        {onSelectClue ? (
+          <button
+            type="button"
+            className={"clue-btn clue-btn--explain" + (selected ? " active" : "")}
+            aria-pressed={selected}
+            title={
+              selected
+                ? "收起底部判级解释面板，恢复全部消息"
+                : "在底部解释面板查看因素占比与相关消息"
+            }
+            onClick={() => onSelectClue(selected ? null : clue.clue_id)}
+          >
+            {selected ? "收起解释" : "解释依据"}
+          </button>
+        ) : null}
         {clue.context_refs.length > 0 ? (
           <button
             type="button"

@@ -1,6 +1,6 @@
 # 情绪证据策略
 
-状态：已实施 | 版本：1.0 | 日期：2026-11-26 | 责任人：研发组
+状态：旧策略记录（emotion2vec 时期，2026-11-26）｜当前生产用个人基线偏离，见 [emotion-baseline-integration.md](emotion-baseline-integration.md)；本文策略仅在 `WSCF_EMOTION_MODE=legacy` 回退路径生效
 
 ## 1. 问题：说自杀，情绪却显示「开心 0.99」
 

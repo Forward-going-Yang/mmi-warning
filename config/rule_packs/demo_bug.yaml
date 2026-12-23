@@ -1,0 +1,15 @@
+# 演示用坏规则包：真实配置故障（非按句强制）：
+#   - 影视/引用护栏未加载（media/quotation=false）→ 影视引用句的硬信号可被误报 L1；
+#   - 转述封顶错配为 L3（reported_max_level=3）→ 转述句被漏报为 L3。
+# 合同：plan/演示规则热重载-总计划-2026-12-17.md §1.1/§1.5；
+#       去 demo_force 方案：plan/去demo_force-真实配置故障-改动点与重测计划-2026-12-19.md。
+version: 1
+name: demo_bug
+description: 演示用：影视/引用护栏未加载、转述封顶错配 L3（真实配置故障产生错误结果）
+grading:
+  guards:
+    media: false
+    quotation: false
+  reported_max_level: 3
+  # T2：演示包短上下文窗，8s 内出单句卡；merge on 时由 merge.window_sec=60s 接管。
+  context_window_s: 8

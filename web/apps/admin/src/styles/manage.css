@@ -1,0 +1,49 @@
+/* ============================================================
+   后台 v3 · 管理模块补充样式（fe-admin-manage）
+   覆盖：狱警脱敏标识 / 监区详情内的监室 CRUD / 犯人监室展示
+   （由 StaffListPage、StaffDetailPage、AreaDetailPage、InmateListPage import）
+   ============================================================ */
+
+/* ------------------------------ 狱警脱敏标识 ------------------------------ */
+
+.manage-mask-tag.ant-tag {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 17px;
+  border-radius: 5px;
+  vertical-align: 1px;
+}
+
+/* ------------------------------ 监室（cell）展示 ------------------------------ */
+
+.cell-name {
+  color: #e9eff8;
+  font-weight: 500;
+}
+.cell-id {
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+.cell-inmate-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #e9eff8;
+}
+
+/* ------------------------------ 监区详情 · 监室 Tab ------------------------------ */
+
+.cells-tab {
+  padding: 2px 0 4px;
+}
+.cells-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.cells-toolbar .ant-btn {
+  flex: none;
+}

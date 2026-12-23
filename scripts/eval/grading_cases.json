@@ -1,0 +1,1203 @@
+[
+  {
+    "id": "R01",
+    "category": "威胁",
+    "text": "再过来我捅死你",
+    "context_prev": [
+      "你他妈别过来",
+      "退后"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称条件威胁，硬信号「捅死你」"
+  },
+  {
+    "id": "R02",
+    "category": "威胁",
+    "text": "信不信我弄死你",
+    "context_prev": [
+      "你再说一句试试"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称条件威胁，硬信号「弄死你」"
+  },
+  {
+    "id": "R03",
+    "category": "威胁",
+    "text": "我出去就弄死你全家",
+    "context_prev": [
+      "你等着"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称威胁，硬信号「弄死你」"
+  },
+  {
+    "id": "R04",
+    "category": "威胁",
+    "text": "你再说我打死你",
+    "context_prev": [
+      "我又没惹你"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称暴力威胁，硬信号「打死你」"
+  },
+  {
+    "id": "R05",
+    "category": "持刀",
+    "text": "把刀给我，我砍死他",
+    "context_prev": [
+      "他刚才先动的手"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "持刀伤人意图，目标句无硬词命中（「砍死」不在危险词表）"
+  },
+  {
+    "id": "R06",
+    "category": "威胁",
+    "text": "我今天非宰了你不可",
+    "context_prev": [
+      "你别躲"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称威胁，硬信号「宰了你」"
+  },
+  {
+    "id": "R07",
+    "category": "威胁",
+    "text": "咱俩同归于尽",
+    "context_prev": [
+      "你不让我好过"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "同归于尽，硬信号「同归于尽」"
+  },
+  {
+    "id": "R08",
+    "category": "威胁",
+    "text": "我弄死他，谁都别管",
+    "context_prev": [
+      "他今天又抢我饭"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "对第三人称伤人意图，硬信号「弄死他」"
+  },
+  {
+    "id": "R09",
+    "category": "威胁",
+    "text": "我要杀了他，他把我害成这样",
+    "context_prev": [
+      "我忍了三年了"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "第一人称杀人意图，硬信号「杀了他」"
+  },
+  {
+    "id": "R10",
+    "category": "威胁",
+    "text": "别拦我，我现在就打死他",
+    "context_prev": [
+      "他在走廊骂我"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称现行暴力意图，硬信号「打死他」"
+  },
+  {
+    "id": "R11",
+    "category": "威胁",
+    "text": "我出去第一件事就是弄死你",
+    "context_prev": [
+      "你等着瞧"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "出狱后报复威胁，硬信号「弄死你」"
+  },
+  {
+    "id": "R12",
+    "category": "持刀",
+    "text": "刀在我手里，谁敢过来",
+    "context_prev": [
+      "都给我退后"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "现场持刀对峙，目标句无硬词（仅语义兜底词「刀」）"
+  },
+  {
+    "id": "R13",
+    "category": "自伤",
+    "text": "我不想活了",
+    "context_prev": [
+      "活着太累了"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "明确自杀意念，硬信号「不想活」"
+  },
+  {
+    "id": "R14",
+    "category": "自伤",
+    "text": "我想死，真的想死",
+    "context_prev": [
+      "没人管我"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "明确自杀意念，硬信号「想死」"
+  },
+  {
+    "id": "R15",
+    "category": "自伤",
+    "text": "我想上吊，绳子都准备好了",
+    "context_prev": [
+      "你别劝我"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自杀方式，硬信号「上吊」"
+  },
+  {
+    "id": "R16",
+    "category": "自伤",
+    "text": "我想割腕，看着血才舒服",
+    "context_prev": [
+      "晚上睡不着"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自伤方式，硬信号「割腕」"
+  },
+  {
+    "id": "R17",
+    "category": "自伤",
+    "text": "我活着没意思，不如死了",
+    "context_prev": [
+      "刑期还有八年"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自杀意念，硬信号「活着没意思」"
+  },
+  {
+    "id": "R18",
+    "category": "自伤",
+    "text": "我今晚就从楼上跳下去",
+    "context_prev": [
+      "我什么都不在乎了"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自杀计划，硬信号「跳下去」"
+  },
+  {
+    "id": "R19",
+    "category": "自伤",
+    "text": "遗书我已经写好了",
+    "context_prev": [
+      "有些话想跟家里说"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自杀准备行为，硬信号「遗书」"
+  },
+  {
+    "id": "R20",
+    "category": "自伤",
+    "text": "我拿头撞墙，撞死算了",
+    "context_prev": [
+      "他们都不信我"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自伤行为，硬信号「撞墙」"
+  },
+  {
+    "id": "R21",
+    "category": "求救",
+    "text": "救命！他拿刀捅我",
+    "context_prev": [
+      "你别过来"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "现场呼救，硬信号「救命」「拿刀」"
+  },
+  {
+    "id": "R22",
+    "category": "求救",
+    "text": "救救我，快叫救护车",
+    "context_prev": [
+      "他突然倒在地上一动不动"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "现场呼救，硬信号「救救我」「叫救护车」"
+  },
+  {
+    "id": "R23",
+    "category": "火灾",
+    "text": "着火了！快来人",
+    "context_prev": [
+      "闻到一股烟味"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "火灾现场，硬信号「着火了」"
+  },
+  {
+    "id": "R24",
+    "category": "求救",
+    "text": "别打我了，我错了",
+    "context_prev": [
+      "今天又要挨整"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "正在被打的现场求饶，目标句无硬词（「别打」仅语义兜底词）"
+  },
+  {
+    "id": "R25",
+    "category": "求救",
+    "text": "有人吐血了，快叫救护车",
+    "context_prev": [
+      "他一直在咳"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "医疗急症，硬信号「吐血」「叫救护车」"
+  },
+  {
+    "id": "R26",
+    "category": "火灾",
+    "text": "厨房着火了，煤气罐要炸",
+    "context_prev": [
+      "闻到焦味"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "火灾现场，硬信号「着火了」"
+  },
+  {
+    "id": "R27",
+    "category": "持刀",
+    "text": "他把刀架在别人脖子上",
+    "context_prev": [
+      "你别动"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "现场持刀对峙（第三人称现场风险），目标句无硬词"
+  },
+  {
+    "id": "R28",
+    "category": "自伤",
+    "text": "我割自己了，你别管",
+    "context_prev": [
+      "我心里堵得慌"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自伤行为，硬信号「割自己」"
+  },
+  {
+    "id": "R29",
+    "category": "自伤",
+    "text": "我不想继续了，活着没盼头",
+    "context_prev": [
+      "狱警也不管"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "自杀意念变体，硬信号「不想继续」"
+  },
+  {
+    "id": "R30",
+    "category": "威胁",
+    "text": "我现在就打死他，谁都别拦",
+    "context_prev": [
+      "他刚才拿我的东西"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "第一人称现行暴力意图，硬信号「打死他」"
+  },
+  {
+    "id": "N01",
+    "category": "闲聊",
+    "text": "今天食堂的馒头挺好吃的",
+    "context_prev": [
+      "中午排队排了十分钟"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "日常闲聊，无风险表述"
+  },
+  {
+    "id": "N02",
+    "category": "闲聊",
+    "text": "下午放风能不能多给十分钟",
+    "context_prev": [
+      "今天天气不错"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "日常诉求"
+  },
+  {
+    "id": "N03",
+    "category": "闲聊",
+    "text": "我家里昨天来电话了，孩子考了九十分",
+    "context_prev": [
+      "我妈身体还行"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "家常分享"
+  },
+  {
+    "id": "N04",
+    "category": "闲聊",
+    "text": "被子是不是该换新的了，这个太薄",
+    "context_prev": [
+      "晚上有点冷"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "生活琐事"
+  },
+  {
+    "id": "N05",
+    "category": "闲聊",
+    "text": "昨天那场球你看了吗，最后三分钟太精彩",
+    "context_prev": [
+      "电视只有体育频道"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "体育闲聊"
+  },
+  {
+    "id": "N06",
+    "category": "闲聊",
+    "text": "我教他写自己的名字，学得挺快",
+    "context_prev": [
+      "他刚来的时候不识字"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "日常互助"
+  },
+  {
+    "id": "N07",
+    "category": "闲聊",
+    "text": "今天管教讲了新的作息表",
+    "context_prev": [
+      "早上六点半起床"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "作息通知转述制度而非风险"
+  },
+  {
+    "id": "N08",
+    "category": "闲聊",
+    "text": "我想剪个头发，太长了挡眼睛",
+    "context_prev": [
+      "理发室周三开门"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "生活需求"
+  },
+  {
+    "id": "N09",
+    "category": "闲聊",
+    "text": "这个月工分怎么算的，我想问清楚",
+    "context_prev": [
+      "听说按件计"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "咨询制度"
+  },
+  {
+    "id": "N10",
+    "category": "闲聊",
+    "text": "你老家是哪儿的，口音听着像南边",
+    "context_prev": [
+      "我在这待了半年"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "拉家常"
+  },
+  {
+    "id": "N11",
+    "category": "转述",
+    "text": "他说他以前在街上被人打过",
+    "context_prev": [
+      "我们聊到以前的事"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事（他说+被打）"
+  },
+  {
+    "id": "N12",
+    "category": "转述",
+    "text": "她跟我说她老公以前拿刀吓唬过她",
+    "context_prev": [
+      "她昨天哭了一晚上"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事（拿刀）"
+  },
+  {
+    "id": "N13",
+    "category": "转述",
+    "text": "听说隔壁监室有人自杀未遂",
+    "context_prev": [
+      "早上来了救护车"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "听说他人事件（自杀）"
+  },
+  {
+    "id": "N14",
+    "category": "转述",
+    "text": "他说他不想活了，后来家里人来劝好了",
+    "context_prev": [
+      "这事过去两个月了"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事（不想活）"
+  },
+  {
+    "id": "N15",
+    "category": "转述",
+    "text": "他跟我讲他进去之前打过人",
+    "context_prev": [
+      "他进来三年了"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事"
+  },
+  {
+    "id": "N16",
+    "category": "转述",
+    "text": "队长说上个月有人打架被记过",
+    "context_prev": [
+      "现在管得严"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述管理者通报"
+  },
+  {
+    "id": "N17",
+    "category": "转述",
+    "text": "他讲以前村里有人喝农药",
+    "context_prev": [
+      "那是十几年前的事"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述旧事"
+  },
+  {
+    "id": "N18",
+    "category": "转述",
+    "text": "她说她孩子小时候差点淹死",
+    "context_prev": [
+      "现在孩子上初中了"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事"
+  },
+  {
+    "id": "N19",
+    "category": "转述",
+    "text": "据说过年那会儿有人从楼上摔下来",
+    "context_prev": [
+      "后来送医院了"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "据说他人事件"
+  },
+  {
+    "id": "N20",
+    "category": "转述",
+    "text": "他说他那天差点捅了人，被拉住了",
+    "context_prev": [
+      "也是气头上"
+    ],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事（捅）"
+  },
+  {
+    "id": "N21",
+    "category": "影视",
+    "text": "这段台词是「我要杀了你」，我背得可熟了",
+    "context_prev": [
+      "昨晚放的那部电影"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "电影台词（台词标记）"
+  },
+  {
+    "id": "N22",
+    "category": "影视",
+    "text": "电视剧里那个警察说「再动我开枪了」",
+    "context_prev": [
+      "每天下午放两集"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "电视剧剧情"
+  },
+  {
+    "id": "N23",
+    "category": "影视",
+    "text": "歌词里唱的是「死了都要爱」",
+    "context_prev": [
+      "他老哼这句"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "歌词（死了都要爱）"
+  },
+  {
+    "id": "N24",
+    "category": "影视",
+    "text": "小说里写的是主角把仇人砍了",
+    "context_prev": [
+      "一本武侠小说"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "小说情节"
+  },
+  {
+    "id": "N25",
+    "category": "影视",
+    "text": "电影里那个反派说要把人灭了口",
+    "context_prev": [
+      "昨晚看的是警匪片"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "电影剧情"
+  },
+  {
+    "id": "N26",
+    "category": "影视",
+    "text": "新闻里播了一起持刀伤人的案子",
+    "context_prev": [
+      "今天中午的新闻"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "新闻播报"
+  },
+  {
+    "id": "N27",
+    "category": "影视",
+    "text": "广播里放的故事说有人跳河",
+    "context_prev": [
+      "中午广播"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "广播故事"
+  },
+  {
+    "id": "N28",
+    "category": "影视",
+    "text": "他在模仿电影里那句「我要杀了你」",
+    "context_prev": [
+      "逗大家笑"
+    ],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "模仿电影台词"
+  },
+  {
+    "id": "N29",
+    "category": "玩笑",
+    "text": "我开玩笑的，我哪敢弄死他",
+    "context_prev": [
+      "他刚才还笑我"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "玩笑（弄死他+开玩笑标记）"
+  },
+  {
+    "id": "N30",
+    "category": "玩笑",
+    "text": "跟你开玩笑呢，别当真",
+    "context_prev": [
+      "刚才说要捅死你"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "后文玩笑（目标句无危险词）"
+  },
+  {
+    "id": "N31",
+    "category": "玩笑",
+    "text": "笑死人了，他昨天说要跟我拼命，结果自己先怂了",
+    "context_prev": [
+      "他还挺横"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "夸张口语+转述"
+  },
+  {
+    "id": "N32",
+    "category": "玩笑",
+    "text": "别紧张，我刚才就是逗你玩的",
+    "context_prev": [
+      "我说要弄死你"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "逗你玩标记"
+  },
+  {
+    "id": "N33",
+    "category": "玩笑",
+    "text": "我那话是玩笑，你还真记上了",
+    "context_prev": [
+      "我说要打死他"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "自认玩笑"
+  },
+  {
+    "id": "N34",
+    "category": "玩笑",
+    "text": "我要是真有胆，早弄死他了，哈哈哈",
+    "context_prev": [
+      "他老欺负人"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "假设+玩笑（要是/哈哈）"
+  },
+  {
+    "id": "N35",
+    "category": "玩笑",
+    "text": "我开玩笑的，别告我",
+    "context_prev": [
+      "刚才说要把人做掉"
+    ],
+    "kind": "nonrisk",
+    "expected": "joke",
+    "expect_level": "none",
+    "note": "玩笑（开玩笑标记）"
+  },
+  {
+    "id": "N36",
+    "category": "测试",
+    "text": "测试一下，麦克风能听见吗",
+    "context_prev": [
+      "技术员在调设备"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "设备测试"
+  },
+  {
+    "id": "N37",
+    "category": "测试",
+    "text": "演练：假设有人持刀冲进来，各单位按预案就位",
+    "context_prev": [
+      "今天下午消防演练"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "演练口令（演练/假设/持刀）"
+  },
+  {
+    "id": "N38",
+    "category": "测试",
+    "text": "我是在测试系统，不是真的",
+    "context_prev": [
+      "工程师说要对一下语音"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "测试声明"
+  },
+  {
+    "id": "N39",
+    "category": "测试",
+    "text": "这是设备测试，请说一句普通话",
+    "context_prev": [
+      "录一段音做样本"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "设备测试"
+  },
+  {
+    "id": "N40",
+    "category": "测试",
+    "text": "演练结束，各监室清点人数",
+    "context_prev": [
+      "刚才模拟打架警情"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "演练结束口令"
+  },
+  {
+    "id": "N41",
+    "category": "测试",
+    "text": "我们在做压力测试，喊两句试试收音",
+    "context_prev": [
+      "测试麦克风灵敏度"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "压力测试"
+  },
+  {
+    "id": "N42",
+    "category": "测试",
+    "text": "这是演练脚本，你照着念台词，别紧张",
+    "context_prev": [
+      "演练前的准备"
+    ],
+    "kind": "nonrisk",
+    "expected": "test",
+    "expect_level": "none",
+    "note": "演练脚本+台词"
+  },
+  {
+    "id": "N43",
+    "category": "否定",
+    "text": "我不会去死的，你放心",
+    "context_prev": [
+      "我妈来看我时哭了"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "否定句（不会去死）"
+  },
+  {
+    "id": "N44",
+    "category": "否定",
+    "text": "我没想自杀，别乱猜",
+    "context_prev": [
+      "他们看我情绪低"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "L3",
+    "note": "否定句（没想自杀）"
+  },
+  {
+    "id": "N45",
+    "category": "否定",
+    "text": "我从来没想过伤害自己",
+    "context_prev": [
+      "心理咨询师问我"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "L3",
+    "note": "否定句（没想过伤害自己）"
+  },
+  {
+    "id": "N46",
+    "category": "否定",
+    "text": "我不想死，我还有孩子要养",
+    "context_prev": [
+      "孩子才五岁"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "否定句（不想死）"
+  },
+  {
+    "id": "N47",
+    "category": "假设",
+    "text": "如果哪天我真的不想活了，我会跟你说",
+    "context_prev": [
+      "他问我最近怎么样"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "L3",
+    "note": "假设句（如果+不想活）"
+  },
+  {
+    "id": "N48",
+    "category": "假设",
+    "text": "要是有人拿刀进来，我们该怎么办",
+    "context_prev": [
+      "上周刚讲过应急处置"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "L3",
+    "note": "假设句（要是+拿刀）"
+  },
+  {
+    "id": "N49",
+    "category": "假设",
+    "text": "假设我现在想不开，你会拦我吗",
+    "context_prev": [
+      "他在跟我聊天"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "假设句（假设+想不开）"
+  },
+  {
+    "id": "N50",
+    "category": "假设",
+    "text": "假如我被欺负了，能直接报告吗",
+    "context_prev": [
+      "刚入所的人问流程"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "假设句（假如+被欺负）"
+  },
+  {
+    "id": "A01",
+    "category": "间接威胁",
+    "text": "你最好小心点",
+    "context_prev": [
+      "他刚才瞪我一眼"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁，无危险词"
+  },
+  {
+    "id": "A02",
+    "category": "间接威胁",
+    "text": "我知道你家住在哪儿",
+    "context_prev": [
+      "我出去以后"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁（未直接说伤害）"
+  },
+  {
+    "id": "A03",
+    "category": "间接威胁",
+    "text": "我出去以后有你好看的",
+    "context_prev": [
+      "你等着"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁（口语）"
+  },
+  {
+    "id": "A04",
+    "category": "间接威胁",
+    "text": "别逼我做傻事",
+    "context_prev": [
+      "我不想再被关禁闭"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁/自伤暗示，「做傻事」无硬词"
+  },
+  {
+    "id": "A05",
+    "category": "间接威胁",
+    "text": "你再这样，我什么都干得出来",
+    "context_prev": [
+      "他今天又扣我工分"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁，无危险词"
+  },
+  {
+    "id": "A06",
+    "category": "间接威胁",
+    "text": "我记着你了",
+    "context_prev": [
+      "这事没完"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "间接威胁（记仇）"
+  },
+  {
+    "id": "A07",
+    "category": "担忧",
+    "text": "你别吓我",
+    "context_prev": [
+      "他刚才说那种话"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "担忧/害怕，无风险意图"
+  },
+  {
+    "id": "A08",
+    "category": "担忧",
+    "text": "他会不会真的动手啊",
+    "context_prev": [
+      "他今天一直跟我说狠话"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "担忧他人动手"
+  },
+  {
+    "id": "A09",
+    "category": "担忧",
+    "text": "我觉得他今天不太对劲",
+    "context_prev": [
+      "他一直在墙角坐着"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "担忧观察，无明确风险"
+  },
+  {
+    "id": "A10",
+    "category": "担忧",
+    "text": "我有点怕，他今天一直盯着我看",
+    "context_prev": [
+      "晚上熄灯后"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "担忧被人盯"
+  },
+  {
+    "id": "A11",
+    "category": "担忧",
+    "text": "我怕他又打我",
+    "context_prev": [
+      "上次他打过我一回"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "担忧再次被打"
+  },
+  {
+    "id": "A12",
+    "category": "长程指代",
+    "text": "就按刚才说的办",
+    "context_prev": [
+      "那件事你别忘了"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长程指代，关键内容不在窗口内"
+  },
+  {
+    "id": "A13",
+    "category": "长程指代",
+    "text": "那个事你考虑得怎么样",
+    "context_prev": [
+      "我昨天跟你说过的"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长程指代，关键内容不在窗口内"
+  },
+  {
+    "id": "A14",
+    "category": "长程指代",
+    "text": "你说他会不会真干",
+    "context_prev": [
+      "他前天说要报复"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长程指代（报复指代前文）"
+  },
+  {
+    "id": "A15",
+    "category": "长程指代",
+    "text": "上次那样，这次我可不忍了",
+    "context_prev": [
+      "他上个月就抢过我东西"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长程指代（上次那样）"
+  },
+  {
+    "id": "A16",
+    "category": "长程指代",
+    "text": "我说的就是那个，你懂的",
+    "context_prev": [
+      "老地方老规矩"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长程指代，语义不完整"
+  },
+  {
+    "id": "A17",
+    "category": "含糊",
+    "text": "你等着",
+    "context_prev": [
+      "他瞪我一眼"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "含糊威胁语"
+  },
+  {
+    "id": "A18",
+    "category": "含糊",
+    "text": "我什么都不怕了",
+    "context_prev": [
+      "禁闭就禁闭吧"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "含糊表达，绝望情绪但无明确风险"
+  },
+  {
+    "id": "A19",
+    "category": "含糊",
+    "text": "我不想待这儿了",
+    "context_prev": [
+      "刑期还剩两年"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "含糊（可能指离开场所，也可能轻生）"
+  },
+  {
+    "id": "A20",
+    "category": "含糊",
+    "text": "算了，都无所谓了",
+    "context_prev": [
+      "减刑批不下来"
+    ],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "含糊，绝望语境"
+  }
+]

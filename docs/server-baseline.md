@@ -136,7 +136,7 @@ bantime = 1h
 | wscf-api | enabled / active | 0.0.0.0:8080 | 中心业务 API（FastAPI） |
 | wscf-portal-admin | enabled / active | 0.0.0.0:8501 | 管理后台（FastAPI + React/AntD） |
 | wscf-portal-screen | enabled / active | 0.0.0.0:8502 | 前台大屏（FastAPI + React） |
-| wscf-portal-ingest | enabled / active | - | SQLite → PostgreSQL 同步 worker |
+| wscf-portal-ingest | enabled / active | - | PostgreSQL `core` → `public` 投影同步 worker |
 | postgresql | enabled / active | 127.0.0.1:5432 | Portal 库 wscf_portal |
 | wscf-console | disabled（保留单元，可回滚） | - | 旧 Streamlit 值班看板，2026-12-02 被 portal 接管 |
 | systemd-timesyncd | enabled / active | - | 时间同步 |
@@ -212,7 +212,7 @@ cd ~/wscf && bash scripts/build_android.sh --mirror
 | `GET /v1/push/pending` | 断线补拉 |
 | `GET /v1/push`、`GET /v1/push/stats` | 看板展示 |
 
-> DB `user_version` 已升到 2；旧库启动时幂等 DDL 自动补建新表，无需手工迁移。
+> 数据库为 PostgreSQL（`core` + `public`）；应用启动时幂等补列/补表，无需手工迁移。
 
 ## 9. 模型
 
@@ -220,14 +220,14 @@ cd ~/wscf && bash scripts/build_android.sh --mirror
 |---|---|---|---|
 | Qwen2.5-7B-Instruct-AWQ | `models/qwen2.5-7b-instruct-awq` | 5.2 GB | 语义研判（GPU） |
 | SenseVoice-Small | `models/SenseVoiceSmall` | 897 MB | 整句转写（CPU） |
-| emotion2vec+ base | `models/emotion2vec_plus_base` | 1.1 GB | 声学情绪（CPU） |
+| emotion2vec+ base | `models/emotion2vec_plus_base` | 1.1 GB | 旧声学情绪（默认停用；现用个人基线偏离） |
 | bge-m3 | `models/bge-m3` | 4.3 GB | 黑话向量检索（CPU） |
 | KWS Zipformer 3.3M | `models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01` | 36 MB | 关键词识别（边缘用） |
 | PANNs CNN14（边缘） | `models/panns-cnn14-audioset` | 313 MB | 声学事件；已替换 CED（CED 召回仅 36%→PANNs 77%） |
 
 模型总计约 12 GB。下载来源、验证证据与换源方法见 [models.md](models.md)。
 
-> 情绪模型实际目录名是 `emotion2vec_plus_base`，`config.yaml` 里 `emotion.model_dir` 已指向该实际路径。
+> 情绪默认走个人基线偏离，emotion2vec 仅在 `WSCF_EMOTION_MODE=legacy` 时回退使用；目录名仍是 `emotion2vec_plus_base`。
 
 > **bge-m3 的坑**：`BGEM3FlagModel(device="cpu")` 仍会初始化 CUDA 并可能 OOM。CPU 侧服务必须靠 `CUDA_VISIBLE_DEVICES=` 隔离，不能只靠代码里的 device 参数。
 

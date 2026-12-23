@@ -6,12 +6,10 @@ import {
   AppstoreOutlined,
   AudioOutlined,
   CloudServerOutlined,
-  DashboardOutlined,
   HddOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  PlayCircleOutlined,
   ReadOutlined,
   TeamOutlined,
   UserOutlined,
@@ -19,58 +17,53 @@ import {
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { clearSession, getUser } from "../lib/auth";
 import { staffRoleLabel } from "../lib/labels";
+import { PortalSwitch } from "./PortalSwitch";
 
 const { Sider, Header, Content } = Layout;
 
+/**
+ * 侧边栏（8501 重构后四项）：模型上线（默认）/ 声线基准 / 黑话注入 / 管理（狱警·监区·犯人·设备）。
+ * 态势总览页文件保留但不再挂菜单（.deploy/REDESIGN_CONTRACT.md §E）。
+ */
 const MENU_ITEMS: MenuProps["items"] = [
-  {
-    key: "/overview",
-    icon: <DashboardOutlined />,
-    label: "态势总览",
-  },
   {
     key: "/models",
     icon: <CloudServerOutlined />,
     label: "模型上线",
   },
   {
-    key: "/live",
+    key: "/voice",
     icon: <AudioOutlined />,
-    label: "实时监测",
+    label: "声线基准",
   },
   {
-    key: "/demo/cases",
-    icon: <PlayCircleOutlined />,
-    label: "演示案例",
-  },
-  {
-    key: "/rules/slang",
+    key: "/slang",
     icon: <ReadOutlined />,
-    label: "黑话规则",
+    label: "黑话注入",
   },
   {
     key: "manage",
     icon: <AppstoreOutlined />,
     label: "管理",
     children: [
-      { key: "/manage/staff", icon: <TeamOutlined />, label: "民警管理" },
-      { key: "/manage/areas", icon: <ApartmentOutlined />, label: "监区管理" },
-      { key: "/manage/inmates", icon: <UserOutlined />, label: "罪犯管理" },
-      { key: "/manage/devices", icon: <HddOutlined />, label: "设备管理" },
+      { key: "/manage/staff", icon: <TeamOutlined />, label: "狱警" },
+      { key: "/manage/areas", icon: <ApartmentOutlined />, label: "监区" },
+      { key: "/manage/inmates", icon: <UserOutlined />, label: "犯人" },
+      { key: "/manage/devices", icon: <HddOutlined />, label: "设备" },
     ],
   },
 ];
 
+/** 当前路径命中的菜单 key；直达页（如 /demo/cases）返回空串，避免误高亮「模型上线」。 */
 function resolveSelectedKey(pathname: string): string {
-  if (pathname.startsWith("/overview")) return "/overview";
-  if (pathname.startsWith("/live")) return "/live";
-  if (pathname.startsWith("/demo")) return "/demo/cases";
-  if (pathname.startsWith("/rules")) return "/rules/slang";
   if (pathname.startsWith("/manage/staff")) return "/manage/staff";
   if (pathname.startsWith("/manage/areas")) return "/manage/areas";
   if (pathname.startsWith("/manage/inmates")) return "/manage/inmates";
   if (pathname.startsWith("/manage/devices")) return "/manage/devices";
-  return "/models";
+  if (pathname.startsWith("/voice")) return "/voice";
+  if (pathname.startsWith("/slang")) return "/slang";
+  if (pathname.startsWith("/models")) return "/models";
+  return "";
 }
 
 export function AppLayout() {
@@ -112,7 +105,7 @@ export function AppLayout() {
   return (
     <Layout className="app-shell">
       <Sider
-        width={232}
+        width={236}
         collapsedWidth={72}
         collapsed={collapsed}
         collapsible
@@ -141,7 +134,7 @@ export function AppLayout() {
           theme="dark"
           mode="inline"
           items={MENU_ITEMS}
-          selectedKeys={[selectedKey]}
+          selectedKeys={selectedKey ? [selectedKey] : []}
           defaultOpenKeys={["manage"]}
           onClick={({ key }) => {
             if (key.startsWith("/")) navigate(key);
@@ -165,13 +158,11 @@ export function AppLayout() {
             <span className="header-crumb">监所智能感知研判管理平台</span>
           </div>
           <Space size={18} className="header-right">
-            <span className="demo-badge" title="当前为演示环境，页面展示预置演示数据">
-              演示数据
-            </span>
             <span className="header-site">
               <span className="dot dot-online" />
               内网环境 · 中心机
             </span>
+            <PortalSwitch />
             <Dropdown menu={userMenu} placement="bottomRight" trigger={["click"]}>
               <button type="button" className="user-chip">
                 <Avatar size={30} icon={<UserOutlined />} className="user-avatar" />

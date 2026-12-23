@@ -176,6 +176,11 @@
   gap: 0 14px;
 }
 
+/* 床位级设备级联：监区 / 监室 / 床位 三列 */
+.dev-form-grid.dev-form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* ------------------------------ 响应式 ------------------------------ */
 
 @media (max-width: 1100px) {
@@ -191,4 +196,89 @@
   .dev-form-grid {
     grid-template-columns: 1fr;
   }
+  .dev-form-grid.dev-form-grid-3 {
+    grid-template-columns: 1fr;
+  }
 }
+
+/* 设备页：自动检测开关（轮询 30s） */
+.auto-probe {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  color: var(--muted, #8ea0b8);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.auto-probe-label {
+  letter-spacing: 0.4px;
+}
+.auto-probe-time {
+  color: var(--muted, #8ea0b8);
+  opacity: 0.8;
+}
+
+/* 设备页：录音控制条 */
+.recording-bar {
+  border: 1px solid var(--line, #24344d);
+  border-radius: 14px;
+  background: var(--panel-bg, linear-gradient(180deg, #16233a, #111927));
+  padding: 14px 18px;
+}
+.recording-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.recording-bar-title {
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.recording-bar-hint {
+  color: var(--muted, #8ea0b8);
+  font-size: 12px;
+  flex: 1 1 auto;
+}
+.recording-bar-body {
+  margin-top: 12px;
+}
+.recording-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.recording-item-label {
+  font-size: 13px;
+}
+.recording-boards {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 2026-12-21 设备管理：1920 一屏（无横向/纵向滚动条）；1366 只允许纵向滚动 */
+.dev-page { gap: 10px; }
+.dev-page .page-title { font-size: 20px; }
+.dev-page .page-title-accent { height: 20px; }
+.dev-page .page-subtitle { margin-top: 4px; font-size: 12px; gap: 2px 14px; }
+.dev-page .dev-stats { gap: 10px; }
+.dev-page .dev-stat { padding: 8px 12px; gap: 10px; border-radius: 10px; }
+.dev-page .dev-stat-icon { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; }
+.dev-page .dev-stat-value { font-size: 18px; }
+.dev-page .dev-stat-label { font-size: 11px; }
+.dev-page .dev-stat-foot { font-size: 11px; }
+.dev-page .recording-bar { padding: 8px 12px; border-radius: 10px; }
+.dev-page .recording-bar-body { margin-top: 6px; }
+.dev-page .recording-boards { gap: 4px; }
+.dev-page .panel { padding: 10px 14px 12px; border-radius: 10px; }
+.dev-page .panel-head { margin-bottom: 6px; }
+.dev-page .filter-bar { margin-bottom: 8px; gap: 8px; }
+.dev-page .filter-search { width: 240px; }
+.dev-page .dev-table .ant-table-thead > tr > th { padding: 6px 8px !important; }
+.dev-page .dev-table .ant-table-tbody > tr > td { padding: 3px 8px !important; font-size: 12px; line-height: 1.35; }
+.dev-page .dev-table .ant-table-tbody .ant-btn { height: 22px; font-size: 12px; padding-inline: 4px; }
+.dev-page .dev-table .ant-tag { font-size: 11px; line-height: 17px; padding: 0 5px; }
+.dev-page .dev-table .dev-row-actions { gap: 0; }
+

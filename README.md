@@ -10,19 +10,22 @@
 
 | 项 | 状态 |
 |---|---|
-| 阶段 | MVP 已部署，两台机器在运行；判级 **v3（上下文判级）** 后端已实现并部署 .142（`grading.mode=per_utterance` 默认，`context` 可选）；P3 大屏 / P4 音频回听 / P5 演示案例+规则页已完成；P0b 同批新旧对比待做 |
-| 数据库 | **唯一 PostgreSQL** 在 `wscf-node` .156（`wscf_portal`：`core` + `public`）；SQLite 已归档（`/home/wscf/backup/wscf.db.archived-p4-*`） |
-| 边缘 + 数据机 | `192.168.1.156`（wscf-node，i7-12700KF / 31G）：PostgreSQL、portal-admin:8501、portal-screen:8502、portal-ingest、wscf-edge:8765（KWS/PANNs/SenseVoice ASR/情绪）、第二 vLLM Qwen3-4B:8000 |
+| 阶段 | MVP 已部署；判级 v3（context）已在 .142 上线；P3 大屏 / P4 音频回听 / P5 黑话注入已完成 |
+| 管理后台 | <http://192.168.1.156:8501>（900001 / 123456）：模型上线 + 声线基准 + 黑话注入 + 狱警/监区/监室/犯人/设备管理；开发机网关 8511 |
+| 数据库 | **生产唯一 PostgreSQL 18.7** 在 `wscf-node` .156（`wscf_portal`：`core` + `public`） |
+| 新中心（迁移验证） | `192.168.1.147`（Kylin V10 / 海光 C86 32C / 124G / PostgreSQL 18.7）：portal-admin:8501、portal-screen:8502 已起；**无 GPU，wscf-api 与边缘未运行，未接生产流量**；生产仍为 .156 + .142 |
+| 边缘 + 数据机 | `192.168.1.156`（wscf-node，i7-12700KF / 31G）：PostgreSQL 18.7、portal-admin:8501、portal-screen:8502、portal-ingest、wscf-edge（KWS/PANNs/SenseVoice ASR/情绪）、节点接入 wscf-edge-ingest:8765、第二 vLLM Qwen3-4B:8000 |
 | 判断机 | `192.168.1.142`（xb，RTX 5060 8GB）：`wscf-api:8080`（判级流水线）+ vLLM Qwen2.5-7B:8000（仅内网） |
-| 管理后台 | <http://192.168.1.156:8501>（账号 `900001` / `123456`；模型上线 + 狱警/监区/犯人/设备管理 + **演示案例 / 黑话规则**只读页）；开发机网关 <http://192.168.1.177:8511> |
-| 大屏 | <http://192.168.1.156:8502>（三栏：实时消息 + 线索卡/筛选/仅新线索 + 音频回听，免登录）；开发机网关 <http://192.168.1.177:8512> |
-| 已退出 | `.164`（uw）已退出项目，服务 stop + disable；`.177` 为开发机，网关 8511/8512/8513 手动启动 |
-| 版本 | 本地 / 边缘 / 判断机同一提交 |
+| 大屏 | <http://192.168.1.156:8502>（左监区→监室→犯人树 + 中消息 + 右线索/筛选 + 底部解释面板：7B/4B 双模型结论 + 音频回听，免登录）；开发机网关 <http://192.168.1.177:8512> |
+| 实时刷新 | 大屏 SSE：portal `GET /api/screen/stream` 代理中心 `/v1/stream`，事件 `screen.changed` → 重拉 state；断线自动回退轮询（2026-12-08） |
+| 开发机 | `.177` 为开发机，网关 8511/8512/8513 手动启动；生产前端由 .156 portal 同源托管 |
+| 运行环境 | Python 3.12（生产 .142 / .156）、Python 3.11（新中心 .147 venv）；PostgreSQL 18.7；systemd；大屏 SSE |
+| 版本 | 本地 master / SVN trunk（2026-12-08）；.142 判级文件与 master 一致（含 `c6a80b6` 的 P0 覆盖） |
 | 验证 | 中心 D-01~D-10、边缘 E-01~E-12、推送 P-01~P-08 全部通过，详见 [docs/verification.md](docs/verification.md) |
 | 安卓端 | 警务通指挥中心 APK 已构建（`dist/jingwutong-zhihuizhongxin-debug.apk`，2026-11-30 版：免登录、固定值班民警身份，收 L1 通知 + 签收 + 语音播报） |
 | 推送 | 5 角色分级推送、签收、60/180/300 秒三级升级链已上线 |
 
-已经跑通的链路（判级 v3 目标形态，见 [docs/grading-model.md](docs/grading-model.md)）：
+已经跑通的链路（判级 v3，.142 `grading.mode=context` 已启用；见 [docs/grading-model.md](docs/grading-model.md)）：
 
 ```
 节点 4s 分片 → 边缘 .156：断句 + ASR + 情绪 + KWS/AED + 加密留档（7 天）
@@ -50,7 +53,7 @@
 
 一句话口径：**系统给线索、给证据、给建议复核点，不给结论；一级告警音频类 8-11 秒到人眼前。**
 
-> 判级口径以 [docs/grading-model.md](docs/grading-model.md)（v3）为准；演示走 [docs/demo-flow.md](docs/demo-flow.md) 的案例回放，不改系统时间。
+> 判级口径以 [docs/grading-model.md](docs/grading-model.md)（v3，context 已启用）为准；演示按 [docs/demo-flow.md](docs/demo-flow.md) 的音频对比脚本执行，使用真实事件时间，不改系统时间。
 
 ### 技术读者（研发 / 评审）
 
@@ -82,15 +85,15 @@
 
 ```bash
 # 看服务活着没
-ssh xb 'systemctl status vllm wscf-api wscf-console; nvidia-smi'
-ssh uw 'systemctl status wscf-edge'
+ssh xb 'systemctl status vllm wscf-api; nvidia-smi'
+ssh wscf@192.168.1.156 'systemctl status wscf-edge wscf-edge-ingest wscf-portal-admin wscf-portal-screen'
 
 # 重启某个服务
 ssh xb 'sudo systemctl restart wscf-api'
 
 # 看日志
 ssh xb 'journalctl -u wscf-api -f'
-ssh uw 'journalctl -u wscf-edge -f'
+ssh wscf@192.168.1.156 'journalctl -u wscf-edge -f'
 ```
 
 ---
@@ -105,10 +108,19 @@ ssh uw 'journalctl -u wscf-edge -f'
 | 原始需求 | [docs/requirements.md](docs/requirements.md) | 需求原文，只作背景 |
 | 领域调研 | [`docs/research/`](docs/research/) | 自杀/伤人评估维度、黑话特征、公开数据源；**不作实现依据** |
 | 接口与数据 | [docs/api-contract.md](docs/api-contract.md)、[docs/data-model.md](docs/data-model.md) | 唯一权威 |
-| 演示素材与脚本 | [`demo-inputs/`](demo-inputs/) | 21 条样例、TTS 生成、噪声混合、注入器、演示剧本 |
+| 演示素材与脚本 | [`demo-inputs/`](demo-inputs/) | 24 条样例、TTS 生成、噪声混合、注入器、演示剧本 |
 | 关键词词表 | `config/keywords.zh.txt` | **248 条**中文关键词（分 6 类），拼音 token 格式，见 [docs/keywords.md](docs/keywords.md) |
 | 依赖清单 | `requirements.txt`、`requirements-edge.txt` | 版本与线上实测一致 |
 | 历史汇报稿 | [`docs/_archive/`](docs/_archive/) | 已被取代，**不要当依据** |
+
+### 关键词/词表路径（按用途）
+
+| 用途 | 路径 | 说明 |
+|---|---|---|
+| **中心硬信号（L1 快通道）** | app/config.py 的 grading.hard_signals | 当前 5 条：救命/捅死/自杀/想死/杀人了/上吊/烧炭/遗书/约死；生产可被 config/config.yaml 覆盖（当前未覆盖） |
+| **边缘 KWS 词表** | config/keywords.zh.txt + config/keywords.levels.tsv | 248 条，拼音 token 格式；说明见 docs/keywords.md；KWS 词表不等于中心硬信号 |
+| **软风险词（+5 分）** | app/grading.py 的 DANGER_PATTERNS | 不是硬信号，不能单独定级 |
+| **黑话语料（仅注释 0 分）** | config/slang_terms.json | 后台“黑话注入”可改；只显示注释，不参与判级 |
 
 ### 仓库里没有的（需要单独下载）
 
@@ -117,7 +129,7 @@ ssh uw 'journalctl -u wscf-edge -f'
 | 中心模型（LLM/ASR/情绪/向量） | 约 12 GB | 中心 `~/wscf/models/` | 见 [docs/models.md](docs/models.md)：来源、下载命令、换源方案、验证证据 |
 | 边缘模型（KWS/AED） | 约 579 MB | 边缘 `~/wscf/models/` | 同上；实测由中心打包传输并校验 sha256 |
 | Python 虚拟环境 | - | 中心 `~/wscf/.venv` | 见 [docs/deployment.md](docs/deployment.md) §2 |
-| 运行期数据 | - | 两台 `~/wscf/data/` | 运行时生成（PostgreSQL 数据、加密片段；SQLite 迁移中） |
+| 运行期数据 | - | 两台 `~/wscf/data/` | 运行时生成（PostgreSQL 数据、加密片段） |
 | 运行期配置 | - | 中心 `config/config.yaml`、边缘 `edge.yaml` | 从对应 `.example` 复制后按现场改；**已 gitignore** |
 | 密钥 | - | 边缘 `~/.config/wscf/edge.env` | 生成方式见 [docs/edge-baseline.md](docs/edge-baseline.md) §6 |
 
@@ -130,7 +142,7 @@ ssh uw 'journalctl -u wscf-edge -f'
 | Python 包 | USTC（中心）、清华源（边缘） | 阿里云 pypi：边缘机下载会卡死 |
 | 模型下载 | ModelScope（约 6 MB/s） | hf-mirror 被限速到 0.6 MB/s |
 | GitHub Release | `mirrors.ustc.edu.cn/github-release/` | github.com 直连、ghproxy 系列 |
-| AUR / Docker Hub | — | 两台机器均不可达 |
+| AUR | — | 两台机器均不可达 |
 
 细节见 [docs/runbook.md](docs/runbook.md) §3。
 
@@ -146,7 +158,7 @@ ssh xb 'curl -s http://127.0.0.1:8080/v1/health'
 # 期望 llm/asr/emotion/vector/db 全为 true
 
 # 2. 打开后台 / 大屏（.156）
-#    http://192.168.1.156:8501   （管理后台，900001/123456；「演示案例」「黑话规则」两页）
+#    http://192.168.1.156:8501   （管理后台，900001/123456；模型/声线基准/黑话注入/管理 等页面）
 #    http://192.168.1.156:8502   （大屏，免登录；点线索卡 ▶ 可回听音频）
 
 # 3. 注入一条样例
@@ -180,13 +192,13 @@ cat CONTRIBUTING.md           # 提交与文档规则
 ## 系统组成
 
 ```
-感知节点 (nRF52840, 佩戴)          ← 只采集与阈值触发，不做识别
-      | BLE / 433MHz，仅事件与切片
+感知节点 (XIAO ESP32-S3 Sense, 佩戴)   ← 只采集与阈值触发，不做识别
+      | Wi-Fi/HTTP，16k 音频分片
       v
-边缘盒  (UN-LAB-HS12G, i5)         ← KWS + 声学事件两路识别、加密缓存 7 天
-      | 内网 HTTP，仅事件 JSON
+边缘服务 (wscf-node .156)              ← KWS + PANNs 声学事件 + ASR + 情绪、加密缓存 7 天
+      | 内网 HTTP，事件 JSON
       v
-中心    (RTX 5060 8GB)             ← 转写、情绪、黑话研判、三员投票、分级、台账
+中心 (.142 判级 / .156 数据与 portal)  ← 上下文判级、双模型委员会、分级、台账
       |
       v
 值班室控制台 / 声光报警器
@@ -194,9 +206,9 @@ cat CONTRIBUTING.md           # 提交与文档规则
 
 | 层 | 跑什么 | 当前状态 |
 |---|---|---|
-| 感知节点 | nRF52840 固件 | **未采购**，边缘暂用音频文件/麦克风代替 |
-| 边缘盒 | sherpa-onnx KWS（**248 词**）+ **PANNs CNN14** 声学事件 | 已运行（2026-11-26 从 CED 换型） |
-| 中心 | vLLM + LangGraph + FastAPI + 2 个前端 SPA | 已运行 |
+| 感知节点 | XIAO ESP32-S3 Sense 固件 | 已到货并联调通过；演示仍用音频文件/麦克风 |
+| 边缘服务 | sherpa-onnx KWS（**248 词**）+ PANNs CNN14 声学事件 | 已运行 |
+| 中心 | vLLM + LangGraph + FastAPI + portal（admin/screen） | 已运行 |
 
 ---
 
@@ -204,16 +216,15 @@ cat CONTRIBUTING.md           # 提交与文档规则
 
 | 应用 | 地址 | 说明 |
 |---|---|---|
-| 管理后台 admin | **http://192.168.1.177:8511** | React 18 + Ant Design 5；设备/犯人/狱警/监区/模型/基准线/**演示案例/黑话规则** |
-| 大屏 screen | **http://192.168.1.177:8512** | React 18 + 手写 CSS；三栏监所大屏：实时消息（情绪/声学 chips，无等级）+ 线索卡（等级/依据/上下文/定位）+ 筛选（含仅新线索 v3）+ 音频回听 |
+| 大屏 screen | **http://192.168.1.177:8512** | React 18 + 手写 CSS；监室树 + 实时消息（情绪/声学 chips，无等级）+ 线索卡（等级/依据/上下文/定位）+ 解释面板（7B/4B 双模型结论）+ SSE 秒级刷新 + 音频回听 |
 | 实时监控 live | **http://192.168.1.177:8513** | 基线校准 + 实时偏离提示 |
 
-- 代码：web/（pnpm monorepo，React 18 + TS 5.7 + Vite 6，约 14600 行）；
-- 部署：静态产物 + 开发机网关（scripts/web/dev-gateway.mjs）把 /api 反代到中心机 8501/8502，**同源无 CORS**；
+- 代码：web/（pnpm monorepo，React 18 + TS 5.7 + Vite 6）；
+- 部署：静态产物 + 开发机网关（scripts/web/dev-gateway.mjs）把 /api 反代到 .156 的 8501/8502，**同源无 CORS**；
 - 起停：bash scripts/web/start-gateway.sh [--status|--stop]；
 - **交接/维护请看 [docs/frontend-handover.md](docs/frontend-handover.md)**（目录地图、接口、坑、发布与回滚）。
 
-> 旧方式（中心机 FastAPI 托管 8501/8502）仍可用，见 handover §6.3。
+> 生产 .156 由 portal FastAPI 同源托管 8501/8502；开发机网关只是联调入口（见 handover §6）。
 
 ---
 
@@ -257,6 +268,7 @@ config.yaml.example    中心配置模板
 | [docs/app-structure.md](docs/app-structure.md) | 中心代码结构与流程图 | 研发 |
 | [docs/edge-deployment.md](docs/edge-deployment.md) | 边缘安装与配置 | 实施 |
 | [docs/deployment.md](docs/deployment.md) | 环境准备、安装、配置、自检 | 实施 |
+| [docs/migration-plan-2026-12-08.md](docs/migration-plan-2026-12-08.md) | 信创迁移：Kylin V10 新中心 .147 现状与方案 | 领导 / 实施 |
 | [docs/models.md](docs/models.md) | 模型来源、下载、验证、换源 | 实施 |
 | [docs/server-baseline.md](docs/server-baseline.md) | 中心交付基线 | 运维 / 交接 |
 | [docs/edge-baseline.md](docs/edge-baseline.md) | 边缘交付基线 | 运维 / 交接 |
@@ -266,23 +278,20 @@ config.yaml.example    中心配置模板
 | [docs/capability-boundary.md](docs/capability-boundary.md) | 每层能做什么/不能做什么、已实现与未实现清单 | 全员 |
 | [docs/push-design.md](docs/push-design.md) | 分级推送设计（5 角色、升级链、安卓端） | 技术 / 评审 |
 | [docs/manual-walkthrough.md](docs/manual-walkthrough.md) | 手动逐跳驱动全链路 | 研发 / 实施 |
-| [docs/demo-flow.md](docs/demo-flow.md) | 音频检测演示流程 + **案例回放演示（v3）** | 售前 / 研发 |
-| [docs/boundary-test-plan.md](docs/boundary-test-plan.md) | 边界测试清单（待执行） | 测试 |
+| [docs/boundary-test-plan.md](docs/boundary-test-plan.md) | 边界测试清单（已执行） | 测试 |
 | [docs/dialect-support.md](docs/dialect-support.md) | 方言支持评估（初版） | 技术 / 产品 |
 | [docs/dialect-eval-report.md](docs/dialect-eval-report.md) | **方言多方案评测报告**（6 模型、48 条真实样本、选型结论） | 技术 / 产品 |
 | [docs/test-plan-2026-11-26.md](docs/test-plan-2026-11-26.md) | **今日测试清单**（已测答案 + 待测项 + 录音清单） | 测试 |
 | [docs/changelog.md](docs/changelog.md) | 变更记录 | 全员 |
 | [docs/version-control.md](docs/version-control.md) | Git + SVN 并存方案（git 为主、SVN 镜像） | 全员 |
-| [docs/slang-library.md](docs/slang-library.md) | 黑话词库维护页（民警录入 + 场景参与检索） | 值班 / 研发 |
-| [docs/grading-model.md](docs/grading-model.md) | **分级研判模型 v3**（快慢路径、上下文窗口、七因子权重、阈值/封顶、呈现要求） | 全员 |
+| [docs/slang-library.md](docs/slang-library.md) | 黑话词库维护页（8501 黑话注入 CRUD；仅注释、0 分） | 值班 / 研发 |
+| [docs/grading-model.md](docs/grading-model.md) | **分级研判模型 v3**（快慢路径、上下文窗口、因子权重、阈值 65/55/20、封顶、双模型委员会、呈现要求） | 全员 |
 | [docs/node-integration.md](docs/node-integration.md) | **感知节点接入协议**（硬件到货对接清单：格式/两级回传/验收用例） | 硬件 / 研发 |
 | [docs/performance-tuning.md](docs/performance-tuning.md) | 需要 sudo 的性能调优（vLLM 并发、CPU 绑核） | 运维 |
 | [docs/adr/](docs/adr/README.md) | **架构决策记录**（10 篇：技术栈、感知、判断、工程） | 技术 / 评审 |
 | [docs/verification.md](docs/verification.md) | 验证矩阵与**自动化测试套件**（`bash scripts/test_all.sh`） | 测试 |
 | [docs/review-response-2026-11-27.md](docs/review-response-2026-11-27.md) | 外部审查报告的逐条回应与修复证据 | 技术 / 评审 |
 | [docs/roadmap.md](docs/roadmap.md) | 阶段、退出条件、风险登记 | 管理 |
-| [docs/verification.md](docs/verification.md) | 测试矩阵与验收清单 | 测试 / 甲方 |
-| [docs/adr/](docs/adr/) | 架构决策记录 | 技术 / 评审 |
 | [docs/research/](docs/research/) | 领域调研材料 | 算法 / 产品 |
 | [docs/_archive/](docs/_archive/) | 历史汇报稿，已废弃 | — |
 
@@ -304,12 +313,12 @@ config.yaml.example    中心配置模板
 
 | 项 | 说明 |
 |---|---|
-| 上下文上限 2048 | 8GB 显存硬边界，LLM 并发只能 1，多智能体调用必须串行（见 ADR-0001） |
+| 上下文上限 2048 | 8GB 显存硬边界，LLM 并发受限（现网 `--max-num-seqs 3`，见 ADR-0001） |
 | 情绪/抑郁识别 | 只作辅助证据，不作结论；抑郁无现成类别，需自训 |
-| 节点未采购 | 感知层当前用音频文件 / USB 麦克风代替 |
-| 边缘片段不在中心 | 中心无法直接回放边缘证据（见 edge-deployment §7.2） |
+| 节点接入 | 感知节点已到货并联调通过；演示暂用音频文件 / USB 麦克风 |
+| 音频回听 | 由 portal 代理边缘 `/v1/clips` 回放，仅 7 天内；边缘离线/过期不可播（见 edge-deployment §7.2） |
 | 未接视频 | 视频联动用预录画面占位 |
-| 演示级中间件 | 唯一 PostgreSQL（2026-12 起，**不用达梦**）/ 本地目录 / HTTP；MQTT、对象存储待评估 |
+| 中间件 | 唯一 PostgreSQL 18.7 / 本地目录 / HTTP |
 
 ---
 

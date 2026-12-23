@@ -1,0 +1,12 @@
+version: 1
+preset: big
+updated_at: '2026-12-16T20:29:52+08:00'
+services:
+  ingest: true
+  kws: true
+  aed: true
+  asr: true
+  emotion: true
+  vector: true
+  llm: true
+  grading: true

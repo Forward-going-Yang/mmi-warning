@@ -110,3 +110,12 @@ node_modules/
 
 # 现场录音样本（隐私，不提交）
 test-data/
+.msg.tmp
+
+# 临时构建/部署产物（不上库）
+.deploy-build/
+.f001-deploy/
+.playwright-browsers/
+
+# 判级运行时热重载状态（合同 §1.2：var/grading_runtime.yaml，运行期生成不上库）
+var/

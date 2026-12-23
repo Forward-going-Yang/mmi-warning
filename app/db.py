@@ -64,7 +64,9 @@ CREATE TABLE clues (
   audio_ref        TEXT,
   grade_status     TEXT,
   session_id       TEXT,
-  demo             INTEGER NOT NULL DEFAULT 0
+  demo             INTEGER NOT NULL DEFAULT 0,
+  -- F-002：统一解释对象 ExplainV1（JSON 文本；旧库由 ALTER 补列）
+  explain          TEXT
 );
 CREATE INDEX idx_clues_ts ON clues(ts DESC);
 CREATE INDEX idx_clues_level ON clues(level, status);
@@ -269,6 +271,15 @@ def _json_load(value: Optional[str], default: Any = None) -> Any:
 
 
 
+def _json_any(value: Any, default: Any = None) -> Any:
+    """JSON 列读取：兼容 SQLite 的 JSON 文本与 PostgreSQL 已解码的 dict/list。"""
+    if value is None or value == "":
+        return default
+    if isinstance(value, (dict, list)):
+        return value
+    return _json_load(value, default)
+
+
 # ======================================================================
 # PostgreSQL 后端（2026-12-05，P2）：与 SQLite 共用同一套 Database 方法
 # - 连接：线程本地 psycopg 连接，search_path=<schema>,public
@@ -308,7 +319,9 @@ CREATE TABLE IF NOT EXISTS clues (
   reviewed_by TEXT, reviewed_at BIGINT, created_at BIGINT NOT NULL,
   -- 判级 v3：上下文/音频/复核状态/会话/演示标记
   context_refs JSONB, audio_ref TEXT, grade_status TEXT, session_id TEXT,
-  demo INTEGER NOT NULL DEFAULT 0
+  demo INTEGER NOT NULL DEFAULT 0,
+  -- F-002：统一解释对象 ExplainV1（JSONB；旧库由 ALTER 补列）
+  explain JSONB
 );
 CREATE INDEX IF NOT EXISTS idx_clues_ts ON clues(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_clues_level ON clues(level, status);
@@ -589,6 +602,7 @@ class Database:
                             ("grade_status", "TEXT"),
                             ("session_id", "TEXT"),
                             ("demo", "INTEGER NOT NULL DEFAULT 0"),
+                            ("explain", "TEXT"),
                         ):
                             if col not in clue_columns:
                                 conn.execute("ALTER TABLE clues ADD COLUMN %s %s" % (col, ddl))
@@ -643,6 +657,7 @@ class Database:
                 ("grade_status", "TEXT"),
                 ("session_id", "TEXT"),
                 ("demo", "INTEGER NOT NULL DEFAULT 0"),
+                ("explain", "JSONB"),
             ):
                 raw.execute(
                     "ALTER TABLE clues ADD COLUMN IF NOT EXISTS %s %s" % (col, ddl)
@@ -840,6 +855,28 @@ class Database:
                 ),
             )
 
+    def mark_message_scene_excluded(
+        self, node_id: str, ts: int, text: str
+    ) -> int:
+        """场景外消息落 public.message.category（不改表；SQLite 测试环境无 message 表则跳过）。
+
+        P1 场景门控：excluded 消息不建线索，但大屏需要灰显；中心的 PG 与门户共库，
+        直接更新 public.message 的 category/category_zh（复用现有字段）。
+        """
+        if self.backend != "postgres":
+            return 0
+        try:
+            with self._tx() as conn:
+                row = conn.execute(
+                    "UPDATE public.message SET category = %s, category_zh = %s "
+                    "WHERE node_id = %s AND ts = %s AND text = %s",
+                    ("scene_excluded", "场景外", str(node_id or ""), int(ts), str(text or "")),
+                )
+                return int(getattr(row, "rowcount", 0) or 0)
+        except Exception as exc:  # 场景灰显失败不能影响判级/消息
+            logger.warning("场景外消息标记失败（忽略）: %s", exc)
+            return 0
+
     def list_recent_transcripts(
         self, limit: int = 50, node_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
@@ -1011,6 +1048,20 @@ class Database:
         row = self._conn().execute(sql, (str(event_id),)).fetchone()
         return str(row["clue_id"]) if row else None
 
+    def _jsonb_param(self, value: Any) -> Any:
+        """JSONB 列的参数值：PG 用 psycopg Json 适配（避免 text->jsonb 无隐式转换），
+        SQLite 存 JSON 文本。"""
+        if value is None:
+            return None
+        if self.backend == "postgres" and psycopg is not None:
+            try:
+                from psycopg.types.json import Json
+
+                return Json(value)
+            except Exception:  # pragma: no cover - psycopg 版本差异兜底
+                return _json_dump(value)
+        return _json_dump(value)
+
     def create_clue(
         self,
         clue: Dict[str, Any],
@@ -1021,6 +1072,11 @@ class Database:
         created_at = now_ms()
         with self._tx() as conn:
             clue_id = str(clue.get("clue_id") or self._next_clue_id(conn))
+            # F-002：ExplainV1 是运行时事实，落库；clue_id 由本层生成，回填进对象。
+            explain_value = clue.get("explain")
+            if isinstance(explain_value, dict) and not explain_value.get("clue_id"):
+                explain_value = dict(explain_value)
+                explain_value["clue_id"] = clue_id
             conn.execute(
                 """INSERT INTO clues
                    (clue_id, ts, node_id, room, risk_dir, confidence, level, status,
@@ -1028,8 +1084,8 @@ class Database:
                     event_ids, review_result, risk_bearing, demo_score,
                     demo_kw1, demo_kw2, demo_emo, reviewed_by,
                     reviewed_at, created_at,
-                    context_refs, audio_ref, grade_status, session_id, demo)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    context_refs, audio_ref, grade_status, session_id, demo, explain)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     clue_id,
                     int(clue.get("ts", created_at)),
@@ -1059,6 +1115,7 @@ class Database:
                     clue.get("grade_status"),
                     clue.get("session_id"),
                     1 if clue.get("demo") else 0,
+                    self._jsonb_param(explain_value),
                 ),
             )
             for item in evidence:
@@ -1217,6 +1274,7 @@ class Database:
             clue.pop("event_ids", None)
         clue["round"] = int(clue.get("round", 1))
         clue["context_refs"] = _json_load(clue.get("context_refs"), None)
+        clue["explain"] = _json_any(clue.get("explain"), None)
         clue["demo"] = bool(int(clue.get("demo") or 0))
         clue["grade_status"] = clue.get("grade_status") or "pending"
 
@@ -1264,6 +1322,53 @@ class Database:
         votes["reviewer_c"] = decisions["c"]
         clue["votes"] = votes
         return clue
+
+    # ---------- 对话级批注（R7：写入 core.clues.explain.dialog_annotation） ----------
+
+    def list_clues_for_session_window(
+        self, session_id: str, start_ms: int, end_ms: int
+    ) -> List[Dict[str, Any]]:
+        """会话在 [start_ms, end_ms] 窗口内的线索（含 explain，用于批注触发/幂等）。"""
+        rows = self._conn().execute(
+            "SELECT clue_id, ts, level, explain FROM clues "
+            "WHERE session_id=? AND ts>=? AND ts<=? ORDER BY ts, clue_id",
+            (str(session_id), int(start_ms), int(end_ms)),
+        ).fetchall()
+        return [
+            {
+                "clue_id": str(row["clue_id"]),
+                "ts": int(row["ts"] or 0),
+                "level": int(row["level"] or 3),
+                "explain": _json_any(row["explain"], None),
+            }
+            for row in rows
+        ]
+
+    def get_clue_explain(self, clue_id: str) -> Optional[Dict[str, Any]]:
+        """只取 explain 列（对话批注合并写回用；线索不存在返回 None）。"""
+        row = self._conn().execute(
+            "SELECT explain FROM clues WHERE clue_id=?", (str(clue_id),)
+        ).fetchone()
+        if row is None:
+            return None
+        value = _json_any(row["explain"], {})
+        return value if isinstance(value, dict) else {}
+
+    def update_clue_explain(self, clue_id: str, explain: Dict[str, Any]) -> bool:
+        """整体写回 explain（对话批注只合并 explain 字段，不改判级/推送/签收）。"""
+        if not isinstance(explain, dict):
+            return False
+        with self._tx() as conn:
+            row = conn.execute(
+                "SELECT clue_id FROM clues WHERE clue_id=?", (str(clue_id),)
+            ).fetchone()
+            if row is None:
+                return False
+            conn.execute(
+                "UPDATE clues SET explain=? WHERE clue_id=?",
+                (self._jsonb_param(explain), str(clue_id)),
+            )
+        return True
 
     def review_clue(
         self,
@@ -1950,4 +2055,3 @@ def open_database(
         secondary = Database(path, backend="postgres", dsn=dsn, schema=schema)
         return DualWriteDatabase(primary, secondary)
     return Database(path, backend=backend, dsn=dsn, schema=schema)
-

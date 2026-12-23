@@ -1,0 +1,31 @@
+# WSCF 中心 .147 · 大屏（:8502）；SSE 长连接，重启用 stop --no-block → kill → start，勿直接 restart
+[Unit]
+Description=WSCF 大屏 (:8502, center .147)
+After=network-online.target postgresql-18.service
+Wants=network-online.target postgresql-18.service
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/opt/wscf/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=WSCF_CONFIG=/opt/wscf/wscf/config/config.yaml
+Environment=WSCF_SERVICE_MODE=split
+Environment=WSCF_SERVICE_REGISTRY=/opt/wscf/wscf/config/service_registry.yaml
+Environment=WSCF_PORTAL_MODE=screen
+Environment=WSCF_PORTAL_WEB_DIST=/opt/wscf/wscf/web-dist/screen
+Environment=WSCFCTL_SUDO=sudo -n
+EnvironmentFile=-/opt/wscf/wscf/config/portal.env
+ExecStart=/opt/wscf/venv/bin/uvicorn app.portal.main:app --host 0.0.0.0 --port 8502
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=append:/opt/wscf/wscf/logs/wscf-portal-screen.log
+StandardError=append:/opt/wscf/wscf/logs/wscf-portal-screen.log
+
+[Install]
+WantedBy=multi-user.target

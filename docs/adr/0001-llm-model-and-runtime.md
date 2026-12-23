@@ -1,3 +1,5 @@
+> 历史档案：仅记录当时决策，不代表当前实现；当前实现以 docs/README.md 为准。
+
 # ADR-0001 LLM 采用 Qwen2.5-7B-Instruct AWQ INT4 + vLLM
 
 状态：已接受 | 日期：2026-11-25 | 决策人：架构组

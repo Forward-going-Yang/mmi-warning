@@ -167,7 +167,7 @@ svn log svn://192.168.1.177:3690/trunk -l 20
 | 已有工作副本 | 右键 → **SVN Update**（SVN 不会自动更新工作副本）；更新后再看文件/日志 |
 | 命令行确认 | `svn info svn://192.168.1.177:3690/trunk`、`svn log -l 5 svn://192.168.1.177:3690` |
 | 看不到新提交 | 先刷新 Repo-Browser；检查 URL 是否误写成 `/wscf/trunk` 或 `127.0.0.1`（服务只监听 192.168.1.177，localhost 不可用） |
-| 报 E210002 / 连接被关闭 | 让运维确认 `ss -tln | grep 3690` 与 `bash scripts/start-svnserve.sh`；并在自己机器 `telnet 192.168.1.177 3690` 验证网络 |
+| 报 E210002 / 连接被关闭 | 让运维确认 `ss -tln \| grep 3690` 与 `bash scripts/start-svnserve.sh`；并在自己机器 `telnet 192.168.1.177 3690` 验证网络 |
 
 > 2026-12-02 19:36 组员 192.168.1.168 那次 E210002 是连接异常断开（服务短暂重启/客户端网络），
 > 之后仓库已到 r91+；重新刷新或 SVN Update 即可，不需要重新 checkout。
@@ -390,8 +390,8 @@ svnserve -d -r "$PWD/.svn-repo" --listen-host 192.168.1.177 --listen-port 3690 \
 
 | 现象 | 检查 | 处理 |
 |---|---|---|
-| 客户端连不上 | `ss -tln | grep 3690` | 服务没起 → 用 12.2 或 12.3 启动 |
-| 端口被占 | `ss -tlnp | grep 3690` | 换端口或停掉旧进程 |
+| 客户端连不上 | `ss -tln \| grep 3690` | 服务没起 → 用 12.2 或 12.3 启动 |
+| 端口被占 | `ss -tlnp \| grep 3690` | 换端口或停掉旧进程 |
 | 能连但认证失败 | 看日志 `svnserve.log` 里的 `ERR ... 170001` | 说明是写操作，正确行为（只读） |
 | 仓库报错 | `svnadmin verify .svn-repo` | 校验完整性，正常会列出每个版本 ``* 已校验版本 N`` |
 

@@ -5,7 +5,7 @@ import { PlusOutlined, SearchOutlined, UserOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ApiError } from "@wscf/shared";
-import type { DeviceBrief, InmateWithDevices } from "@wscf/shared";
+import type { DeviceBrief } from "@wscf/shared";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { emptyLocale } from "../components/EmptyState";
@@ -15,12 +15,15 @@ import { LevelBadge, PersonCell, RiskBadge, UnreadCount } from "../components/ba
 import { useAreas } from "../hooks/useAreas";
 import { getUser } from "../lib/auth";
 import { joinRoom } from "../lib/labels";
-import { deleteInmate, errorMessage, fetchInmates, isForbidden } from "../lib/portal";
+import { fetchCells, fetchInmates } from "../lib/manageApi";
+import type { InmateRecord } from "../lib/manageApi";
+import { deleteInmate, errorMessage, isForbidden } from "../lib/portal";
 import "../styles/crud.css";
+import "../styles/manage.css";
 
 interface EditorState {
   mode: "create" | "edit";
-  inmate: InmateWithDevices | null;
+  inmate: InmateRecord | null;
 }
 
 export function InmateListPage() {
@@ -28,9 +31,11 @@ export function InmateListPage() {
   const { message } = AntdApp.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialAreaId = searchParams.get("area_id") ?? undefined;
+  const initialCellId = searchParams.get("cell_id") ?? undefined;
   const initialKeyword = searchParams.get("q") ?? "";
 
   const [areaId, setAreaId] = useState<string | undefined>(initialAreaId);
+  const [cellId, setCellId] = useState<string | undefined>(initialCellId);
   const [inputValue, setInputValue] = useState(initialKeyword);
   const [keyword, setKeyword] = useState(initialKeyword);
   const [activeInmateId, setActiveInmateId] = useState<string | null>(null);
@@ -41,18 +46,25 @@ export function InmateListPage() {
 
   const areasQuery = useAreas();
 
+  /** 监室下拉：选了监区就只看该监区，未选监区时拉全量（按监室名 + 监区名区分）。 */
+  const cellsQuery = useQuery({
+    queryKey: ["cells", "filter", areaId ?? ""],
+    queryFn: ({ signal }) => fetchCells({ area_id: areaId ?? null }, signal),
+  });
+
   const inmatesQuery = useQuery({
-    queryKey: ["inmates", "list", areaId ?? "", keyword],
-    queryFn: ({ signal }) => fetchInmates({ q: keyword, area_id: areaId }, signal),
+    queryKey: ["inmates", "list", areaId ?? "", cellId ?? "", keyword],
+    queryFn: ({ signal }) => fetchInmates({ q: keyword, area_id: areaId, cell_id: cellId }, signal),
   });
 
   const removeMutation = useMutation({
-    mutationFn: (inmate: InmateWithDevices) => deleteInmate(inmate.inmate_id),
+    mutationFn: (inmate: InmateRecord) => deleteInmate(inmate.inmate_id),
     onSuccess: (_result, inmate) => {
       message.success("已删除罪犯「" + inmate.name + "」");
       void queryClient.invalidateQueries({ queryKey: ["inmates"] });
       void queryClient.invalidateQueries({ queryKey: ["inmate"] });
       void queryClient.invalidateQueries({ queryKey: ["areas"] });
+      void queryClient.invalidateQueries({ queryKey: ["cells"] });
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.code === "E_INMATE_HAS_DEVICE" || error.status === 409)) {
@@ -73,34 +85,51 @@ export function InmateListPage() {
   const highRiskCount = items.filter((inmate) => inmate.risk_level === "high").length;
 
   const areaOptions = (areasQuery.data?.items ?? []).map((area) => ({ value: area.area_id, label: area.name }));
+  const cellOptions = (cellsQuery.data?.items ?? []).map((cell) => ({
+    value: cell.cell_id,
+    label: cell.area_name ? cell.name + " · " + cell.area_name : cell.name,
+  }));
 
-  const syncSearchParams = (nextAreaId: string | undefined, nextKeyword: string) => {
+  const syncSearchParams = (
+    nextAreaId: string | undefined,
+    nextCellId: string | undefined,
+    nextKeyword: string,
+  ) => {
     const params = new URLSearchParams();
     if (nextAreaId) params.set("area_id", nextAreaId);
+    if (nextCellId) params.set("cell_id", nextCellId);
     if (nextKeyword) params.set("q", nextKeyword);
     setSearchParams(params, { replace: true });
   };
 
   const handleAreaChange = (value?: string) => {
     setAreaId(value);
-    syncSearchParams(value, keyword);
+    // 换监区后原监室可能不属于新监区，清空监室过滤。
+    setCellId(undefined);
+    syncSearchParams(value, undefined, keyword);
+  };
+
+  const handleCellChange = (value?: string) => {
+    setCellId(value);
+    syncSearchParams(areaId, value, keyword);
   };
 
   const handleSearch = (value: string) => {
     const next = value.trim();
     setInputValue(next);
     setKeyword(next);
-    syncSearchParams(areaId, next);
+    syncSearchParams(areaId, cellId, next);
   };
 
   const handleReset = () => {
     setAreaId(undefined);
+    setCellId(undefined);
     setInputValue("");
     setKeyword("");
-    syncSearchParams(undefined, "");
+    syncSearchParams(undefined, undefined, "");
   };
 
-  const columns: TableColumnsType<InmateWithDevices> = [
+  const columns: TableColumnsType<InmateRecord> = [
     {
       title: "编号",
       dataIndex: "inmate_no",
@@ -116,9 +145,17 @@ export function InmateListPage() {
     },
     {
       title: "监室",
-      key: "room",
-      width: 130,
-      render: (_, record) => joinRoom(record.room, record.bed),
+      key: "cell",
+      width: 140,
+      render: (_, record) =>
+        record.cell_name ? (
+          <span className="cell-name">
+            {record.cell_name}
+            {record.bed ? <span className="muted"> · {record.bed}</span> : null}
+          </span>
+        ) : (
+          joinRoom(record.room, record.bed)
+        ),
     },
     {
       title: "罪名",
@@ -143,7 +180,7 @@ export function InmateListPage() {
       title: "等级",
       dataIndex: "last_level",
       width: 90,
-      render: (value: InmateWithDevices["last_level"]) => <LevelBadge level={value} compact />,
+      render: (value: InmateRecord["last_level"]) => <LevelBadge level={value} compact />,
     },
     {
       title: "未读",
@@ -191,6 +228,8 @@ export function InmateListPage() {
     },
   ];
 
+  const filtering = Boolean(areaId || cellId || keyword);
+
   return (
     <div className="page-stack">
       <PageHeader
@@ -200,7 +239,7 @@ export function InmateListPage() {
             <span>共 {total} 名罪犯</span>
             <span className={highRiskCount > 0 ? "danger" : ""}>高风险 {highRiskCount} 人</span>
             <span className={unreadTotal > 0 ? "warn-text" : ""}>未读消息 {unreadTotal} 条</span>
-            <span>点击行查看详情 / 绑定设备 / 最近消息与判断</span>
+            <span>支持按监区 / 监室过滤，与 8502 大屏同源数据</span>
             <span className={canWrite ? "muted" : "crud-readonly"}>
               {canWrite ? "演示环境 · 预置演示数据，可读可写" : "当前账号为只读权限，仅可查看"}
             </span>
@@ -235,6 +274,17 @@ export function InmateListPage() {
             loading={areasQuery.isLoading}
             onChange={handleAreaChange}
           />
+          <Select
+            className="filter-select"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={areaId ? "全部监室" : "全部监室（跨监区）"}
+            value={cellId}
+            options={cellOptions}
+            loading={cellsQuery.isLoading}
+            onChange={handleCellChange}
+          />
           <Input
             className="filter-search"
             allowClear
@@ -248,23 +298,28 @@ export function InmateListPage() {
           <Button type="primary" onClick={() => handleSearch(inputValue)}>
             查询
           </Button>
-          {areaId || keyword ? (
+          {filtering ? (
             <Button type="link" onClick={handleReset}>
               清除筛选
             </Button>
           ) : null}
         </div>
+        {cellsQuery.isError ? (
+          <div className="filter-hint">
+            监室列表加载失败（GET /api/cells）：监室过滤暂不可用，监区过滤与 CRUD 不受影响。
+          </div>
+        ) : null}
         {inmatesQuery.isError ? (
           <ErrorAlert error={inmatesQuery.error} onRetry={() => inmatesQuery.refetch()} title="罪犯列表加载失败" />
         ) : null}
-        <Table<InmateWithDevices>
+        <Table<InmateRecord>
           rowKey="inmate_id"
           columns={columns}
           dataSource={items}
           loading={inmatesQuery.isLoading}
           pagination={false}
-          locale={emptyLocale(areaId || keyword ? "没有匹配的罪犯" : "暂无罪犯数据")}
-          scroll={{ x: canWrite ? 1120 : 1000 }}
+          locale={emptyLocale(filtering ? "没有匹配的罪犯" : "暂无罪犯数据")}
+          scroll={{ x: canWrite ? 1160 : 1040 }}
           rowClassName="clickable-row"
           onRow={(record) => ({ onClick: () => setActiveInmateId(record.inmate_id) })}
         />
@@ -284,6 +339,7 @@ export function InmateListPage() {
           void queryClient.invalidateQueries({ queryKey: ["inmates"] });
           void queryClient.invalidateQueries({ queryKey: ["inmate"] });
           void queryClient.invalidateQueries({ queryKey: ["areas"] });
+          void queryClient.invalidateQueries({ queryKey: ["cells"] });
         }}
       />
     </div>

@@ -175,6 +175,7 @@ class AudioTaggingEngine:
         hop_ms: int = 300,
         top_k: int = DEFAULT_TOP_K,
         min_conf: float = 0.35,
+        min_conf_by_category: Optional[Dict[str, float]] = None,
         provider: str = "cpu",
         num_threads: int = 2,
         max_audio_s: float = 4.0,
@@ -186,6 +187,7 @@ class AudioTaggingEngine:
         self.hop_ms = int(hop_ms)
         self.top_k = max(1, int(top_k))
         self.min_conf = float(min_conf)
+        self.min_conf_by_category = dict(min_conf_by_category or {})
         self.provider = str(provider)
         self.num_threads = int(num_threads)
         self.max_audio_s = float(max_audio_s)
@@ -376,6 +378,13 @@ class AudioTaggingEngine:
             return min(self.min_conf, CHINK_MIN_CONF)
         return self.min_conf
 
+    def _category_threshold(self, category: str, label: str) -> float:
+        """按类别门槛（优先于全局）：min_conf_by_category[category] 存在则用它；
+        否则回退 _label_threshold（叮当类取 min(min_conf, 0.30)）。"""
+        if self.min_conf_by_category and category in self.min_conf_by_category:
+            return float(self.min_conf_by_category[category])
+        return self._label_threshold(label)
+
     def _tag_window(self, window: np.ndarray) -> List[_WindowResult]:
         assert self._session is not None
         audio = np.ascontiguousarray(window, dtype=np.float32)
@@ -397,7 +406,7 @@ class AudioTaggingEngine:
             if idx >= probs.size:
                 continue
             conf = float(probs[idx])
-            if conf < self._label_threshold(name):
+            if conf < self._category_threshold(category, name):
                 continue
             results.append(_WindowResult(category=category, conf=conf, offset_ms=0, label=name))
         return results
@@ -467,7 +476,7 @@ class AudioTaggingEngine:
         hits = [
             AedHit(event=cat, conf=round(float(res.conf), 3), offset_ms=int(res.offset_ms))
             for cat, res in best.items()
-            if float(res.conf) >= self._label_threshold(res.label)
+            if float(res.conf) >= self._category_threshold(res.category, res.label)
         ]
         hits.sort(key=lambda hit: (-hit.conf, list(CATEGORY_MAP).index(hit.event)))
         if hits:
@@ -491,6 +500,7 @@ class AudioTaggingEngine:
             "model_sample_rate": MODEL_SAMPLE_RATE,
             "top_k": self.top_k,
             "min_conf": self.min_conf,
+            "min_conf_by_category": dict(self.min_conf_by_category),
             "chink_min_conf": CHINK_MIN_CONF,
             "categories": {cat: CATEGORY_LABELS_ZH[cat] for cat in CATEGORY_MAP},
         }

@@ -1,0 +1,114 @@
+#!/bin/sh
+# wscf —— WSCF 六服务开关（6 条命令）
+#
+#   wscf status              查看六个服务状态
+#   wscf start  <service>    启动一个服务
+#   wscf stop   <service>    停止一个服务
+#   wscf restart <service>   重启一个服务
+#   wscf start all           按依赖顺序全部启动
+#   wscf stop  all           按反序全部停止（ingest/grading 保持）
+#
+# service: llm | asr | emotion | vector | kws | aed
+# 环境变量：WSCF_CENTER（默认 192.168.1.142）、WSCF_EDGE（默认 192.168.1.156）
+set -u
+
+CENTER="${WSCF_CENTER:-192.168.1.142}"
+EDGE="${WSCF_EDGE:-192.168.1.156}"
+
+color() {
+  if [ -t 1 ]; then printf "\033[%sm%s\033[0m" "$1" "$2"; else printf "%s" "$2"; fi
+}
+
+unit_of() {
+  case "$1" in
+    llm) echo vllm.service ;;
+    asr) echo wscf-svc-asr.service ;;
+    emotion) echo wscf-svc-emotion.service ;;
+    vector) echo wscf-svc-vector.service ;;
+    kws) echo wscf-svc-kws.service ;;
+    aed) echo wscf-svc-aed.service ;;
+    *) return 1 ;;
+  esac
+}
+
+host_of() {
+  case "$1" in
+    llm|asr|emotion|vector) echo "$CENTER" ;;
+    kws|aed) echo "$EDGE" ;;
+  esac
+}
+
+is_local() {
+  if ip -4 -o addr show 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep -qx "$1"; then
+    return 0
+  fi
+  [ "$1" = "127.0.0.1" ] || [ "$1" = "localhost" ] && return 0
+  return 1
+}
+
+run_ctl() {
+  action="$1"; svc="$2"
+  unit=$(unit_of "$svc") || { echo "未知服务: $svc（可选: llm asr emotion vector kws aed）" >&2; return 2; }
+  host=$(host_of "$svc")
+  if is_local "$host"; then
+    if [ "$(id -u)" = "0" ]; then systemctl "$action" "$unit"; else sudo -n systemctl "$action" "$unit"; fi
+  else
+    ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "sudo -n systemctl $action $unit"
+  fi
+}
+
+state_of() {
+  unit=$(unit_of "$1") || return 1
+  host=$(host_of "$1")
+  if is_local "$host"; then
+    systemctl show "$unit" -p ActiveState --value 2>/dev/null
+  else
+    ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "systemctl show $unit -p ActiveState --value" 2>/dev/null
+  fi
+}
+
+cmd_status() {
+  echo "service    host             state"
+  echo "---------  ---------------  ----------"
+  for s in llm asr emotion vector kws aed; do
+    st=$(state_of "$s")
+    [ -z "$st" ] && st="unknown"
+    case "$st" in
+      active) disp=$(color 32 "running") ;;
+      inactive) disp=$(color 33 "stopped") ;;
+      failed) disp=$(color 31 "failed") ;;
+      *) disp=$(color 90 "$st") ;;
+    esac
+    printf "%-9s  %-15s  %s\n" "$s" "$(host_of "$s")" "$disp"
+  done
+}
+
+cmd_start() {
+  if [ "$1" = "all" ]; then
+    for s in llm asr emotion vector kws aed; do
+      echo "start $s ..."; run_ctl start "$s" || exit 1
+    done
+  else
+    run_ctl start "$1"
+  fi
+}
+
+cmd_stop() {
+  if [ "$1" = "all" ]; then
+    for s in aed kws vector emotion asr llm; do
+      echo "stop $s ..."; run_ctl stop "$s" || exit 1
+    done
+  else
+    run_ctl stop "$1"
+  fi
+}
+
+cmd_restart() { run_ctl restart "$1"; }
+
+case "${1:-help}" in
+  status) cmd_status ;;
+  start) [ $# -ge 2 ] || { echo "用法: wscf start <service|all>" >&2; exit 2; }; cmd_start "$2" ;;
+  stop) [ $# -ge 2 ] || { echo "用法: wscf stop <service|all>" >&2; exit 2; }; cmd_stop "$2" ;;
+  restart) [ $# -ge 2 ] || { echo "用法: wscf restart <service>" >&2; exit 2; }; cmd_restart "$2" ;;
+  help|-h|--help|*) sed -n '2,15p' "$0"; exit 0 ;;
+esac

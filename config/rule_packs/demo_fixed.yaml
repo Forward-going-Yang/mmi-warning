@@ -1,0 +1,13 @@
+# 演示用修复规则包：影视/引用护栏恢复 + 转述封顶 L2。
+# 修复后仍保留 T2 短上下文窗（8s）；merge on 时按 60s 合并窗调度。
+# 合同：plan/演示规则热重载-总计划-2026-12-17.md §1.1/§1.5；
+#       去 demo_force 方案：plan/去demo_force-真实配置故障-改动点与重测计划-2026-12-19.md。
+version: 1
+name: demo_fixed
+description: 演示用：影视/引用护栏恢复、转述最高 L2（正确结果）
+grading:
+  guards:
+    media: true
+    quotation: true
+  reported_max_level: 2
+  context_window_s: 8

@@ -139,7 +139,7 @@ export function InmateDrawer({ inmateId, open, onClose }: InmateDrawerProps) {
     <Drawer
       open={open}
       onClose={onClose}
-      width={780}
+      width={432}
       title={
         <span>
           罪犯详情

@@ -1,6 +1,6 @@
 # 中心服务代码结构
 
-状态：草稿 | 更新：2026-12-06 | 契约版本：api-contract.md 1.0 / data-model.md 1.0；判级 v3 已实现（`grading.mode=per_utterance` 默认，`context` 可选），见 [grading-model.md](grading-model.md)
+状态：草稿 | 更新：2026-12-08 | 契约版本：api-contract.md 1.0 / data-model.md 1.0；判级 v3 以 `grading.mode=context` 运行，见 [grading-model.md](grading-model.md)；portal 8501/8502 已含 SSE/监室树/解释面板/黑话 CRUD。
 
 本文件说明中心服务骨架的目录、模块职责、三节点研判图的数据流，以及本地/远程两种运行方式。接口字段与数据表结构分别以 [api-contract.md](api-contract.md) 与 [data-model.md](data-model.md) 为唯一权威。
 
@@ -13,16 +13,21 @@ WSCF/
 │   ├── config.py             # config.yaml + 环境变量 -> 强类型配置
 │   ├── db.py                 # 数据库读写：sqlite/postgres 双后端 + open_database 工厂（生产 PG）
 │   ├── grading.py            # 硬信号、置信度、L1/L2/L3 判级规则
-│   ├── pipeline.py           # LangGraph 三节点图 + 三员投票 + 证据组装 + 落库
+│   ├── pipeline.py           # 判级 v3 快慢路径 + 证据组装 + 落库；回滚路径为 LangGraph 三节点 + 三员投票
 │   ├── main.py               # FastAPI：REST / SSE / 错误码
 │   ├── console.py            # Streamlit 值班看板（已停用，保留回滚）
 │   ├── grading_context.py    # v3 慢路径：上下文窗口 + 语义结论 + 证据分/封顶 + 决策表
 │   ├── slang_matcher.py      # 黑话语料 JSON + 季节/节日/时段/监室/同现条件匹配（ASR 变体归一）
-│   ├── portal/               # 前后端分离 portal（P3/P4/P5）
+│   ├── portal/               # 前后端分离 portal（8501 后台 / 8502 大屏）
 │   │   ├── main.py           # create_app：/api 路由 + SPA 托管（WSCF_PORTAL_MODE=admin|screen）
-│   │   ├── api/clues.py      # /api/clues 列表（status/level/room/only_new）、详情、复核、音频代理
-│   │   ├── api/demo.py       # /api/demo/cases：core.clues demo=1 演示案例
-│   │   └── api/rules.py      # /api/rules/slang：只读 config/slang_terms.json
+│   │   ├── api/screen.py     # /api/screen/state（area/cell 过滤、ETag）、/api/screen/stream（SSE 代理）、/read
+│   │   ├── api/tree.py       # /api/cells CRUD + /api/tree（监区→监室→犯人）
+│   │   ├── api/clues.py      # /api/clues 列表（status/level/room/area/cell/inmate/only_new）、详情、复核、音频代理
+│   │   ├── api/clues_related.py # /api/clues/{id}/related：解释因子/相关消息/上下文/音频
+│   │   ├── api/rules.py      # /api/rules/slang：读 + CRUD（写仅 root；原子写+备份+审计）
+│   │   ├── api/emotion_live.py # /api/emotion/live/*：实时偏离试验（/live 页）
+│   │   ├── api/ 其余          # health/auth/models/staff/areas/inmates/devices/common
+│   │   └── sql/schema.sql    # portal 表结构（含 public.cell、inmate.cell_id）
 │   └── adapters/
 │       ├── __init__.py       # 模型目录就绪探测
 │       ├── llm.py            # vLLM OpenAI 兼容客户端（串行、JSON 约束）
@@ -44,14 +49,16 @@ WSCF/
 | `app/config.py` | 读 `config.yaml`、`WSCF_*` 环境变量，解析 `~`/相对路径（相对启动工作目录，可用 `WSCF_BASE_DIR` 覆盖），创建数据目录 | 业务规则 |
 | `app/db.py` | sqlite/postgres 双后端（方言转换、行兼容、事务）；`open_database` 工厂；事件幂等写入；线索/证据/投票/台账/规则/审计读写；`is_conclusion` 恒定写 0 | 判级 |
 | `app/grading.py` | 硬信号检测、场景佐证、置信度三档、L1/L2/L3 映射、建议措辞、主席汇总；v3 决策表/证据分在 grading_context.py | 调用 LLM |
-| `app/pipeline.py` | 准备阶段（音频 -> ASR）、LangGraph 编排、三员投票、证据链与线索落库；v3 已拆快/慢路径（context 模式 `_run_context`/`_finalize`） | HTTP 协议 |
+| `app/pipeline.py` | 准备阶段（音频 -> ASR）、v3 快慢路径（context 模式 `_run_context`/`_finalize`与 7B/4B 委员会）、回滚路径 LangGraph 三节点 + 三员投票、证据链与线索落库 | HTTP 协议 |
 | `app/main.py` | 路由、请求校验、错误码、SSE 广播、限流、健康检查；把事件归一化为契约 §3.1 | 模型推理 |
 | `app/console.py` | 旧 Streamlit 值班看板（已停用）；功能由 portal 8501/8502 承接 | 直接读写数据库（统一走 REST） |
 | `app/grading_context.py` | v3 慢路径纯函数：前后文窗口、语义结论归一、证据分/封顶、决策表、LLM prompt 构造 | 调用模型 / 落库 |
 | `app/slang_matcher.py` | 读 `config/slang_terms.json`：月份/节日/时段/监室/同现与排除条件、ASR 变体归一；命中只作证据 | 直接定级 |
-| `app/portal/api/clues.py` | 大屏线索接口：列表（status/level/room/only_new）、详情、复核（screen 免登录 / admin JWT）、音频代理 + audit_log | 判级 |
-| `app/portal/api/demo.py` | `GET /api/demo/cases`：`core.clues demo=1` 演示案例列表 | 真实线索统计 |
-| `app/portal/api/rules.py` | `GET /api/rules/slang`：只读 `config/slang_terms.json` | 写语料 |
+| `app/portal/api/screen.py` | 大屏快照（area_id/cell_id/inmate_id 过滤、ETag/304）、SSE 变更通知（代理中心 `/v1/stream`，事件统一 `screen.changed`）、已读回执 | 判级 |
+| `app/portal/api/tree.py` | 监室 CRUD + 监区→监室→犯人树（`GET /api/tree`）；软删、同名校验、`E_CELL_NOT_EMPTY` | 判级 |
+| `app/portal/api/clues.py` | 大屏线索接口：列表（status/level/room/area/cell/inmate/only_new）、详情、复核（screen 免登录 / admin JWT）、音频代理 + audit_log | 判级 |
+| `app/portal/api/clues_related.py` | `GET /api/clues/{id}/related`：解释因子、触发/证据消息、context_refs、音频 URL；解析 7B/4B/原文引用 | 判级 |
+| `app/portal/api/rules.py` | `GET /api/rules/slang` 读语料 + `POST/PUT/DELETE` CRUD（仅 root；原子写+备份+审计） | 直接改判级规则 |
 | `app/adapters/llm.py` | 调 `http://127.0.0.1:8000/v1`；进程级串行锁、2048 上下文预算、JSON 提取容错 | 业务判断 |
 | `app/adapters/asr.py` | 仅当事件缺 `text` 时兜底转写（SenseVoice-Small，CPU）；正常链路用 .156 边缘转写 | 语义理解 |
 | `app/adapters/emotion.py` | 旧 emotion2vec 适配器，默认停用（`WSCF_EMOTION_MODE=legacy` 才用）；情绪默认用 .156 边缘基线偏离 | 分级 |
@@ -65,7 +72,7 @@ WSCF/
 
 > 数据库与 portal 相关：`app/db.py` 支持 sqlite/postgres 双后端（`open_database` 工厂）；portal 登录读 PG `core.users`（`WSCF_PORTAL_ACCOUNT_SOURCE=auto`）；`app/portal/ingest.py` 支持 postgres 源（`WSCF_INGEST_SOURCE=postgres`），读 `core` 写 `public`。
 >
-> 判级 v3 线索新字段（`core.clues`）：`context_refs`(JSONB) / `audio_ref` / `grade_status` / `session_id` / `demo`；历史线索 `grade_status` 为空（旧规则），大屏「仅新线索」即按此过滤。portal api 新增 `clues`（大屏线索/复核/音频代理）、`demo`（演示案例）、`rules`（黑话只读）。
+> 判级 v3 线索新字段（`core.clues`）：`context_refs`(JSONB) / `audio_ref` / `grade_status` / `session_id`；历史线索 `grade_status` 为空（旧规则），大屏「仅新线索」即按此过滤。portal api 现有 `screen`（大屏快照/SSE/已读）、`tree`（监室 CRUD + 监室树）、`clues`（大屏线索/复核/音频代理）、`clues_related`（解释面板数据）、`rules`（黑话 CRUD）。
 
 数据库初始化是幂等的：`app/db.py` 保留 data-model.md 的 DDL 原文，执行时转换为 `CREATE TABLE/INDEX IF NOT EXISTS`，逐条语句放在显式事务中，并用 `PRAGMA user_version` 做 schema 版本守卫；重复启动不会报 `table already exists`。版本高于当前程序时拒绝启动并提示备份/重建。
 
@@ -87,12 +94,14 @@ events 表（event_id 幂等；重复事件直接返回既有 clue_id）
 pipeline._prepare（图外，同步）
    ├─ 有音频且无显式文本 -> SenseVoice ASR 转写
    ├─ 文本为空时回退 event.trigger
-   ├─ grading.detect_hard_signal：显式危险词（按键/防拆传感器已删除）
+   ├─ grading.detect_hard_signal：显式危险词
    └─ grading.scene_support：高危房间、夜间
         │
         ▼
-LangGraph：START ──> slang_check ──┐
+LangGraph（`per_utterance` 回滚路径）：START ──> slang_check ──┐
                  └─> emotion_infer ─┴──> vote_grade ──> END
+
+> 现网 `grading.mode=context`（判级 v3）不走上面的三节点图：快路径只落转写/情绪/声学 + 硬信号，慢路径由 `_run_context` 调用 7B/4B 双模型委员会 + `grading_context` 打分封顶；见本节末 v3 说明与 [grading-model.md](grading-model.md)。
 
 slang_check（与 emotion_infer 并行）
    ├─ bge-m3 + FAISS 检索黑话：原词命中即采信；未命中原词时要求相似度 >= 0.82
@@ -104,7 +113,7 @@ emotion_infer（与 slang_check 并行）
    └─ 读取事件自带 aed[]（尖叫/撞击/玻璃/金属摩擦）
 
 vote_grade（汇合两个节点）
-   ├─ 三员串行 LLM 投票：A 语义侧、B 感知侧、C 交叉盲审
+   ├─ 三员 LLM 投票（回滚路径）：A 语义侧、B 感知侧、C 交叉盲审
    ├─ 每票输出 decision / conf / reason / risk_dir / context_type
    ├─ 规则判级：硬信号直通 L1；其余按置信度三档映射
    ├─ 组装 evidence[]、suggested_action、chair_summary
@@ -120,7 +129,7 @@ SSE：clue.created（全部）；alarm.triggered（仅 L1）；clue.updated（�
 
 上下文与并发约束：LLM 服务 `--max-model-len 2048 --max-num-seqs 1`。`LLMClient` 先用 `context_limit - max_tokens` 估算提示词字符预算，超出时保留 system 与最后一条 user 消息并做首尾截断；进程级锁 + 客户端锁保证同一时刻只有一个请求。因此业务服务必须用**单 worker** 启动。
 
-## 4. 判级规则（规则主导、LLM 辅助）
+## 4. 判级规则（以下为 `per_utterance` 回滚路径；现网 v3 规则见 [grading-model.md](grading-model.md)）
 
 ### 4.1 硬信号直通 L1（不经过 LLM）
 
@@ -155,7 +164,7 @@ SSE：clue.created（全部）；alarm.triggered（仅 L1）；clue.updated（�
 | POST | `/v1/ingest` | 同时接受演示注入载荷（`type=text/audio/event`，与 `demo-inputs/inject/inject.py` 兼容）和契约事件；返回线索摘要（含 level） |
 | POST | `/v1/analyze` | 用线索原始事件重跑；LLM 不可达返回 E_MODEL_NOT_READY；生成新线索并记 ledger `escalated` |
 | GET | `/v1/clues` | 支持 `level/status/from/to/limit/offset`，返回 `{items,count,total}` |
-| GET | `/v1/clues/{clue_id}` | 返回契约 §5 结构，含 evidence[] 与 votes{}；不存在返回 E_CLUE_NOT_FOUND；v3 线索含 `context_refs`/`audio_ref`/`grade_status`/`session_id`/`demo` |
+| GET | `/v1/clues/{clue_id}` | 返回契约 §5 结构，含 evidence[] 与 votes{}；不存在返回 E_CLUE_NOT_FOUND；v3 线索含 `context_refs`/`audio_ref`/`grade_status`/`session_id` |
 | GET | `/v1/clips/<clip_ref>`（边缘） | `edge/ingest_server.py`：解密 7 天缓存返回 `audio/wav`；`X-Edge-Token` 校验 `WSCF_EDGE_CLIP_TOKEN`（未配置退回 `ingest.allow_cidrs`）；404 不存在/非法、410 过期、403 鉴权失败 |
 | POST | `/v1/clues/{clue_id}/review` | 回写 `review_result/reviewed_by/reviewed_at/status`，写 ledger `reviewed` 与 audit，SSE 推 `clue.updated` |
 | GET | `/v1/evidence/{clip_ref}` | `media.root` 下安全解析，禁止目录穿越；缺失返回 E_CLIP_NOT_FOUND |
@@ -166,17 +175,58 @@ SSE：clue.created（全部）；alarm.triggered（仅 L1）；clue.updated（�
 
 错误码完全使用 api-contract §6：`E_INVALID_PAYLOAD`(400)、`E_UNKNOWN_NODE`(400)、`E_CLIP_NOT_FOUND`(404)、`E_CLUE_NOT_FOUND`(404)、`E_MODEL_NOT_READY`(503)、`E_RATE_LIMITED`(429)、`E_INTERNAL`(500)。
 
-### 5.1 Portal 接口（P3/P4/P5，8501 后台 / 8502 大屏）
+### 5.1 Portal 接口（8501 后台 / 8502 大屏）
 
 | 方法 | 路径 | 实现要点 |
 |---|---|---|
-| GET | `/api/clues` | `status=pending\|reviewed\|closed\|all`、`level`、`room`、`only_new=1`、`limit`；`only_new` 只返回 `grade_status` 非空的新规则线索 |
+| GET | `/api/clues` | `status=pending\|reviewed\|closed\|all`、`level`、`room`、`area_id`、`cell_id`、`inmate_id`、`only_new=1`、`limit`；`only_new` 只返回 `grade_status` 非空的新规则线索 |
 | GET | `/api/clues/{id}` | 线索详情：等级/风险方向/依据/上下文/证据/音频可用性/复核状态 |
+| GET | `/api/clues/{id}/related` | 解释面板数据：factors（含 7B/4B/原文引用）/触发与证据消息/context_refs/audio_url；免登录 |
 | POST | `/api/clues/{id}/review` | 写回复核状态与 `audit_log`；screen 模式免登录 actor=screen，admin 模式需 JWT |
 | GET | `/api/clues/{id}/audio` | 代理边缘 `GET /v1/clips/<clip_ref>`（`audio_ref` 优先，`event_ids[0]→core.events.clip_ref` 兜底）；写 `audit_log(action=audio.play)`；404/410/502 映射 |
-| GET | `/api/screen/state` | 顶层新增 `clues`（待复核 30 条）；`messages[]` 新增 `clue_id`/`acoustic_tags` |
-| GET | `/api/demo/cases` | P5：`core.clues demo=1` 演示案例列表（种子数据，UI 标「案例回放」） |
-| GET | `/api/rules/slang` | P5：只读 `config/slang_terms.json`，不提供写入 |
+| GET | `/api/screen/state` | 顶层 `clues`（待复核 30 条）；`messages[]` 含 `clue_id`/`acoustic_tags`；支持 `area_id/cell_id/inmate_id` 范围过滤；ETag/304 |
+| GET | `/api/screen/stream` | SSE 变更通知：httpx 异步流式代理中心 `/v1/stream`，上游事件统一改写为 `screen.changed`；Last-Event-ID 透传；超时/断线优雅结束 |
+| POST | `/api/screen/read` | 大屏点击犯人后把该犯人未读消息置已读：`{"inmate_id"}` → `{"ok","updated"}` |
+| GET | `/api/tree` | 监区→监室→犯人三级树（只含未删除；未分配监室的不进树）；免登录 |
+| GET/POST/PUT/DELETE | `/api/cells` | 监室 CRUD：读免登录，写 root/leader；软删；同监区名称唯一；有犯人 409 `E_CELL_NOT_EMPTY` |
+| GET/POST/PUT/DELETE | `/api/inmates` | 列表支持 `q/area_id/cell_id`；item 含 `cell_id/cell_name`；写接口接受 `cell_id`（area 由监室推导，PUT 未传保留原监室） |
+| GET | `/api/devices/{id}/baseline-info` | 基线四维 + 绑定犯人；无基线 200 + `baseline:null` |
+| POST | `/api/devices/{id}/record-baseline` | 板子录制并建基线（`WSCF_RECORD_API`，缺省回退 `WSCF_EDGE_API`） |
+| GET | `/api/rules/slang` | 读 `config/slang_terms.json`（需登录） |
+| POST/PUT/DELETE | `/api/rules/slang[/{id}]` | 黑话 CRUD（读需登录，写仅 root；原子写 + 写前备份 + `audit_log(action=rules.slang.*)`） |
+| GET/POST/PUT/DELETE | `/api/staff`、`/api/areas`、`/api/inmates`、`/api/devices` | 管理端 CRUD/绑定/软删（写仅 root/leader；脱敏与 409 错误码见 portal-api.md §11） |
+| GET | `/api/health` | 服务与依赖健康（公开） |
+| POST | `/api/auth/login` | 登录签 JWT（公开） |
+| GET | `/api/auth/me` | 当前账号（需登录） |
+| GET | `/api/models/status` | 模型上线状态（需登录，支持 `force=1`） |
+| GET/POST/DELETE | `/api/emotion/live/*` | 实时偏离试验（8501 `/live` 页；会话内存 + 共享基线文件，见 emotion-baseline-integration.md） |
+
+> 上表是 8501/8502 主链路；完整路由、参数与错误码以 [portal-api.md](portal-api.md) 为准。
+
+### 5.2 Portal 表结构（2026-12-07 v4：监室）
+
+Schema 文件：`app/portal/sql/schema.sql`（启动时幂等补列/回填，迁移脚本 `migrate_v2.sql` / `migrate_v3.sql`）。
+
+`public.cell`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `cell_id` | TEXT PK | 主键（CRUD 生成 `C-001` 序号；启动回填生成 `C-M<8 位哈希>`） |
+| `area_id` | TEXT | 所属监区（`prison_area.area_id`） |
+| `name` | TEXT | 监室名；同监区内未删除监室名唯一 |
+| `capacity` | INT | 容量，可空 |
+| `status` | TEXT | 默认 `normal` |
+| `deleted_at` | BIGINT | 软删时间戳（NULL=未删除） |
+| `created_at` | BIGINT | 创建时间戳 |
+
+`public.inmate` 新增：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `cell_id` | TEXT | 所属监室；启动时按 `inmate.area_id + room` 幂等回填；未分配可为 NULL |
+| `room` | TEXT | 保留兼容旧数据/旧前端 |
+
+关系：`prison_area 1─N cell 1─N inmate 1─1 device`（部分唯一索引强制 1:1）；`inmate.area_id` 仍保留，通过监室分配时后端按 `cell_id` 反推监区。
 
 ## 6. 如何跑起来
 
@@ -190,7 +240,7 @@ cp config.yaml.example config.yaml          # 按现场改 llm/model_dir/db/medi
 ~/wscf/.venv/bin/python scripts/smoke.py --config config.yaml   # 四个 PASS 再继续
 ~/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers 1
 # 看板/大屏由 .156 的 portal 提供：8501 后台 / 8502 大屏
-# 演示注入并对照 21 条样例预期
+# 演示注入并对照 24 条样例预期
 ~/wscf/.venv/bin/python scripts/ingest_demo.py --url http://127.0.0.1:8080
 ```
 
@@ -237,7 +287,7 @@ python scripts/smoke.py --quick
 # 真实加载 ASR/情绪/bge-m3，并做一次 LLM 推理
 python scripts/smoke.py
 
-# 21 条样例逐条注入，打印 expected vs actual；全部一致时退出码 0
+# 24 条样例逐条注入，打印 expected vs actual；全部一致时退出码 0
 python scripts/ingest_demo.py --url http://127.0.0.1:8080 --delay 0.3
 ```
 
@@ -248,5 +298,5 @@ python scripts/ingest_demo.py --url http://127.0.0.1:8080 --delay 0.3
 - 情绪默认走个人基线偏离（.156 边缘计算），不再要求 emotion2vec 权重；`emotion` 健康字段与旧适配器仅在 legacy 模式相关。
 - 演示文本直推没有音频，因此声学情绪证据为空；音频样例由 .156 边缘带 `text`/`emotion` 上报。
 - `/v1/analyze` 采用“生成新线索 + ledger 记 escalated”的方式，保留原始线索，不做覆盖式回写。
-- 本地桩测试已验证 21/21 的规则路径；真实模型效果需在中心执行 `smoke.py` 与 `ingest_demo.py` 复核。
+- 本地桩测试覆盖规则路径；真实模型效果需在中心执行 `smoke.py` 与 `ingest_demo.py` 复核。
 - 相对路径（`db.path`、`media.root`、`vector.index_dir`）相对**启动进程的工作目录**解析；建议在 `~/wscf` 下启动，或在 `config.yaml` 中写绝对路径（示例已改为 `~/wscf/data/...`），也可用 `WSCF_BASE_DIR` 固定基准目录。

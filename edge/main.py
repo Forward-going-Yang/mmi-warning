@@ -12,6 +12,9 @@ CLI：
   两者都命中时按 keyword 上报并同时携带 kws[] 与 aed[]；
 - 无任何识别命中的片段只做加密留档，不上报（事件枚举无 energy，避免无证据事件
   污染中心）；事件 type 只取 api-contract 枚举；
+- 声学通道特征（P1-13）：对每个整句估计「电话窄带/手机音质/对讲回声」，命中时把
+  tag phone_call 写入事件 meta.acoustic_channel；检测失败/静音/关闭时不写该字段，
+  判级侧按纯内容判断（不报错、不阻断）；
 - 不调用 LLM、不做语义判断、不访问 center_url 以外地址。
 """
 from __future__ import annotations
@@ -31,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import __version__
+from . import acoustic_channel
 from .aed import CATEGORY_LABELS_ZH, WINDOW_MS, AedModelError, AudioTaggingEngine
 from .cache import Cache, CacheError, CacheKeyError
 from .capture import AudioSourceError, make_source
@@ -38,6 +42,12 @@ from .config import EdgeConfig, SAMPLE_RATE, load_config
 from .kws import KeywordSpotterEngine, KwsModelError
 from .asr import AsrEngine
 from .emotion import EmotionEngine
+from .message_writer import (
+    STATUS_DUPLICATE,
+    STATUS_WRITTEN,
+    MessageWriter,
+    build_message_writer,
+)
 from .reporter import Reporter, build_event, make_event_id
 from .trigger import EnergyTrigger, Segment
 
@@ -161,6 +171,9 @@ class EdgeService:
         self._workers_started = False
         self._workers_alive = 0
         self._last_drop_warn = 0.0
+        # 边缘直写实时消息（默认关闭）：整句识别完成、NodeEvent 构造后写中心 PG，
+        # 中心只判级。关闭/缺 DSN/缺 psycopg 时是 no-op，不影响识别与上报。
+        self.message_writer: MessageWriter = build_message_writer(cfg)
 
     # ---------- 主循环 ----------
 
@@ -169,8 +182,11 @@ class EdgeService:
         if str(self.cfg.audio.source) == "none":
             # 演示/纯节点模式：不做本地回放或采集，节点音频由 wscf-edge-ingest 独立服务接收
             logger.info("audio.source=none：本地采集已禁用，等待节点 HTTP 上传（ingest 服务）")
-            while not stop_event.is_set():
-                time.sleep(0.5)
+            try:
+                while not stop_event.is_set():
+                    time.sleep(0.5)
+            finally:
+                self.close()
             return dict(self.counters)
         source = make_source(
             self.cfg.audio,
@@ -240,6 +256,8 @@ class EdgeService:
                     self.reporter.flush_outbox()
                 except Exception as exc:
                     logger.warning("退出前补发离线事件失败: %s", exc)
+            # 最后关闭边缘直写消息连接（推理线程已停止，不会再有写入）
+            self.close()
         logger.info(
             "处理结束：blocks=%d segments=%d events=%d reported=%d failed=%d "
             "skipped_no_evidence=%d clips_cached=%d outbox=%d "
@@ -524,6 +542,34 @@ class EdgeService:
             meta["aed_offsets"] = [
                 {"event": hit.event, "offset_ms": int(hit.offset_ms)} for hit in aed_hits
             ]
+        # P1-13 声学通道特征：窄带/手机音质/对讲回声 -> acoustic tag phone_call。
+        # 只是判级侧的「场景强提示」，不参与定罪；任何异常都不允许影响识别/上报。
+        try:
+            aed_cfg = getattr(self.cfg, "aed", None)
+            channel_cfg = getattr(self.cfg, "acoustic_channel", None)
+            channel_hint = acoustic_channel.detect_phone_channel(
+                segment.samples,
+                SAMPLE_RATE,
+                speech_prob=(
+                    float(getattr(self.aed, "last_speech_prob", 0.0) or 0.0)
+                    if aed_cfg is not None and bool(getattr(aed_cfg, "enabled", False))
+                    else None
+                ),
+                enabled=bool(getattr(channel_cfg, "enabled", True)),
+                min_confidence=float(getattr(channel_cfg, "min_confidence", 0.55)),
+            )
+            channel_payload = acoustic_channel.public_hint(channel_hint)
+            if channel_payload:
+                meta["acoustic_channel"] = channel_payload
+                logger.debug(
+                    "声学通道：tag=%s conf=%.2f narrowband=%.2f echo=%.2f",
+                    channel_payload.get("tag"),
+                    float(channel_payload.get("confidence") or 0.0),
+                    float((channel_payload.get("evidence") or {}).get("narrowband") or 0.0),
+                    float((channel_payload.get("evidence") or {}).get("intercom_echo") or 0.0),
+                )
+        except Exception:  # noqa: BLE001 - 通道特征失败绝不能影响识别/上报
+            logger.debug("声学通道特征失败（忽略，不影响识别/上报）", exc_info=True)
         event = build_event(
             event_id=event_id,
             ts=segment.trigger_ms,
@@ -553,6 +599,20 @@ class EdgeService:
             )
             return
         self.counters["events"] += 1
+        # 整句识别完成、NodeEvent 已构造：先落本地库（public.message/core.transcripts），
+        # 再上报中心；写库失败只记日志，绝不影响上报与识别。
+        write_status = "error"
+        try:
+            write_status = self.message_writer.write_event(event)
+        except Exception:  # MessageWriter 内部已兜底，这里再防配置/未来实现异常
+            logger.exception("边缘直写消息异常（不影响上报）event_id=%s", event_id)
+        # 把"边缘是否真的写成"随事件带给中心：written/duplicate=true，其余
+        # （skipped/disabled/error/no text）为 false；中心在 false 时兜底写 transcripts。
+        # 该键始终存在（含默认关闭时 writer 返回 disabled 的情况）；旧中心忽略它，
+        # 新中心在"开关=true + 缺键"时按已写处理，兼容未升级的边缘。
+        meta_payload = event.get("meta")
+        if isinstance(meta_payload, dict):
+            meta_payload["message_written"] = write_status in (STATUS_WRITTEN, STATUS_DUPLICATE)
         logger.info(
             "事件：%s type=%s trigger=%s score=%.2f kws=%d aed=%d clip=%s",
             event_id,
@@ -575,6 +635,16 @@ class EdgeService:
         logger.debug("事件附件模式：%s", meta_for_log)
         if self.reporter.send(event):
             self.counters["reported"] += 1
+
+    def close(self) -> None:
+        """退出前收尾：关闭边缘直写消息的数据库连接（幂等，未启用时 no-op）。"""
+        writer = getattr(self, "message_writer", None)
+        if writer is None:
+            return
+        try:
+            writer.close()
+        except Exception as exc:  # 收尾失败不能阻止进程退出
+            logger.debug("关闭边缘直写消息失败（忽略）: %s", exc)
 
     def _fallback_clip_ref(self, ts_ms: int) -> str:
         """缓存写失败时的契约占位 clip_ref（事件仍可上报，meta.clip_cached=false）。"""
@@ -836,6 +906,7 @@ def _build_aed(cfg: EdgeConfig) -> AudioTaggingEngine:
         hop_ms=cfg.aed.hop_ms,
         top_k=cfg.aed.top_k,
         min_conf=cfg.aed.min_conf,
+        min_conf_by_category=cfg.aed.min_conf_by_category,
         provider=cfg.aed.provider,
         num_threads=cfg.aed.num_threads,
         max_audio_s=cfg.aed.max_audio_s,
@@ -1029,6 +1100,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     except KeyboardInterrupt:
         logger.info("收到 KeyboardInterrupt，退出")
         counters = service.counters
+    finally:
+        service.close()
     logger.info("统计: %s", counters)
     return 0
 

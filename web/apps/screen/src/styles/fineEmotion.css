@@ -1,0 +1,33 @@
+/* ---------- 情绪细标签（单标签，无分数/置信度） ---------- */
+.fine-emo-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+  letter-spacing: 0.2px;
+}
+.fine-emo-tag--xs { font-size: 10px; padding: 3px 7px; }
+.fine-emo-tag--sm { font-size: 11px; padding: 4px 9px; }
+.fine-emo-tag--md { font-size: 14px; padding: 7px 13px; }
+.fine-emo-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.v2-review-fine-emotion { display: flex; align-items: center; gap: 10px; padding: 4px 0 2px; }
+
+/* 黑话注释：仅注释 0 分，不参与判级 */
+.v2-msg-slang-disclaimer {
+  color: #8ea0b8;
+  font-size: 10px;
+  margin-right: 8px;
+  white-space: nowrap;
+  opacity: 0.95;
+}

@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Query, Request
@@ -35,6 +36,21 @@ DEFAULT_MODELS: List[Dict[str, Any]] = [
 
 DEFAULT_ORDER = {item["code"]: index for index, item in enumerate(DEFAULT_MODELS)}
 
+# 组 -> 卡片集合（F-001 契约 §4）：组状态仅供页面展示，启停结果仍以真实探测为准。
+GROUP_DEFS: List[Dict[str, Any]] = [
+    {"id": "m7b", "label": "大模型 7B", "cards": ["llm"]},
+    {"id": "mcpu", "label": "中心 CPU 三件套", "cards": ["asr", "emotion", "vector"]},
+    {"id": "medge", "label": "边缘识别", "cards": ["kws", "aed"]},
+]
+
+_STATE_TEXT = {
+    "online": "在线",
+    "partial": "部分在线",
+    "offline": "离线",
+    "degraded": "降级",
+    "unknown": "未知",
+}
+
 ONLINE_DETAIL = {
     "llm": "vLLM 推理服务",
     "asr": "CPU 推理",
@@ -55,6 +71,51 @@ def _to_int(value: Any) -> Optional[int]:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _group_state(spec: Dict[str, Any], states: Dict[str, str]) -> str:
+    """按组内卡片状态汇总组状态：mcpu 有 partial 态，m7b/medge 只有 online/offline。"""
+    cards = [str(code) for code in spec.get("cards") or []]
+    card_states = [states.get(code, "unknown") for code in cards]
+    online = sum(1 for state in card_states if state == "online")
+    if spec.get("id") == "mcpu":
+        if cards and online == len(cards):
+            return "online"
+        if any(state in ("online", "degraded") for state in card_states):
+            return "partial"
+        return "offline"
+    return "online" if cards and online == len(cards) else "offline"
+
+
+def _group_detail(cards: List[str], states: Dict[str, str], state: str) -> str:
+    """生成组 state 的中文说明（全在线时只给总数，否则逐卡列明）。"""
+    if state == "online":
+        return "全部 %d 张卡片在线" % len(cards)
+    return "；".join(
+        "%s %s" % (code, _STATE_TEXT.get(states.get(code, "unknown"), "未知"))
+        for code in cards
+    )
+
+
+def _build_groups(models: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """把逐卡状态聚合成 3 个组（只新增 groups 字段，旧字段与语义不动）。"""
+    states = {
+        str(item.get("code") or ""): str(item.get("status") or "unknown") for item in models
+    }
+    groups: List[Dict[str, Any]] = []
+    for spec in GROUP_DEFS:
+        cards = [str(code) for code in spec.get("cards") or []]
+        state = _group_state(spec, states)
+        groups.append(
+            {
+                "id": spec["id"],
+                "label": spec["label"],
+                "cards": cards,
+                "state": state,
+                "detail": _group_detail(cards, states, state),
+            }
+        )
+    return groups
 
 
 def _probe_http(url: str, timeout_s: float) -> Dict[str, Any]:
@@ -160,37 +221,117 @@ def _edge_view(probe: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _probe_gpu(timeout_s: float = 2.0) -> Optional[Dict[str, Any]]:
-    """nvidia-smi 查询 GPU；不可用时返回 null（不抛错）。"""
+# GPU 探测（任务书 §6.8）：中心机 .156 本机 + 判断机 .142 SSH；失败返回不可达，不抛错。
+GPU_QUERY_FIELDS = (
+    "name,memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw"
+)
+GPU_CACHE_TTL_S = 3.0
+_GPU_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+_GPU_CACHE_LOCK = threading.Lock()
+
+
+def _to_float(value: Any) -> Optional[float]:
+    """安全转 float（功耗等可能为 [N/A]）；失败返回 None。"""
+    if value is None:
+        return None
+    try:
+        return round(float(value), 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_nvidia_smi(text: str) -> Optional[Dict[str, Any]]:
+    """解析 nvidia-smi CSV（name,total,used,util,temp,power），取第一张卡。"""
+    for line in str(text or "").splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 6:
+            continue
+        total = _to_int(parts[1])
+        used = _to_int(parts[2])
+        if total is None or used is None:
+            continue
+        temperature = _to_float(parts[4])
+        return {
+            "name": parts[0],
+            "total_mib": total,
+            "used_mib": used,
+            "util": _to_int(parts[3]),
+            "temp_c": int(round(temperature)) if temperature is not None else None,
+            "power_w": _to_float(parts[5]),
+        }
+    return None
+
+
+def _probe_gpu_local(timeout_s: float) -> Dict[str, Any]:
+    """中心机 .156 本机 nvidia-smi；失败返回 reachable=False + error。"""
     command = [
         "nvidia-smi",
-        "--query-gpu=name,memory.total,memory.used,utilization.gpu",
+        "--query-gpu=" + GPU_QUERY_FIELDS,
         "--format=csv,noheader,nounits",
     ]
     try:
         completed = subprocess.run(
-            command, capture_output=True, text=True, timeout=timeout_s
+            command,
+            capture_output=True,
+            text=True,
+            timeout=max(1.0, float(timeout_s)),
         )
     except Exception as exc:
-        logger.debug("nvidia-smi 探测失败: %s", exc)
-        return None
+        logger.debug("本机 nvidia-smi 探测失败: %s", exc)
+        return {"reachable": False, "error": ("%s: %s" % (type(exc).__name__, exc))[:200]}
     if completed.returncode != 0:
-        logger.debug("nvidia-smi 返回码 %s", completed.returncode)
-        return None
-    for line in str(completed.stdout or "").splitlines():
-        parts = [part.strip() for part in line.split(",")]
-        if len(parts) < 4:
-            continue
-        try:
-            return {
-                "name": parts[0],
-                "used_mib": int(float(parts[2])),
-                "total_mib": int(float(parts[1])),
-                "util": int(float(parts[3])),
-            }
-        except (TypeError, ValueError):
-            continue
-    return None
+        detail = (str(completed.stderr or "").strip() or "返回码 %s" % completed.returncode)[:200]
+        return {"reachable": False, "error": "nvidia-smi 失败：" + detail}
+    parsed = _parse_nvidia_smi(str(completed.stdout or ""))
+    if parsed is None:
+        return {"reachable": False, "error": "nvidia-smi 无输出"}
+    return {"reachable": True, "error": None, **parsed}
+
+
+def _probe_gpu_remote(config: Any, timeout_s: float) -> Dict[str, Any]:
+    """判断机 .142：复用 portal 的 wscf -> xb 免密 SSH（与 model_control 同一条通道）。"""
+    target = str(getattr(config, "model_ctl_xb_target", "") or "xb@192.168.1.142")
+    remote_command = "nvidia-smi --query-gpu=%s --format=csv,noheader,nounits" % GPU_QUERY_FIELDS
+    command = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=3",
+        target,
+        remote_command,
+    ]
+    timeout = max(5.0, float(timeout_s) + 3.0)
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except Exception as exc:
+        logger.debug("判断机 GPU 探测失败: %s", exc)
+        return {"reachable": False, "error": ("%s: %s" % (type(exc).__name__, exc))[:200]}
+    if completed.returncode != 0:
+        detail = (str(completed.stderr or "").strip() or "返回码 %s" % completed.returncode)[:200]
+        return {"reachable": False, "error": "SSH/nvidia-smi 失败：" + detail}
+    parsed = _parse_nvidia_smi(str(completed.stdout or ""))
+    if parsed is None:
+        return {"reachable": False, "error": "判断机 nvidia-smi 无输出"}
+    return {"reachable": True, "error": None, **parsed}
+
+
+def build_gpu_cards(config: Any) -> List[Dict[str, Any]]:
+    """返回两张 GPU 卡数据（中心机本机 / 判断机 SSH），3 秒缓存。"""
+    target = str(getattr(config, "model_ctl_xb_target", "") or "xb@192.168.1.142")
+    now = time.monotonic()
+    with _GPU_CACHE_LOCK:
+        cached = _GPU_CACHE.get(target)
+        if cached is not None and now - cached[0] < GPU_CACHE_TTL_S:
+            return [dict(item) for item in cached[1]]
+    timeout_s = float(getattr(config, "probe_timeout_s", 2.0) or 2.0)
+    cards = [
+        {"id": "center", "label": "中心机 .156", "host": "local", **_probe_gpu_local(timeout_s)},
+        {"id": "judge", "label": "判断机 .142", "host": target, **_probe_gpu_remote(config, timeout_s)},
+    ]
+    with _GPU_CACHE_LOCK:
+        _GPU_CACHE[target] = (time.monotonic(), cards)
+    return [dict(item) for item in cards]
 
 
 def _load_models(db: Any) -> List[Dict[str, Any]]:
@@ -223,8 +364,31 @@ def _load_models(db: Any) -> List[Dict[str, Any]]:
     return models
 
 
+def _probe_llm_vllm(config: Any) -> Dict[str, Any]:
+    """直接探测中心 vLLM（:8000），用于中心 API 未就绪时也能反映 7B 是否已起。"""
+    try:
+        parsed = urlparse(str(config.center_health_url or ""))
+    except Exception:
+        return {"reachable": False, "error": "center_health_url 解析失败"}
+    if not parsed.hostname:
+        return {"reachable": False, "error": "center host 为空"}
+    host = parsed.hostname
+    if ":" in host and not host.startswith("["):
+        host = "[" + host + "]"
+    url = "http://%s:8000/v1/models" % host
+    probe = _probe_http(url, config.probe_timeout_s)
+    return {
+        "reachable": bool(probe.get("reachable")),
+        "error": probe.get("error"),
+        "latency_ms": _to_int(probe.get("elapsed_ms")),
+        "url": url,
+        "body": probe.get("body"),
+    }
+
+
 def _model_entry(
-    item: Dict[str, Any], center: Dict[str, Any], edge: Dict[str, Any]
+    item: Dict[str, Any], center: Dict[str, Any], edge: Dict[str, Any],
+    llm_probe: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     code = str(item.get("code") or "")
     location = str(item.get("location") or "center")
@@ -241,7 +405,12 @@ def _model_entry(
             detail = "边缘盒降级：%s" % (edge.get("error") or "健康检查未通过")
     else:
         latency = center.get("_latency_ms")
-        if not center.get("_reachable"):
+        if code == "llm" and llm_probe and llm_probe.get("reachable"):
+            # 7B 直接探 vLLM：中心 API 还没起时也能显示“已上线”
+            status = "online"
+            detail = "vLLM 在线（中心 API 未就绪时也可识别）"
+            latency = llm_probe.get("latency_ms") or latency
+        elif not center.get("_reachable"):
             status = "unknown"
             detail = "中心服务不可达：%s" % (center.get("error") or "连接失败")
         elif bool(center.get("flags", {}).get(code)):
@@ -272,9 +441,20 @@ def build_status(config: Any, db: Any) -> Dict[str, Any]:
         _probe_http(config.center_health_url, config.probe_timeout_s)
     )
     edge = _edge_view(_probe_http(config.edge_health_url, config.probe_timeout_s))
-    gpu = _probe_gpu(config.probe_timeout_s)
+    gpu_cards = build_gpu_cards(config)
+    center_gpu = gpu_cards[0] if gpu_cards else {}
+    # 旧字段 gpu 保留给既有调用方（只反映中心机本机）；新前端用 gpus 双卡。
+    gpu: Optional[Dict[str, Any]] = None
+    if center_gpu.get("reachable"):
+        gpu = {
+            "name": center_gpu.get("name"),
+            "used_mib": center_gpu.get("used_mib"),
+            "total_mib": center_gpu.get("total_mib"),
+            "util": center_gpu.get("util"),
+        }
+    llm_probe = _probe_llm_vllm(config)
     models = [
-        _model_entry(item, center, edge) for item in _load_models(db)
+        _model_entry(item, center, edge, llm_probe) for item in _load_models(db)
     ]
     return {
         "generated_at": now_ms(),
@@ -291,7 +471,9 @@ def build_status(config: Any, db: Any) -> Dict[str, Any]:
             "error": edge.get("error"),
         },
         "gpu": gpu,
+        "gpus": gpu_cards,
         "models": models,
+        "groups": _build_groups(models),
     }
 
 

@@ -1,95 +1,93 @@
 # 技术栈
 
-状态：已定稿 | 版本：1.1 | 更新：2026-12-02 | 责任人：架构组
+状态：与当前代码/现网一致（2026-12-08）｜责任人：架构组
 
-相关文档：[architecture.md](architecture.md) · [deployment.md](deployment.md) · [adr/](adr/)
+相关文档：[architecture.md](architecture.md) · [deployment.md](deployment.md) · [tech-stack-oop.md](tech-stack-oop.md) · [multilevel-grading.md](multilevel-grading.md) · [portal-api.md](portal-api.md)
 
-## 1. 硬件基线
+本文只写当前实际使用的技术栈；不写历史选型、MVP/正式版差异或计划。
 
-| 设备 | 规格 | 来源 | 用途 |
+## 1. 运行环境
+
+| 角色 | 机器/设备 | 实际规格 | 运行内容 |
 |---|---|---|---|
-| 中心服务器 | RTX 5060 8GB GDDR7（8151 MiB 可用），内存 31 GiB，20 核，Arch Linux，NVMe 938G | 已有，已按服务器模式交付 | LLM 推理、流水线、存储、看板 |
-| 边缘盒 | UN-LAB-HS12G，i5 + 16GB + 1TB SSD | 已有，不更换 | 关键词与声学事件识别、缓存、上报 |
-| 感知节点 | Seeed XIAO ESP32S3 Sense（PDM 麦 + WiFi，16k 单声道） | 已到货（2026-11-28 联调通过） | 采集音频 + 能量触发；**不做加速度/心率** |
-| 现场录音 | USB 麦克风 | 待采购 | 演示与联调输入 |
+| 边缘 + 数据 + Portal | 192.168.1.156（wscf-node） | i7-12700KF / 31G / Arch Linux / RTX 5060 8G | PostgreSQL 18.7、portal-admin:8501、portal-screen:8502、portal-ingest、wscf-edge、wscf-edge-ingest:8765、vLLM Qwen3-4B:8000 |
+| 判级 + 主 LLM | 192.168.1.142（xb） | RTX 5060 8G / 31G / Arch Linux | wscf-api:8080、vLLM Qwen2.5-7B:8000 |
+| 感知节点 | 192.168.1.100（XIAO ESP32-S3 Sense） | PDM 麦、16k 单声道、WiFi | 采集、能量触发、4s 分片 HTTP 上传 |
+| 新中心（迁移验证） | 192.168.1.147（wscf-center） | Hygon C86 7380 32C/64T、124G、Kylin V10 SP2、7.3T 数据盘、无 GPU | PostgreSQL 18.7、portal-admin:8501、portal-screen:8502；未接生产流量、wscf-api/ingest 未启动 |
 
 ## 2. 中心技术栈
 
-| 组件 | 选型 | 版本约束 | 用途 | 替代方案 | 决策 |
-|---|---|---|---|---|---|
-| OS | Arch Linux | 滚动 | 宿主机（已按服务器模式交付） | Ubuntu 24.04 | - |
-| GPU 驱动 | NVIDIA 驱动 | >= 580 | 支持 Blackwell | - | ADR-0001 |
-| LLM 推理 | vLLM | 最新 official wheel | OpenAI 兼容服务 | llama.cpp / Ollama | ADR-0001 |
-| LLM 权重 | Qwen2.5-7B-Instruct-AWQ | INT4 | 多智能体研判 | Qwen3-8B-AWQ | ADR-0001 |
-| 编排 | LangGraph + langchain-openai | 最新 | 多智能体状态图 | 手写状态机 | ADR-0001 |
-| Python | 3.12.16 独立发行版 | venv | 运行时（系统 3.14 不被 vLLM 支持） | - | ADR-0001 |
-| 语音识别 | FunASR / SenseVoice-Small | CPU 模式 | 整句转写 | Whisper large-v3 | ADR-0002 |
-| 声学情绪 | emotion2vec+ base | CPU 模式 | 情绪证据通道 | wav2vec2 微调 | ADR-0002 |
-| 向量模型 | bge-m3 | CPU，fp32 | 黑话词库检索 | bge-large-zh-v1.5 | ADR-0002 |
-| 向量索引 | FAISS | CPU | 黑话检索 | 内存暴力检索 | ADR-0004 |
-| 接入服务 | FastAPI + Uvicorn | 最新 | REST / SSE | Flask | - |
-| Portal 后端 | FastAPI + Uvicorn + psycopg3 | 最新 | 管理数据 API、ETag、SPA 托管、SQLite→PG 同步 | Flask / Django | [portal.md](portal.md) |
-| 存储 | SQLite（流水线）+ PostgreSQL（portal） | SQLite 3.x / PG 16+ | 事件/线索/台账；管理数据与大屏消息副本 | TimescaleDB | ADR-0004 + [portal.md](portal.md) |
-| Portal 数据库 | PostgreSQL | 18.7（Arch） | 库 `wscf_portal`，127.0.0.1:5432，仅本机监听 | TimescaleDB | [portal.md](portal.md) |
-| 前端 | React 18 + TypeScript + Vite + Ant Design 5 + TanStack Query | 最新 | 管理后台(8501)；大屏(8502，手写 CSS) | Streamlit（旧值班看板，已停用） | ADR-0005 → [portal.md](portal.md) |
-| 音频留档 | 本地目录 | - | 切片与证据 | MinIO | ADR-0004 |
+| 组件 | 选型 | 版本/形态 | 用途 |
+|---|---|---|---|
+| OS | Arch Linux（生产）；银河麒麟 V10 SP2（新中心） | 滚动 / 4.19 内核 | 宿主机 |
+| Python | 3.12.16（生产）；3.11.9（新中心 venv） | venv 隔离 | 应用运行时 |
+| API/编排 | FastAPI + Uvicorn；LangGraph StateGraph | 0.136.x / 0.54.x | REST/SSE、判级状态图 |
+| LLM 推理 | vLLM | 0.34.0 | OpenAI 兼容服务 |
+| LLM 权重 | Qwen2.5-7B-Instruct-AWQ（.142）；Qwen3-4B-AWQ（.156） | AWQ 4bit | 7B+4B 委员会语义 |
+| 数据库 | PostgreSQL 18.7；单库 wscf_portal（core + public） | psycopg3 | 事件/线索/证据/门户投影 |
+| 向量 | bge-m3 + FAISS | CPU fp32 | 黑话/相似检索 |
+| ASR | FunASR / SenseVoice-Small | CPU | 整句转写 |
+| 情绪 | 个人基线偏离（numpy DSP） | CPU | 情绪偏离证据 |
+| 声学 | PANNs CNN14 | ONNX Runtime CPU | 尖叫/撞击/玻璃/金属 |
+| 门户 | FastAPI + Uvicorn + psycopg3 | 8501/8502 | 读模型、SPA 托管、SSE 代理、音频代理 |
+| 前端 | React 18 + TypeScript + Vite + Ant Design 5 + TanStack Query | 静态产物 | 8501 后台、8502 大屏 |
+| 实时 | SSE /api/screen/stream + 1s 轮询兜底 | 同源代理 | 线索/转写变更通知 |
+| 部署 | systemd + SSH；无 Docker | 服务单元 | 常驻与重启 |
 
 ## 3. 边缘技术栈
 
-| 组件 | 选型 | 版本约束 | 用途 | 替代方案 | 决策 |
-|---|---|---|---|---|---|
-| 关键词识别 | sherpa-onnx KWS Zipformer 3.3M | int8 中文模型 | 流式关键词命中 | WeKws 自训 | ADR-0003 |
-| 声学事件 | **PANNs CNN14**（2026-11-27 起） | ONNX Runtime（CPU） | 尖叫、撞击、玻璃、金属摩擦 | 旧选型 CED/YAMNet | ADR-0006（取代 ADR-0003 的 AED 部分） |
-| 推理后端 | ONNX Runtime | CPU EP | 模型执行 | OpenVINO | ADR-0003 |
-| 音频输入 | ALSA / 文件回放 | - | 采集 | PulseAudio 回环 | - |
-| 上报 | HTTP + JSON（requests） | - | 事件上报 | MQTT | ADR-0004 |
-| 缓存 | 本地目录 + AES-256-GCM | - | 7 天滚动 | - | - |
+| 组件 | 选型 | 版本/形态 | 用途 |
+|---|---|---|---|
+| 接入服务 | Python 3.12；标准库 ThreadingHTTPServer | :8765 | 节点上传、/health、/v1/clips、/admin |
+| 断句 | UtteranceBuffer + 能量触发 | 静音 1.5s（2026-12-08 19:51 生产切换） | 连续语音合并 |
+| KWS | sherpa-onnx KWS Zipformer 3.3M | 248 词、CPU | 流式关键词命中 |
+| 声学事件 | PANNs CNN14 | ONNX Runtime CPU | 4 类事件 |
+| ASR | FunASR SenseVoice-Small | CPU | 整句转写 |
+| 情绪 | 个人基线偏离（numpy DSP） | CPU | 情绪标签/持续偏离 |
+| 缓存 | 本地目录 + AES-256-GCM | 7 天滚动 | 片段回听/断网补发 |
+| 上报 | HTTP + JSON | 内网 | NodeEvent 上报中心 |
 
 ## 4. 节点技术栈
 
 | 组件 | 选型 | 用途 |
 |---|---|---|
-| SDK | nRF Connect SDK / Arduino (Seeed BSP) | 固件开发 |
-| 音频 | PDM 16kHz 单声道 | 能量阈值判定与切片 |
-| 传感器 | 无（2026-12-05 确认不做心率/加速度/按键/防拆） | — |
-| 通信 | BLE（首选）/ 串口直连（调试） | 事件上报 |
+| 开发 | Arduino / Seeed XIAO ESP32-S3 BSP | 固件 |
+| 音频 | PDM 16kHz 单声道 | 采集、能量触发、4s 分片 |
+| 通信 | WiFi HTTP | 上传到边缘 :8765 |
+| 传感器 | 无（心率/加速度/按键/防拆未使用） | — |
 
-> 节点侧不做识别。固件只输出音频分片与能量触发；传感器类信号已删除。
+## 5. 数据与存储
 
-## 5. 资源预算
-
-### 5.1 显存（8GB，实测值）
-
-| 占用项 | 实测 |
+| 项 | 当前 |
 |---|---|
-| 权重 + 非 torch 开销 | 5.47 GiB |
-| KV cache（2048 上下文，并发 1） | 1.49 GiB |
-| 进程总占用 | 6.13 - 6.15 GiB |
-| 设备总显存 | 7.94 GiB（8151 MiB） |
-| 余量 | 约 1.8 GiB |
+| 唯一数据库 | PostgreSQL 18.7（.156）；core 为判级源，public 为门户投影 |
+| 关键表 | core.events/transcripts/clues/evidence/votes/ledger；public.message/clue/verdict/inmate/cell/device/staff/audit_log |
+| 线索字段 | context_refs JSONB、audio_ref、grade_status、session_id、demo |
+| 音频 | 边缘加密缓存 7 天；portal 代理回听 |
+| 投影 | portal-ingest 从 core 增量写 public，不反向写 core |
 
-> 上下文上限 2048、并发 1，是 8GB 卡的硬边界，详见 ADR-0001「实测结论」。
+## 6. 资源预算（实测）
 
-### 5.2 内存（≥32GB 要求）
-
-| 占用项 | 估算 |
+| 项 | 实际 |
 |---|---|
-| SenseVoice-Small | < 1 GB |
-| emotion2vec+ base | < 1 GB |
-| bge-m3（fp32） | 2.2 GB |
-| FastAPI + Streamlit + Python | 1 - 2 GB |
-| Portal（uvicorn ×3 + PostgreSQL） | 实测约 0.4 GB（admin 85 MB / screen 47 MB / ingest 21 MB / PG RSS 276 MB） |
-| 系统与缓存 | 4 GB |
+| 7B 推理 GPU | RTX 5060 8G；AWQ 权重约 5.5G + KV（2048，并发 1）约 1.5G，总约 6.1G |
+| 4B 推理 GPU | RTX 5060 8G；总占用约 6.1G |
+| 上下文 | 2048（8G 卡硬边界） |
+| 新中心内存 | 124G（PG + portal 当前约 1.2G 使用） |
+| 新中心磁盘 | 系统盘 392G；数据盘 7.3T（挂在 /var/lib/docker，当前空） |
 
-## 6. MVP 与正式版差异
+## 7. 选型理由
 
-| 组件 | MVP | 正式版 | 差异原因 |
-|---|---|---|---|
-| 消息总线 | HTTP + JSON | MQTT / EMQX（TLS + 设备鉴权 + 断点续传） | 演示单边缘，无需弱网保障 |
-| 对象存储 | 本地目录 | MinIO（生命周期、防删） | 合规留存要求 |
-| 数据库 | SQLite（流水线）+ PostgreSQL（portal，已落地） | PostgreSQL + TimescaleDB（全量） | 并发与时序查询 |
-| 向量库 | FAISS | Milvus / Chroma（增量、权限） | 词库治理 |
-| 前端 | React 18 + Ant Design 5（2026-12-02 已落地） | React + Ant Design（多角色、审计） | 生产级 UI 与权限 |
-| 视频联动 | 本地视频文件 | GB28181 / ONVIF 实时流 | 演示无摄像头接入 |
-| 队列 | 进程内队列 | Redis / Celery | 并发与重试 |
-| 节点 | XIAO 开发板 | 定制 nRF52840 板（PPG、防拆、供电、IP67） | 开发板非量产形态 |
+- 边缘 CPU 推理：现场离线、低功耗；KWS/PANNs/ASR 不依赖 GPU；
+- 中心 7B+4B：8G 卡能跑 AWQ；双模型互补（7B 精度、4B 召回）；
+- PostgreSQL 单库 core+public：事务、并发、JSONB 一体；portal 只读投影；
+- FastAPI + React：接口/页面分离，静态产物好部署；
+- SSE：比 WebSocket 简单，断线可回退轮询；
+- systemd + 无 Docker：离线现场依赖少，升级/回滚直接换代码/单元。
+
+## 8. 当前约束
+
+- 8G 显存限制上下文 2048、并发有限；
+- 边缘 KWS 只能识别词表内短语（248 条），词表外靠 ASR + 中心语义；
+- 新中心 .147 无 GPU、无 wscf-api/ingest，未接生产流量；
+- 生产边缘与 portal 同机 .156；.142 只跑判级+7B。

@@ -1,0 +1,40 @@
+# WSCF 服务拆分 · 判级 API（grading，HTTP :8080，中心部署，可在 8501 开关）
+#
+# 安装（部署机仓库根执行；本文件假设仓库检出到 /opt/wscf）：
+#   sudo cp deploy/systemd/wscf-svc-grading.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wscf-svc-grading.service
+#
+# 部署路径假设（现场按主机改 User/Group/WorkingDirectory/ExecStart）：
+#   - 代码与虚拟环境：/opt/wscf、/opt/wscf/.venv/bin/python
+#   - 日志目录：sudo install -d -o wscf -g wscf /opt/wscf/logs
+#   - 注册表：/opt/wscf/config/service_registry.yaml（可被 WSCF_SERVICE_REGISTRY 覆盖）
+#   - 本单元部署主机：中心（合同 §1/§7；llm 沿用 vllm.service，门户沿用现有单元）
+# 依赖顺序：本服务依赖 ingest（同机时 After= 生效；多机部署该单元不存在也不影响启动，故不写 Wants=）。
+# 入口模块名以 AI-2/AI-4 交付为准；若最终入口名不同，只改 ExecStart 一行。
+[Unit]
+Description=WSCF split service: grading (grading API, :8080)
+Documentation=file:/opt/wscf/plan/服务拆分-接口合同-2026-12-16.md
+After=network-online.target wscf-svc-ingest.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wscf
+Group=wscf
+WorkingDirectory=/opt/wscf
+Environment=PYTHONUNBUFFERED=1
+Environment=WSCF_SERVICE_MODE=split
+Environment=WSCF_SERVICE_REGISTRY=/opt/wscf/config/service_registry.yaml
+Environment=PATH=/opt/wscf/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=WSCF_CONFIG=/opt/wscf/config/config.yaml
+ExecStart=/opt/wscf/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=append:/opt/wscf/logs/wscf-svc-grading.log
+StandardError=append:/opt/wscf/logs/wscf-svc-grading.log
+
+[Install]
+WantedBy=multi-user.target

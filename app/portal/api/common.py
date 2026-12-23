@@ -52,6 +52,21 @@ def int_or_none(value: Any) -> Optional[int]:
         return None
 
 
+def acoustic_tags_list(value: Any) -> List[Any]:
+    """JSONB acoustic_tags -> 数组（缺字段/None/坏值均返回 []，保证前端拿到数组）。"""
+    if not value:
+        return []
+    data = value
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except (TypeError, ValueError):
+            return []
+    if not isinstance(data, list):
+        return []
+    return list(data)
+
+
 def slang_list(value: Any) -> List[Dict[str, str]]:
     """JSONB slang -> [{term, meaning}]（最多 3 条，防御性解析）。"""
     if not value:
@@ -151,7 +166,8 @@ DUPLICATE_MESSAGES: Dict[str, str] = {
     "inmate_inmate_no_key": "犯人编号已存在",
     "uq_device_sn_active": "设备编号已存在",
     "uq_device_ip_active": "IP 地址已被占用",
-    "uq_device_node_active": "节点标识已被占用（IP 冲突）",
+    "uq_device_node_active": "节点标识 node_id 已被占用",
+    "uq_cell_area_name_active": "该监区下监室名称已存在",
 }
 
 
@@ -285,14 +301,29 @@ def get_auth(request: Request) -> Any:
 
 INMATE_COLUMNS = (
     "i.inmate_id, i.inmate_no, i.name, i.gender, i.birth_date, i.area_id, "
-    "i.room, i.bed, i.crime, i.sentence_start, i.sentence_end, i.risk_level, "
-    "i.status, a.name AS area_name, a.code AS area_code"
+    "i.room, i.cell_id, i.bed, i.crime, i.sentence_start, i.sentence_end, "
+    "i.risk_level, i.status, a.name AS area_name, a.code AS area_code, "
+    "c.name AS cell_name"
 )
-INMATE_FROM = "FROM inmate i LEFT JOIN prison_area a ON a.area_id = i.area_id"
+INMATE_FROM = (
+    "FROM inmate i LEFT JOIN prison_area a ON a.area_id = i.area_id "
+    "LEFT JOIN cell c ON c.cell_id = i.cell_id AND c.deleted_at IS NULL"
+)
+
+CELL_COLUMNS = (
+    "c.cell_id, c.area_id, c.name, c.capacity, c.status, c.created_at, "
+    "a.code AS area_code, a.name AS area_name, "
+    "(SELECT COUNT(*) FROM inmate i WHERE i.cell_id = c.cell_id "
+    " AND i.deleted_at IS NULL) AS inmate_count"
+)
+CELL_FROM = (
+    "FROM cell c LEFT JOIN prison_area a ON a.area_id = c.area_id"
+)
+CELL_SELECT = "SELECT " + CELL_COLUMNS + " " + CELL_FROM
 
 DEVICE_COLUMNS = (
     "d.device_id, d.device_sn, d.name, d.type, d.model, d.node_id, d.ip_address, "
-    "d.location, d.status, d.last_seen_at, d.area_id, d.inmate_id"
+    "d.location, d.status, d.last_seen_at, d.area_id, d.cell_id, d.inmate_id"
 )
 DEVICE_FROM = (
     "FROM device d "
@@ -305,9 +336,9 @@ DEVICE_SELECT = (
 )
 
 MESSAGE_SELECT = (
-    "SELECT m.message_id, m.ts, m.text, m.level, m.category, m.category_zh, "
+    "SELECT m.message_id, m.ts, m.text, m.source, m.level, m.category, m.category_zh, "
     "m.inmate_id, m.device_id, m.node_id, m.emotion, m.emotion_score, "
-    "m.emotion_detail, m.slang, "
+    "m.emotion_detail, m.slang, m.acoustic_tags, "
     "m.clue_id, m.is_read, "
     "i.name AS inmate_name, d.device_sn "
     "FROM message m "
@@ -365,6 +396,8 @@ def device_brief(row: Dict[str, Any]) -> Dict[str, Any]:
         "online": status == "online",
         "last_seen_at": int_or_none(row.get("last_seen_at")),
         "area_id": row.get("area_id"),
+        #: 设备所在监室（v6；旧设备可能为空，按 node_id / location 兜底解析）
+        "cell_id": row.get("cell_id"),
         "inmate_id": row.get("inmate_id"),
     }
 
@@ -384,6 +417,8 @@ def message_item(row: Dict[str, Any]) -> Dict[str, Any]:
         "message_id": int_or_none(row.get("message_id")),
         "ts": int_or_none(row.get("ts")) or 0,
         "text": str(row.get("text") or ""),
+        # 消息来源：transcript/edge=真实语音；clue=判级系统摘要（大屏已隐藏，见 screen.py）。
+        "source": row.get("source") or "transcript",
         "level": int_or_none(row.get("level")),
         "category": row.get("category"),
         "category_zh": row.get("category_zh"),
@@ -397,6 +432,8 @@ def message_item(row: Dict[str, Any]) -> Dict[str, Any]:
         # 情绪五分类倾向（v10）：{primary, confidence, ranking, evidence, dims, ...}
         "emotion_detail": row.get("emotion_detail") if isinstance(row.get("emotion_detail"), (dict, list)) else None,
         "slang": slang_list(row.get("slang")),
+        # 声学事件标签（v5）：JSONB 数组，旧库/缺字段时为空数组，不阻断序列化。
+        "acoustic_tags": acoustic_tags_list(row.get("acoustic_tags")),
         "clue_id": row.get("clue_id"),
         "is_read": bool(row.get("is_read")),
     }
@@ -438,6 +475,21 @@ def area_brief(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def cell_item(row: Dict[str, Any]) -> Dict[str, Any]:
+    """cell 行（含监区名与在押人数）-> CellItem。"""
+    return {
+        "cell_id": row.get("cell_id"),
+        "area_id": row.get("area_id"),
+        "area_code": row.get("area_code"),
+        "area_name": row.get("area_name"),
+        "name": row.get("name"),
+        "capacity": int_or_none(row.get("capacity")),
+        "status": str(row.get("status") or "normal"),
+        "inmate_count": int_or_none(row.get("inmate_count")) or 0,
+        "created_at": int_or_none(row.get("created_at")),
+    }
+
+
 # ---------- 犯人 ----------
 
 
@@ -445,6 +497,7 @@ def list_inmates(
     db: PortalDB,
     q: Optional[str] = None,
     area_id: Optional[str] = None,
+    cell_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """犯人列表（含设备与消息计数，InmateWithDevices）；默认过滤软删。"""
     clauses = ["i.deleted_at IS NULL"]
@@ -459,6 +512,9 @@ def list_inmates(
     if area_id:
         clauses.append("i.area_id = %s")
         params.append(str(area_id))
+    if cell_id:
+        clauses.append("i.cell_id = %s")
+        params.append(str(cell_id))
     sql = (
         "SELECT " + INMATE_COLUMNS + " " + INMATE_FROM + " WHERE "
         + " AND ".join(clauses)
@@ -525,6 +581,8 @@ def attach_inmate_extras(
                 "area_name": row.get("area_name"),
                 "area_code": row.get("area_code"),
                 "room": row.get("room"),
+                "cell_id": row.get("cell_id"),
+                "cell_name": row.get("cell_name"),
                 "bed": row.get("bed"),
                 "crime": row.get("crime"),
                 "sentence_start": date_str(row.get("sentence_start")),
@@ -662,13 +720,69 @@ def write_staff_areas(cur: Any, staff_id: str, area_ids: List[str], primary: Opt
         )
 
 
+# ---------- 狱警脱敏（2026-12-07 契约 §A） ----------
+# 只改接口返回，不改库：root 全量（masked=false），其他角色 张* / 900*** / 138****1234
+# （masked=true）。POST/PUT 入参语义不变。
+
+
+def staff_is_unmasked(user: Any) -> bool:
+    """root 角色返回全量；user 缺省按脱敏处理（fail-closed）。"""
+    return str((user or {}).get("role") or "") == "root"
+
+
+def mask_name(value: Any) -> Optional[str]:
+    """姓名脱敏：保留姓氏，其余用 *（张某某 -> 张*）。"""
+    text = clean_text(value)
+    if not text:
+        return None
+    return text[:1] + "*"
+
+
+def mask_police_no(value: Any) -> Optional[str]:
+    """警号脱敏：保留前 3 位（900101 -> 900***）。"""
+    text = clean_text(value)
+    if not text:
+        return None
+    return (text[:3] if len(text) > 3 else "") + "***"
+
+
+def mask_phone(value: Any) -> Optional[str]:
+    """手机号脱敏：前 3 位 + **** + 后 4 位（13800000101 -> 138****0101）。"""
+    text = clean_text(value)
+    if not text:
+        return None
+    if len(text) >= 8:
+        return text[:3] + "****" + text[-4:]
+    return text[:1] + "***"
+
+
+def mask_staff_items(
+    items: Sequence[Dict[str, Any]], user: Any = None
+) -> List[Dict[str, Any]]:
+    """按当前账号角色脱敏狱警列表/详情；每项都带 masked 布尔。"""
+    unmasked = staff_is_unmasked(user)
+    result: List[Dict[str, Any]] = []
+    for item in items:
+        row = dict(item)
+        row["masked"] = not unmasked
+        if not unmasked:
+            row["name"] = mask_name(row.get("name"))
+            row["police_no"] = mask_police_no(row.get("police_no"))
+            row["phone"] = mask_phone(row.get("phone"))
+        # 契约措辞用 police_id，现有前端用 police_no：两个字段都给（值一致）。
+        row["police_id"] = row.get("police_no")
+        result.append(row)
+    return result
+
+
 def list_staff(
     db: PortalDB,
     q: Optional[str] = None,
     area_id: Optional[str] = None,
     staff_ids: Optional[Sequence[str]] = None,
+    user: Any = None,
 ) -> List[Dict[str, Any]]:
-    """狱警列表（StaffBrief）；默认过滤软删。"""
+    """狱警列表（StaffBrief，按角色脱敏）；默认过滤软删。"""
     clauses = ["s.deleted_at IS NULL"]
     params: List[Any] = []
     if staff_ids is not None:
@@ -696,12 +810,14 @@ def list_staff(
         + " ORDER BY s.staff_id"
     )
     rows = db.fetch_all(sql, params)
-    return attach_staff_extras(db, rows)
+    return mask_staff_items(attach_staff_extras(db, rows), user)
 
 
-def get_staff(db: PortalDB, staff_id: str) -> Optional[Dict[str, Any]]:
-    """按 ID 取单个狱警（StaffBrief）。"""
-    items = list_staff(db, staff_ids=[str(staff_id)])
+def get_staff(
+    db: PortalDB, staff_id: str, user: Any = None
+) -> Optional[Dict[str, Any]]:
+    """按 ID 取单个狱警（StaffBrief，按角色脱敏）。"""
+    items = list_staff(db, staff_ids=[str(staff_id)], user=user)
     return items[0] if items else None
 
 
@@ -797,6 +913,33 @@ def get_area(db: PortalDB, area_id: str) -> Optional[Dict[str, Any]]:
         (now_ms() - DAY_MS, str(area_id)),
     )
     return area_brief(rows[0]) if rows else None
+
+
+# ---------- 监室 ----------
+
+
+def list_cells(
+    db: PortalDB, area_id: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """监室列表（默认过滤软删）；可按 area_id 过滤。"""
+    sql = CELL_SELECT + " WHERE c.deleted_at IS NULL AND a.deleted_at IS NULL"
+    params: List[Any] = []
+    if area_id:
+        sql += " AND c.area_id = %s"
+        params.append(str(area_id))
+    sql += " ORDER BY a.code NULLS LAST, c.name"
+    rows = db.fetch_all(sql, params)
+    return [cell_item(row) for row in rows]
+
+
+def get_cell(db: PortalDB, cell_id: str) -> Optional[Dict[str, Any]]:
+    """按 ID 取单个监室（CellItem）。"""
+    rows = db.fetch_all(
+        CELL_SELECT
+        + " WHERE c.cell_id = %s AND c.deleted_at IS NULL AND a.deleted_at IS NULL",
+        (str(cell_id),),
+    )
+    return cell_item(rows[0]) if rows else None
 
 
 # ---------- 消息 / 判断 ----------

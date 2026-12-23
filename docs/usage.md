@@ -333,7 +333,7 @@ curl -s 'http://127.0.0.1:8080/v1/clues?level=1&status=new&limit=20' | ~/wscf/.v
 {"clue_id":"C-000001","ts":1795595343399,"node_id":"SIM-N01","room":"监室-101","risk_dir":"none","confidence":"low","level":3,"status":"new","suggested_action":"仅作统计留档……","is_conclusion":false,"model_tag":"qwen2.5-7b-instruct-awq+rules-v1","round":1,"reviewed_by":null,"reviewed_at":null,"created_at":1795595348399}
 ```
 
-单条详情（含证据与三员投票）：
+单条详情（v3 含证据分/上下文/复核状态；per_utterance 回滚路径含三员投票）：
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/clues/C-000001 | ~/wscf/.venv/bin/python -m json.tool
@@ -425,9 +425,9 @@ curl -s -X POST http://127.0.0.1:8080/v1/rules \
 |---|---|
 | 模型上线页 | 6 张模型卡（llm/asr/emotion/vector/kws/aed），点「上线」或「一键上线」探测 |
 | 管理页 | 狱警 → 监区 → 犯人 → 设备逐级；设备可改绑、看基准线 |
-| 大屏 8502 | 三栏：犯人与消息、实时转写、预警（L1 红 / L2 琥珀 / L3 绿） |
-| 线索详情 | 三员投票（reviewer_a/b/c，decision + 置信度 + 理由）、`chair_summary`、`suggested_action`、`is_conclusion`（恒 false） |
-| 证据链与回放 | 证据项（modality/etype/proposition/reliability/raw_ref），调 `/v1/evidence/{clip_ref}` 取音频 |
+| 大屏 8502 | 左监区→监室→犯人树 + 中实时消息 + 右线索/筛选 + 底部解释面板（7B/4B 双模型结论）；SSE 变更通知 + 轮询兜底 |
+| 线索详情 | 目标句/前后文、证据分、硬信号/声学/情绪/软词证据、`grade_status`、`is_conclusion`（恒 false）；回滚路径另有三员投票 |
+| 音频回放 | 线索卡 ▶ 调 `GET /api/clues/{id}/audio`（portal 代理边缘片段，需边缘 7 天内缓存） |
 | 民警复核回写 | 复核结论输入框 + 提交，等价 §3.5 |
 
 字段语义以 api-contract.md §5、architecture.md §6 为准。
@@ -442,13 +442,13 @@ portal 大屏的实际配色：
 | L2 | L2 复核队列 | 琥珀 `#f9a825` | 中置信 | 进复核队列，不弹窗 |
 | L3 | L3 仅统计 | 绿 `#2e7d32` | 低置信，或仅触发不成线索 | 只做统计，不进台账 |
 
-三员投票的 decision 配色：`support` 红、`oppose` 蓝、`abstain` 灰。分级定义以 architecture.md §6.2 为准。级别表示"证据强度"而非"发生可能性"（§6.1）。硬信号（显式危险词+高危场景）绕过模型直通 L1；按键/防拆传感器已删除。
+分级定义以 [grading-model.md](grading-model.md) §5 为准：L1 需 real_risk 语义 + 证据分 ≥65 + 硬信号/声学；L2 为 55~64；L3 为 20 分以上。硬信号 9 词（救命/捅死/自杀/想死/杀人了/上吊/烧炭/遗书/约死）直通 L1；时间/季节不参与判级；按键/防拆传感器已删除。
 
 ### 4.4 回放证据
 
 1. 线索列表点一条 L1 → 详情区。
-2. 看证据项：`modality`（text/acoustic/physiology/context）、`etype`、`proposition`、`reliability`、`raw_ref.audio_seg`。
-3. 点"加载并播放证据切片"，等价于 `GET /v1/evidence/{clip_ref}`。
+2. 看证据分与证据项：硬信号/声学/持续情绪/软风险词/黑话注释、上下文前后句。
+3. 点线索卡 ▶ 回听音频，等价于 `GET /api/clues/{id}/audio`。
 
 播不出来先按 §3.7 用 curl 单独取一次：取不到是切片过期/未落盘，取得到就是浏览器侧问题（自动播放策略、音频格式）。
 
@@ -458,7 +458,7 @@ portal 大屏的实际配色：
 
 ### 4.6 刷新与连接
 
-大屏是**轮询**模式：约 1 秒请求一次 `GET /api/screen/state`（ETag 未变返回 304）。页面不出新数据时：先 `curl -s http://192.168.1.142:8080/v1/clues?limit=1` 确认流水线有线索，再查 `systemctl is-active wscf-portal-ingest` 与 PG `message` 行数，最后看浏览器是否在内网段。
+大屏优先走 SSE：`GET /api/screen/stream` 由 portal 代理中心 `/v1/stream`，收到 `screen.changed` 后重拉 `/api/screen/state`（ETag 未变返回 304）；SSE 不可用时自动回退轮询。页面不出新数据时：先 `curl -s http://192.168.1.142:8080/v1/clues?limit=1` 确认流水线有线索，再查 `systemctl is-active wscf-portal-ingest` 与 PG `message` 行数，最后看浏览器是否在内网段。
 
 ## 5. 跑演示
 
@@ -468,7 +468,7 @@ portal 大屏的实际配色：
 
 ```bash
 cd ~/wscf
-# 全量 21 条，每条间隔 1 秒
+# 全量 24 条，每条间隔 1 秒
 ~/wscf/.venv/bin/python scripts/ingest_demo.py --delay 1
 # 只演 L1 压轴三类
 ~/wscf/.venv/bin/python scripts/ingest_demo.py --category SUICIDE --delay 2
@@ -492,21 +492,11 @@ cd ~/wscf
 
 判别标准：逐条打印"预期 X / 实际 Y"的 PASS/FAIL，末尾给匹配条数。退出码：`0` = 全部一致，`1` = 有级别不符，`2` = 样例文件缺失或中心不可达。脚本化演示可直接用退出码判断。
 
-### 5.2 旧剧本 `run_demo.py`（要用先改地址）
+### 5.2 旧剧本 `run_demo.py`
 
-`demo-inputs/scripts/run_demo.py` 仍在，按 L3→L2→L1 分段播放并打印主持人话术，但它读 `demo-inputs/inject/config.json`，那里当前是：
+`demo-inputs/scripts/run_demo.py` 仍在，按 L3→L2→L1 分段播放并打印主持人话术；它读 `demo-inputs/inject/config.json`，当前指向 `http://192.168.1.142:8080/v1/ingest`。
 
-```json
-{"ingest_url": "http://127.0.0.1:8000/api/ingest", ...}
-```
-
-8000 是 vLLM 端口，路径也是旧版。要么改：
-
-```json
-{"ingest_url": "http://127.0.0.1:8080/v1/ingest", ...}
-```
-
-要么用 `--target` 覆盖：
+在中心本机跑时用 `--target` 覆盖为回环地址：
 
 ```bash
 cd ~/wscf/demo-inputs/scripts
@@ -612,7 +602,7 @@ sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 
 ### 6.4 换完必须验证
 
-`scripts/smoke.py` + `scripts/ingest_demo.py` 全量 21 条 + CONTRIBUTING.md §5 的回归要求。级别与预期不符时先定位是哪一层（规则 / 阈值 / 词库 / 模型），不要直接改提示词。
+`scripts/smoke.py` + `scripts/ingest_demo.py` 全量 24 条 + CONTRIBUTING.md §5 的回归要求。级别与预期不符时先定位是哪一层（规则 / 阈值 / 词库 / 模型），不要直接改提示词。
 
 ## 7. 常见使用问题
 
@@ -629,7 +619,6 @@ sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 
 | 现象 | 先看什么 | 处理 |
 |---|---|---|
-| 8080 起不来，日志报 `sqlite3.OperationalError: table events already exists` | `logs/api.err.log`；`ls -l config/data/wscf.db` | 建表非幂等（见 §8）。演示期可直接把旧库挪走：`mv config/data/wscf.db config/data/wscf.db.bak-$(date +%s)`（会丢历史线索），再启动 |
 | 503 `E_MODEL_NOT_READY` | `systemctl is-active vllm`、`/v1/models` | vllm 没起或重启中，runbook §2.2 / §3.4 |
 | 429 `E_RATE_LIMITED` | 注入频率（默认 120 次/分） | 加大 `--delay`，或按类分批 |
 | 400 `E_INVALID_PAYLOAD` | 时间戳是否毫秒、`type` 是否 text/audio | 对照 §3.2 / api-contract.md §3.1 |
@@ -651,9 +640,6 @@ sleep 15 && curl -s http://127.0.0.1:8000/v1/models
 | 项 | 现状 | 应为准的 |
 |---|---|---|
 | 配置文件名 | 代码默认读 CWD 的 `config.yaml`；仓库里只有模板 `config.yaml.example`，服务器上实际是 `config/config.yaml` | 启动时 `WSCF_CONFIG=config/config.yaml`（deployment.md §5 的 `center.yaml` 是旧称；app-structure.md §6.1 的写法是在根目录复制一份 `config.yaml`，二选一） |
-| `make smoke` / `make center` | Makefile 用 `python3.11` 且调用 `python -m app.tools.smoke`（模块不存在） | 用 §2.8 的 `scripts/smoke.py`、§2.3 的 uvicorn 命令 |
-| `make demo` | 调 `demo-inputs/scripts/run_demo.py`，其 config.json 指向 `8000/api/ingest` | 用 §5.1 `scripts/ingest_demo.py`，或给 run_demo 加 `--target` |
-| `demo-inputs/inject/config.json` | `http://127.0.0.1:8000/api/ingest` | 改成 `http://127.0.0.1:8080/v1/ingest` |
-| `app/db.py` 建表 | `CREATE TABLE events (...)` 无 `IF NOT EXISTS`，docstring 却写"幂等"；旧库存在时启动失败 | 应改 `IF NOT EXISTS`；在此之前按 §7.2 挪库 |
+| `make console` | 仍指向旧 Streamlit `app/console.py`（已停用） | 不要用；8501/8502 由 portal 提供 |
 | 注入载荷形态 | `/v1/ingest` 同时接受"契约事件结构"与"演示载荷（type/text/audio/source/meta）" | 已兼容，无需二选一；新脚本建议发契约结构 |
 | `/v1/health` 字段 | 实现在契约字段外多了 `db/ready/ts/version/uptime_s` | 以实现为准，契约应补这些字段 |

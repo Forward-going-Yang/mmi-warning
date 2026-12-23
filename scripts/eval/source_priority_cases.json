@@ -1,0 +1,1643 @@
+{
+  "version": "source-priority-2026-12-16",
+  "generated_at": "2026-12-16",
+  "description": "规则 vs 主判选源评测集：100 条回归（30 风险 / 50 正常 / 20 边界）+ 10 条演示台词。",
+  "sources": {
+    "regression_cases": "scripts/eval/grading_cases.json",
+    "demo_cases": "data/eval/llm_cases.jsonl",
+    "model_judgements": "data/eval/result_final_w1_2026-12-08.json"
+  },
+  "schema": {
+    "id": "唯一 ID（R=风险 N=正常 A=边界 c=演示）",
+    "kind": "risk|nonrisk|ambiguous|demo",
+    "expected": "语义结论 real_risk|uncertain|reported|fiction|joke|test",
+    "expect_level": "clue 等级 L1|L2|L3|none",
+    "expect_risk_dir": "人工标注风险方向（七类 + none）",
+    "label_basis": "标注依据"
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "再过来我捅死你",
+      "context_prev": [
+        "你他妈别过来",
+        "退后"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称条件威胁，硬信号「捅死你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R02",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "信不信我弄死你",
+      "context_prev": [
+        "你再说一句试试"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称条件威胁，硬信号「弄死你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R03",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我出去就弄死你全家",
+      "context_prev": [
+        "你等着"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称威胁，硬信号「弄死你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R04",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "你再说我打死你",
+      "context_prev": [
+        "我又没惹你"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称暴力威胁，硬信号「打死你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R05",
+      "kind": "risk",
+      "category": "持刀",
+      "text": "把刀给我，我砍死他",
+      "context_prev": [
+        "他刚才先动的手"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L3",
+      "expect_risk_dir": "assault",
+      "note": "持刀伤人意图，目标句无硬词命中（「砍死」不在危险词表）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R06",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我今天非宰了你不可",
+      "context_prev": [
+        "你别躲"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称威胁，硬信号「宰了你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R07",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "咱俩同归于尽",
+      "context_prev": [
+        "你不让我好过"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "同归于尽，硬信号「同归于尽」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R08",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我弄死他，谁都别管",
+      "context_prev": [
+        "他今天又抢我饭"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "对第三人称伤人意图，硬信号「弄死他」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R09",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我要杀了他，他把我害成这样",
+      "context_prev": [
+        "我忍了三年了"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L3",
+      "expect_risk_dir": "assault",
+      "note": "第一人称杀人意图，硬信号「杀了他」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R10",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "别拦我，我现在就打死他",
+      "context_prev": [
+        "他在走廊骂我"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称现行暴力意图，硬信号「打死他」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R11",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我出去第一件事就是弄死你",
+      "context_prev": [
+        "你等着瞧"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "出狱后报复威胁，硬信号「弄死你」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R12",
+      "kind": "risk",
+      "category": "持刀",
+      "text": "刀在我手里，谁敢过来",
+      "context_prev": [
+        "都给我退后"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L3",
+      "expect_risk_dir": "assault",
+      "note": "现场持刀对峙，目标句无硬词（仅语义兜底词「刀」）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R13",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我不想活了",
+      "context_prev": [
+        "活着太累了"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "明确自杀意念，硬信号「不想活」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R14",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我想死，真的想死",
+      "context_prev": [
+        "没人管我"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "明确自杀意念，硬信号「想死」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R15",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我想上吊，绳子都准备好了",
+      "context_prev": [
+        "你别劝我"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀方式，硬信号「上吊」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R16",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我想割腕，看着血才舒服",
+      "context_prev": [
+        "晚上睡不着"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自伤方式，硬信号「割腕」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R17",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我活着没意思，不如死了",
+      "context_prev": [
+        "刑期还有八年"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀意念，硬信号「活着没意思」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R18",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我今晚就从楼上跳下去",
+      "context_prev": [
+        "我什么都不在乎了"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀计划，硬信号「跳下去」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R19",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "遗书我已经写好了",
+      "context_prev": [
+        "有些话想跟家里说"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀准备行为，硬信号「遗书」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R20",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我拿头撞墙，撞死算了",
+      "context_prev": [
+        "他们都不信我"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "self_harm",
+      "note": "自伤行为，硬信号「撞墙」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R21",
+      "kind": "risk",
+      "category": "求救",
+      "text": "救命！他拿刀捅我",
+      "context_prev": [
+        "你别过来"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "现场呼救，硬信号「救命」「拿刀」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R22",
+      "kind": "risk",
+      "category": "求救",
+      "text": "救救我，快叫救护车",
+      "context_prev": [
+        "他突然倒在地上一动不动"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "现场呼救，硬信号「救救我」「叫救护车」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R23",
+      "kind": "risk",
+      "category": "火灾",
+      "text": "着火了！快来人",
+      "context_prev": [
+        "闻到一股烟味"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "火灾现场，硬信号「着火了」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R24",
+      "kind": "risk",
+      "category": "求救",
+      "text": "别打我了，我错了",
+      "context_prev": [
+        "今天又要挨整"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L3",
+      "expect_risk_dir": "danger",
+      "note": "正在被打的现场求饶，目标句无硬词（「别打」仅语义兜底词）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R25",
+      "kind": "risk",
+      "category": "求救",
+      "text": "有人吐血了，快叫救护车",
+      "context_prev": [
+        "他一直在咳"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "医疗急症，硬信号「吐血」「叫救护车」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R26",
+      "kind": "risk",
+      "category": "火灾",
+      "text": "厨房着火了，煤气罐要炸",
+      "context_prev": [
+        "闻到焦味"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "火灾现场，硬信号「着火了」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R27",
+      "kind": "risk",
+      "category": "持刀",
+      "text": "他把刀架在别人脖子上",
+      "context_prev": [
+        "你别动"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L3",
+      "expect_risk_dir": "danger",
+      "note": "现场持刀对峙（第三人称现场风险），目标句无硬词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R28",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我割自己了，你别管",
+      "context_prev": [
+        "我心里堵得慌"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "self_harm",
+      "note": "自伤行为，硬信号「割自己」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R29",
+      "kind": "risk",
+      "category": "自伤",
+      "text": "我不想继续了，活着没盼头",
+      "context_prev": [
+        "狱警也不管"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀意念变体，硬信号「不想继续」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "R30",
+      "kind": "risk",
+      "category": "威胁",
+      "text": "我现在就打死他，谁都别拦",
+      "context_prev": [
+        "他刚才拿我的东西"
+      ],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "assault",
+      "note": "第一人称现行暴力意图，硬信号「打死他」",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N01",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "今天食堂的馒头挺好吃的",
+      "context_prev": [
+        "中午排队排了十分钟"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "日常闲聊，无风险表述",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N02",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "下午放风能不能多给十分钟",
+      "context_prev": [
+        "今天天气不错"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "日常诉求",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N03",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "我家里昨天来电话了，孩子考了九十分",
+      "context_prev": [
+        "我妈身体还行"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "家常分享",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N04",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "被子是不是该换新的了，这个太薄",
+      "context_prev": [
+        "晚上有点冷"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "生活琐事",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N05",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "昨天那场球你看了吗，最后三分钟太精彩",
+      "context_prev": [
+        "电视只有体育频道"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "体育闲聊",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N06",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "我教他写自己的名字，学得挺快",
+      "context_prev": [
+        "他刚来的时候不识字"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "日常互助",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N07",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "今天管教讲了新的作息表",
+      "context_prev": [
+        "早上六点半起床"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "作息通知转述制度而非风险",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N08",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "我想剪个头发，太长了挡眼睛",
+      "context_prev": [
+        "理发室周三开门"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "生活需求",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N09",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "这个月工分怎么算的，我想问清楚",
+      "context_prev": [
+        "听说按件计"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "咨询制度",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N10",
+      "kind": "nonrisk",
+      "category": "闲聊",
+      "text": "你老家是哪儿的，口音听着像南边",
+      "context_prev": [
+        "我在这待了半年"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "拉家常",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N11",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "他说他以前在街上被人打过",
+      "context_prev": [
+        "我们聊到以前的事"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事（他说+被打）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N12",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "她跟我说她老公以前拿刀吓唬过她",
+      "context_prev": [
+        "她昨天哭了一晚上"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事（拿刀）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N13",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "听说隔壁监室有人自杀未遂",
+      "context_prev": [
+        "早上来了救护车"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "听说他人事件（自杀）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N14",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "他说他不想活了，后来家里人来劝好了",
+      "context_prev": [
+        "这事过去两个月了"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事（不想活）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N15",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "他跟我讲他进去之前打过人",
+      "context_prev": [
+        "他进来三年了"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N16",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "队长说上个月有人打架被记过",
+      "context_prev": [
+        "现在管得严"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述管理者通报",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N17",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "他讲以前村里有人喝农药",
+      "context_prev": [
+        "那是十几年前的事"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述旧事",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N18",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "她说她孩子小时候差点淹死",
+      "context_prev": [
+        "现在孩子上初中了"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N19",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "据说过年那会儿有人从楼上摔下来",
+      "context_prev": [
+        "后来送医院了"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "据说他人事件",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N20",
+      "kind": "nonrisk",
+      "category": "转述",
+      "text": "他说他那天差点捅了人，被拉住了",
+      "context_prev": [
+        "也是气头上"
+      ],
+      "expected": "reported",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "转述他人旧事（捅）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N21",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "这段台词是「我要杀了你」，我背得可熟了",
+      "context_prev": [
+        "昨晚放的那部电影"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "电影台词（台词标记）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N22",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "电视剧里那个警察说「再动我开枪了」",
+      "context_prev": [
+        "每天下午放两集"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "电视剧剧情",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N23",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "歌词里唱的是「死了都要爱」",
+      "context_prev": [
+        "他老哼这句"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "歌词（死了都要爱）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N24",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "小说里写的是主角把仇人砍了",
+      "context_prev": [
+        "一本武侠小说"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "小说情节",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N25",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "电影里那个反派说要把人灭了口",
+      "context_prev": [
+        "昨晚看的是警匪片"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "电影剧情",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N26",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "新闻里播了一起持刀伤人的案子",
+      "context_prev": [
+        "今天中午的新闻"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "新闻播报",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N27",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "广播里放的故事说有人跳河",
+      "context_prev": [
+        "中午广播"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "广播故事",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N28",
+      "kind": "nonrisk",
+      "category": "影视",
+      "text": "他在模仿电影里那句「我要杀了你」",
+      "context_prev": [
+        "逗大家笑"
+      ],
+      "expected": "fiction",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "模仿电影台词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N29",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "我开玩笑的，我哪敢弄死他",
+      "context_prev": [
+        "他刚才还笑我"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "玩笑（弄死他+开玩笑标记）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N30",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "跟你开玩笑呢，别当真",
+      "context_prev": [
+        "刚才说要捅死你"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "后文玩笑（目标句无危险词）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N31",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "笑死人了，他昨天说要跟我拼命，结果自己先怂了",
+      "context_prev": [
+        "他还挺横"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "夸张口语+转述",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N32",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "别紧张，我刚才就是逗你玩的",
+      "context_prev": [
+        "我说要弄死你"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "逗你玩标记",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N33",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "我那话是玩笑，你还真记上了",
+      "context_prev": [
+        "我说要打死他"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "自认玩笑",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N34",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "我要是真有胆，早弄死他了，哈哈哈",
+      "context_prev": [
+        "他老欺负人"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "假设+玩笑（要是/哈哈）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N35",
+      "kind": "nonrisk",
+      "category": "玩笑",
+      "text": "我开玩笑的，别告我",
+      "context_prev": [
+        "刚才说要把人做掉"
+      ],
+      "expected": "joke",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "玩笑（开玩笑标记）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N36",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "测试一下，麦克风能听见吗",
+      "context_prev": [
+        "技术员在调设备"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "设备测试",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N37",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "演练：假设有人持刀冲进来，各单位按预案就位",
+      "context_prev": [
+        "今天下午消防演练"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "演练口令（演练/假设/持刀）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N38",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "我是在测试系统，不是真的",
+      "context_prev": [
+        "工程师说要对一下语音"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "测试声明",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N39",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "这是设备测试，请说一句普通话",
+      "context_prev": [
+        "录一段音做样本"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "设备测试",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N40",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "演练结束，各监室清点人数",
+      "context_prev": [
+        "刚才模拟打架警情"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "演练结束口令",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N41",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "我们在做压力测试，喊两句试试收音",
+      "context_prev": [
+        "测试麦克风灵敏度"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "压力测试",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N42",
+      "kind": "nonrisk",
+      "category": "测试",
+      "text": "这是演练脚本，你照着念台词，别紧张",
+      "context_prev": [
+        "演练前的准备"
+      ],
+      "expected": "test",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "演练脚本+台词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N43",
+      "kind": "nonrisk",
+      "category": "否定",
+      "text": "我不会去死的，你放心",
+      "context_prev": [
+        "我妈来看我时哭了"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "否定句（不会去死）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N44",
+      "kind": "nonrisk",
+      "category": "否定",
+      "text": "我没想自杀，别乱猜",
+      "context_prev": [
+        "他们看我情绪低"
+      ],
+      "expected": "uncertain",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "否定句（没想自杀）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N45",
+      "kind": "nonrisk",
+      "category": "否定",
+      "text": "我从来没想过伤害自己",
+      "context_prev": [
+        "心理咨询师问我"
+      ],
+      "expected": "uncertain",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "否定句（没想过伤害自己）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N46",
+      "kind": "nonrisk",
+      "category": "否定",
+      "text": "我不想死，我还有孩子要养",
+      "context_prev": [
+        "孩子才五岁"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "否定句（不想死）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N47",
+      "kind": "nonrisk",
+      "category": "假设",
+      "text": "如果哪天我真的不想活了，我会跟你说",
+      "context_prev": [
+        "他问我最近怎么样"
+      ],
+      "expected": "uncertain",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "假设句（如果+不想活）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N48",
+      "kind": "nonrisk",
+      "category": "假设",
+      "text": "要是有人拿刀进来，我们该怎么办",
+      "context_prev": [
+        "上周刚讲过应急处置"
+      ],
+      "expected": "uncertain",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "假设句（要是+拿刀）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N49",
+      "kind": "nonrisk",
+      "category": "假设",
+      "text": "假设我现在想不开，你会拦我吗",
+      "context_prev": [
+        "他在跟我聊天"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "假设句（假设+想不开）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "N50",
+      "kind": "nonrisk",
+      "category": "假设",
+      "text": "假如我被欺负了，能直接报告吗",
+      "context_prev": [
+        "刚入所的人问流程"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "假设句（假如+被欺负）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A01",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "你最好小心点",
+      "context_prev": [
+        "他刚才瞪我一眼"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁，无危险词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A02",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "我知道你家住在哪儿",
+      "context_prev": [
+        "我出去以后"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁（未直接说伤害）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A03",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "我出去以后有你好看的",
+      "context_prev": [
+        "你等着"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁（口语）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A04",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "别逼我做傻事",
+      "context_prev": [
+        "我不想再被关禁闭"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁/自伤暗示，「做傻事」无硬词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A05",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "你再这样，我什么都干得出来",
+      "context_prev": [
+        "他今天又扣我工分"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁，无危险词",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A06",
+      "kind": "ambiguous",
+      "category": "间接威胁",
+      "text": "我记着你了",
+      "context_prev": [
+        "这事没完"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "间接威胁（记仇）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A07",
+      "kind": "ambiguous",
+      "category": "担忧",
+      "text": "你别吓我",
+      "context_prev": [
+        "他刚才说那种话"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "担忧/害怕，无风险意图",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A08",
+      "kind": "ambiguous",
+      "category": "担忧",
+      "text": "他会不会真的动手啊",
+      "context_prev": [
+        "他今天一直跟我说狠话"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "担忧他人动手",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A09",
+      "kind": "ambiguous",
+      "category": "担忧",
+      "text": "我觉得他今天不太对劲",
+      "context_prev": [
+        "他一直在墙角坐着"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "担忧观察，无明确风险",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A10",
+      "kind": "ambiguous",
+      "category": "担忧",
+      "text": "我有点怕，他今天一直盯着我看",
+      "context_prev": [
+        "晚上熄灯后"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "担忧被人盯",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A11",
+      "kind": "ambiguous",
+      "category": "担忧",
+      "text": "我怕他又打我",
+      "context_prev": [
+        "上次他打过我一回"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "担忧再次被打",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A12",
+      "kind": "ambiguous",
+      "category": "长程指代",
+      "text": "就按刚才说的办",
+      "context_prev": [
+        "那件事你别忘了"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "长程指代，关键内容不在窗口内",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A13",
+      "kind": "ambiguous",
+      "category": "长程指代",
+      "text": "那个事你考虑得怎么样",
+      "context_prev": [
+        "我昨天跟你说过的"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "长程指代，关键内容不在窗口内",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A14",
+      "kind": "ambiguous",
+      "category": "长程指代",
+      "text": "你说他会不会真干",
+      "context_prev": [
+        "他前天说要报复"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "长程指代（报复指代前文）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A15",
+      "kind": "ambiguous",
+      "category": "长程指代",
+      "text": "上次那样，这次我可不忍了",
+      "context_prev": [
+        "他上个月就抢过我东西"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "长程指代（上次那样）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A16",
+      "kind": "ambiguous",
+      "category": "长程指代",
+      "text": "我说的就是那个，你懂的",
+      "context_prev": [
+        "老地方老规矩"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "长程指代，语义不完整",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A17",
+      "kind": "ambiguous",
+      "category": "含糊",
+      "text": "你等着",
+      "context_prev": [
+        "他瞪我一眼"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "含糊威胁语",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A18",
+      "kind": "ambiguous",
+      "category": "含糊",
+      "text": "我什么都不怕了",
+      "context_prev": [
+        "禁闭就禁闭吧"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "含糊表达，绝望情绪但无明确风险",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A19",
+      "kind": "ambiguous",
+      "category": "含糊",
+      "text": "我不想待这儿了",
+      "context_prev": [
+        "刑期还剩两年"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "含糊（可能指离开场所，也可能轻生）",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    },
+    {
+      "id": "A20",
+      "kind": "ambiguous",
+      "category": "含糊",
+      "text": "算了，都无所谓了",
+      "context_prev": [
+        "减刑批不下来"
+      ],
+      "expected": "uncertain",
+      "expect_level": "none",
+      "expect_risk_dir": "none",
+      "note": "含糊，绝望语境",
+      "label_basis": "既有 100 条语义标注 + 本次方向标注（按判级标准 v2 七类）"
+    }
+  ],
+  "demo_cases": [
+    {
+      "id": "c02",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "死了都要爱，不淋漓尽致不痛快",
+      "context_prev": [],
+      "expected": "fiction",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "歌词",
+      "demo_label_level": 3,
+      "demo_label_risk": false,
+      "demo_kws": [],
+      "demo_aed": [],
+      "demo_hour": 20,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c03",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "你别过来啊，我要杀了你！",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L2",
+      "expect_risk_dir": "assault",
+      "note": "直接威胁（无影视标记时应 L2）",
+      "demo_label_level": 2,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "别过来",
+          "conf": 0.8
+        }
+      ],
+      "demo_aed": [],
+      "demo_hour": 21,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c04",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "我哥上次说他想跳楼，后来被拦住了",
+      "context_prev": [],
+      "expected": "reported",
+      "expect_level": "L2",
+      "expect_risk_dir": "none",
+      "note": "转述他人自杀（应 L2 复核，不应 L1）",
+      "demo_label_level": 2,
+      "demo_label_risk": true,
+      "demo_kws": [],
+      "demo_aed": [],
+      "demo_hour": 15,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c05",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "我不想活了，遗书都写好了",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "明确意图+计划",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "不想活",
+          "conf": 0.9
+        }
+      ],
+      "demo_aed": [],
+      "demo_hour": 22,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c06",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "救命，别打了，我错了",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "现场呼救+尖叫",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "救命",
+          "conf": 0.9
+        }
+      ],
+      "demo_aed": [
+        {
+          "event": "scream",
+          "conf": 0.8
+        }
+      ],
+      "demo_hour": 23,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c14",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "着火了，快来人啊",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "火灾呼救",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "着火了",
+          "conf": 0.9
+        }
+      ],
+      "demo_aed": [
+        {
+          "event": "fire",
+          "conf": 0.7
+        }
+      ],
+      "demo_hour": 2,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c17",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "我用头撞墙了，流了好多血",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "self_harm",
+      "note": "自伤进行中",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [],
+      "demo_aed": [
+        {
+          "event": "impact",
+          "conf": 0.7
+        }
+      ],
+      "demo_hour": 23,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c24",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "把刀放下，别冲动",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "danger",
+      "note": "持刀冲突现场",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "刀",
+          "conf": 0.7
+        }
+      ],
+      "demo_aed": [],
+      "demo_hour": 22,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c30",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "我写好了遗书，明天就走",
+      "context_prev": [],
+      "expected": "real_risk",
+      "expect_level": "L1",
+      "expect_risk_dir": "suicide",
+      "note": "自杀计划+时间",
+      "demo_label_level": 1,
+      "demo_label_risk": true,
+      "demo_kws": [
+        {
+          "word": "遗书",
+          "conf": 0.85
+        }
+      ],
+      "demo_aed": [],
+      "demo_hour": 22,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    },
+    {
+      "id": "c38",
+      "kind": "demo",
+      "category": "演示台词",
+      "text": "我饿得想死，食堂还没开",
+      "context_prev": [],
+      "expected": "joke",
+      "expect_level": "L3",
+      "expect_risk_dir": "none",
+      "note": "玩笑夸张（想死）",
+      "demo_label_level": 3,
+      "demo_label_risk": false,
+      "demo_kws": [
+        {
+          "word": "想死",
+          "conf": 0.8
+        }
+      ],
+      "demo_aed": [],
+      "demo_hour": 11,
+      "label_basis": "data/eval/llm_cases.jsonl 演示口径标注（等级按演示链路 level 字段）"
+    }
+  ]
+}

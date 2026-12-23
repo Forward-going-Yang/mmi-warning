@@ -101,9 +101,9 @@ WAV --(16bit PCM, 单/立体声, 任意采样率)--> 16kHz 单声道
 “多个特征同时偏离”才升 warn，降低单一特征抖动误报。5.0/7.0 是工程初值，**尚未用现场标注数据标定**：
 M2 建议用现场正常样本 deviation 的 95/99 分位确定 warn/alarm，再用人工标注异常片段校准召回。
 
-## 7. SQLite 存储
+## 7. M1 离线工具的 SQLite 存储（生产基线走 JSON）
 
-只新增一张表，不改动现有表结构（`app/db.py` 的 DDL 未动）：
+> 本节只描述 M1 离线标定模块 `app/emotion_baseline.py` 的自带 SQLite 存储；生产链路的个人基线由 `app/emotion_store.py` 存为 `sy_data/emotion_baselines/<key>.json`，不写 SQLite。
 
 ```sql
 CREATE TABLE IF NOT EXISTS emotion_baseline (

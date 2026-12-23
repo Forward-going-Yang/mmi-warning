@@ -9,7 +9,7 @@
 1. 每个验证项有唯一编号，编号与 `roadmap.md` 的阶段一一对应。
 2. 判定只有「通过 / 不通过」，不认可「基本通过」。
 3. 不通过项必须记录现象、复现步骤、日志路径。
-4. 演示样例集位于 `demo-inputs/samples/samples.json`，共 21 条，覆盖 7 类。
+4. 演示样例集位于 `demo-inputs/samples/samples.json`，共 24 条，覆盖 7 类。
 
 ## 2. 测试矩阵
 
@@ -81,14 +81,14 @@
 | B-07 | 推理服务自启 | 通过：重启后 vllm enabled/active，API 10 秒就绪 |
 | B-08 | 失败单元 | 通过：0 个 |
 
-## 2.6 应用部署验证（已执行，2026-11-25）
+## 2.6 应用部署验证（已执行，2026-11-25；旧看板时期的记录）
 
 | ID | 项 | 步骤 | 结果 |
 |---|---|---|---|
 | D-01 | 服务自启 | 整机重启后检查 7 个单元 | **通过**：全部 enabled+active，失败 0 |
 | D-02 | 依赖顺序 | 重启后等待 API | **通过**：vllm 冷启 30s，API 10-45s 内 `/v1/health` 可用 |
 | D-03 | 健康检查 | `GET /v1/health` | **通过**：llm/asr/emotion/vector/edge/db 全 true，ready=true |
-| D-04 | 看板 | `GET :8501/_stcore/health` | **通过**：OK，跨机 HTTP 200 |
+| D-04 | 看板（旧 Streamlit） | `GET :8501/_stcore/health` | **通过**：OK，跨机 HTTP 200；该看板已停用，当前 portal 验收见 V5 |
 | D-05 | GPU 独占 | `nvidia-smi --query-compute-apps` | **通过**：仅 VLLM::EngineCore 6166 MiB |
 | D-06 | 三级分档 | 4 条不同样例注入 | **通过**：自杀→L1/high，威胁→L1/high，黑话→L2/medium，日常→L3/low |
 | D-07 | 重启幂等 | 连续 restart 两次 | **通过**：均 20s 内就绪，数据保留（修复前必然失败） |
@@ -96,7 +96,7 @@
 | D-09 | 结论护栏 | 任一线索 | **通过**：`is_conclusion` 恒为 false |
 | D-10 | 版本一致 | 两侧 `git rev-parse HEAD` | **通过**：同为 `71b2d7c` |
 
-## 2.7 边缘部署验证（.164 交付期记录，2026-11-25）
+## 2.7 边缘部署验证（.164 交付期记录，2026-11-25；设备已迁移到 .156）
 
 | ID | 项 | 步骤 | 结果 |
 |---|---|---|---|
@@ -166,15 +166,15 @@ bash scripts/test_all.sh --base http://192.168.1.142:8080
 
 | 脚本 | 改动 |
 |---|---|
-| `audio_detect_test.py` | ① AED 检查从 **CED** 改为 **PANNs**（`model.onnx` + `model.onnx.data` + 标签，缺权重文件会 FAIL）；② 配置仍指向 CED 时给 **WARN** 并提示迁移；③ 关键词检查新增**条数下限 200**（当前 233，回退到 17 条会 WARN）；④ 新增 `WARN` 状态（不阻塞执行） |
+| `audio_detect_test.py` | ① AED 检查从 **CED** 改为 **PANNs**（`model.onnx` + `model.onnx.data` + 标签，缺权重文件会 FAIL）；② 配置仍指向 CED 时给 **WARN** 并提示迁移；③ 关键词检查新增**条数下限 200**（当前 248，低于下限 200 会 WARN）；④ 新增 `WARN` 状态（不阻塞执行） |
 | `test_console_apptest.py` | 原为打印脚本，改为**带断言与退出码**的测试：4/5 个标签页、辅助判断声明、能力页含 PANNs 与分级推送 |
 | `test_api_contract.py` | **新增**，覆盖 14 项接口与权限边界 |
 | `test_all.sh` | **新增**，编排全部中心侧测试并汇总 |
 | `test_edge_async_inference.py` | 边缘推理线程/队列单测（**在边缘机执行**：`python3 scripts/test_edge_async_inference.py`，7 项） |
 | `test_grading_rules.py` | 判级规则单测（情绪不定级、单路分级、边缘弱证据、时段语境、语料补词） |
-| `test_keyword_levels.py` | 词表与等级表一致性校验（当前 233 条） |
+| `test_keyword_levels.py` | 词表与等级表一致性校验（当前 248 条 / 等级表 233 条） |
 | `test_cumulative.py` | 累计积分单测 + 现网集成（含 risk_bearing 回归） |
-| `test_time_window.py` | 允许时段单测 + 现网降档验证 |
+| `test_time_window.py` | 允许时段单测（`per_utterance` 旧路径；v3 `context` 时间不参与判级） |
 
 ### 2.9.4 踩坑记录（测试脚本自身）
 
@@ -229,7 +229,7 @@ done
 
 - [ ] 三级出口均可在实际运行中复现
 - [ ] L1 端到端时长符合目标（音频类 8 - 11 秒）
-- [ ] 每条线索含完整证据链与三员投票记录
+- [ ] 每条线索含完整证据链、证据分与语义结论（回滚路径另有三员投票记录）
 - [ ] 台账可按时间、级别、状态检索并导出
 - [ ] 词库可通过 `/v1/rules` 热更新，无需重启
 - [ ] 边缘缓存 7 天滚动且加密

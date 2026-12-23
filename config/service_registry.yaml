@@ -1,0 +1,11 @@
+# 服务注册表（合同 §2，冻结于 2026-12-16）
+version: 1
+services:
+  ingest:  {kind: edge, host: local, port: 8765, health: /health, requires: [], always_on: true}
+  kws:     {kind: edge, host: local, port: 8770, health: /health, requires: [ingest]}
+  aed:     {kind: edge, host: local, port: 8771, health: /health, requires: [ingest]}
+  asr:     {kind: cpu,  host: xb,    port: 8081, health: /health, requires: [ingest]}
+  emotion: {kind: cpu,  host: xb,    port: 8082, health: /health, requires: [ingest]}
+  vector:  {kind: cpu,  host: xb,    port: 8083, health: /health, requires: []}
+  llm:     {kind: gpu,  host: xb,    port: 8000, health: /v1/models, requires: [], backend: cuda}
+  grading: {kind: cpu,  host: xb,    port: 8080, health: /v1/health, requires: [ingest]}

@@ -80,7 +80,7 @@ Arch 系统 Python 直接跑 edge（依赖清单见 `requirements-edge.txt`）�
 |---|---|---|
 | `audio.source` | `none` | 只收节点 HTTP 上传，不回放 |
 | `audio.realtime` | **`true`** | 必须为 true，否则空转跑飞（见 §6.2） |
-| `kws.keywords` | `config/keywords.zh.txt` | 233 条中文关键词（2026-11-26 扩容，原 17 条备份为 `keywords_min17.zh.txt.bak`） |
+| `kws.keywords` | `config/keywords.zh.txt` | 248 条中文关键词（2026-12-08 现状；2026-11-26 曾扩至 233 条） |
 
 ### 6.2 已知陷阱：`realtime: false` 会空转跑飞
 
@@ -161,4 +161,4 @@ python3 -m edge.main --config edge.yaml --once --no-report
 | 麦克风实时链路未整链验证 | 只验证了 arecord 可采集 | 接真实麦克风后把 `audio.source` 改 `mic`、`device: hw:1,0` |
 | 当前跑的是模型自带测试音频 | 不是监所场景素材 | 换成 `demo-inputs/audio/*.wav` 前需先生成演示音频 |
 | 片段不在中心 | 中心无法回放边缘证据 | 正式版由中心拉取或改上传策略 |
-| 关键词覆盖 | 已扩至 233 条（2026-11-26） | 继续按现场语料扩充，改词表不需重训 |
+| 关键词覆盖 | 已扩至 248 条（2026-12-08 现状） | 继续按现场语料扩充，改词表不需重训 |

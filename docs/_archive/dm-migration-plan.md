@@ -1,8 +1,10 @@
+> 历史档案：仅记录当时决策，不代表当前实现；当前实现以 docs/README.md 为准。
+
 # 达梦（DM8）迁移实测与计划
 
 状态：**可行性已验证（本地 DM8 实例），未上生产** | 日期：2026-12-04 | 责任人：研发组
 前置结论：**能做，难度"高但可控"**；代码改造 4~6 周（1 人），含数据迁移与回归 6~8 周。
-相关：[data-model.md](data-model.md) · [portal-api.md](portal-api.md) · [portal.md](portal.md)
+相关：[data-model.md](../data-model.md) · [portal-api.md](../portal-api.md) · [portal.md](../portal.md)
 
 ## 1. 实测环境
 

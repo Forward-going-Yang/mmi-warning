@@ -21,19 +21,32 @@ from typing import Any, Dict, List, Optional
 from fastapi import Body, FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
-from app import __version__, auth, grading
+from app import __version__, auth, grading, grading_runtime
 from app.adapters.asr import get_asr
 from app.config import AppConfig, get_config
-from app.db import CLUE_STATUSES, Database, now_ms, open_database
-from app.pipeline import CenterPipeline, get_pipeline, resolve_audio_path
+from app.db import CLUE_STATUSES, now_ms, open_database
+from app.grading_queue import (
+    GradingQueue,
+    QueueBackpressure,
+    QueueClosed,
+    empty_metrics as _empty_queue_metrics,
+    make_idempotency_key,
+)
+from app.pipeline import (
+    CenterPipeline,
+    get_kws_only_metrics,
+    get_pipeline,
+    resolve_audio_path,
+)
 from app.push import (
     ROLES as PUSH_ROLES,
     PushService,
     ack_allowed,
     replay_on_connect,
 )
+from app.service_clients import apply_service_clients, service_mode
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +90,20 @@ class AudioIn(BaseModel):
     clip_ref: str = ""
     duration_ms: int = 0
     energy_db: Optional[float] = None
+
+
+class AudioGradeIn(BaseModel):
+    """合同 §3.7 判级入口请求体：ingest 断句后上传的整段音频。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    audio_b64: str = Field(min_length=1)
+    sample_rate: int = 16000
+    channels: int = 1
+    ts_ms: Optional[int] = None
+    node_id: str = ""
+    box_id: str = ""
+    meta: Dict[str, Any] = Field(default_factory=dict)
 
 
 class KwsIn(BaseModel):
@@ -296,12 +323,30 @@ class ServiceState:
         self.pipeline.push_hook = self.push.notify_clue
         # 慢路径线索（后台线程）也要走 SSE/告警总线，否则大屏红闪/声音告警收不到
         self.pipeline.bus_hook = lambda clue: _publish_clue(self, clue)
+        # 合同 §11 服务拆分开关：split（默认）时把 pipeline 的 asr/emotion/vector 换成 HTTP
+        # 客户端，本进程不再内嵌加载模型；调用失败由客户端标记 unavailable 后继续判级（合同 §4）。
+        # WSCF_SERVICE_MODE=legacy 时 apply_service_clients 返回空字典，pipeline 保持原单进程行为。
+        self.service_mode = service_mode()
+        self.service_clients = apply_service_clients(self.pipeline)
         self.bus = EventBus()
         self.limiter = RateLimiter(config.server.ingest_rate_limit)
         self.started_at = now_ms()
         self._ready_cache: Optional[Dict[str, Any]] = None
         self._ready_at = 0.0
         self._ready_lock = threading.Lock()
+        # 判级并发队列（总计划 §1.4）：仅 grading.queue.enabled=true 时创建；
+        # 默认关闭 => /v1/ingest、/v1/audio 继续走原同步路径，行为与改造前一致。
+        self.grading_queue: Optional[GradingQueue] = _create_grading_queue(self)
+
+    def _run_queued_grading(self, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """队列 worker 内执行：复用旧同步判级内核（校验->落库->流水线->推送）。"""
+        return _process_event(
+            self,
+            payload["event"],
+            payload.get("transcript"),
+            payload.get("audio_path"),
+            payload.get("raw"),
+        )
 
     def readiness(self) -> Dict[str, Any]:
         """各模型就绪状态，5 秒缓存，避免健康检查频繁探测。"""
@@ -312,14 +357,20 @@ class ServiceState:
             llm_ready = bool(self.pipeline.llm.is_ready(timeout=1.5))
             if self.pipeline.llm_secondary is not None:
                 llm_ready = llm_ready and bool(self.pipeline.llm_secondary.is_ready(timeout=1.5))
-            asr_ready = bool(get_asr(self.config).is_ready())
-            # baseline 模式不加载旧 emotion2vec（pipeline.emotion=None），属正常就绪。
-            emotion_ready = (
-                bool(self.pipeline.emotion.is_ready())
-                if self.pipeline.emotion is not None
-                else True
-            )
-            vector_ready = bool(self.pipeline.vector.is_ready())
+            if self.service_clients:
+                # split 模式：模块就绪以独立服务 /health 为准（5s 缓存，短超时）。
+                asr_ready = bool(self.service_clients["asr"].health_ok())
+                emotion_ready = bool(self.service_clients["emotion"].health_ok())
+                vector_ready = bool(self.service_clients["vector"].health_ok())
+            else:
+                asr_ready = bool(get_asr(self.config).is_ready())
+                # baseline 模式不加载旧 emotion2vec（pipeline.emotion=None），属正常就绪。
+                emotion_ready = (
+                    bool(self.pipeline.emotion.is_ready())
+                    if self.pipeline.emotion is not None
+                    else True
+                )
+                vector_ready = bool(self.pipeline.vector.is_ready())
             db_ready = bool(self.db.health())
             data = {
                 "llm": llm_ready,
@@ -328,6 +379,7 @@ class ServiceState:
                 "vector": vector_ready,
                 "edge": True,  # 中心 HTTP 接入通道可用
                 "db": db_ready,
+                "mode": self.service_mode,
                 "ready": bool(llm_ready and asr_ready and emotion_ready and vector_ready and db_ready),
                 "ts": now_ms(),
                 "version": __version__,
@@ -361,10 +413,21 @@ async def lifespan(app: FastAPI):
     app.state.wscf = state
     # 黑话词条的权威来源是 rules 表：先预置给向量索引，
     # 这样持久化索引丢失/损坏时重建用的是库里的词，而不是只留内置 16 条。
+    # split 模式下 state.pipeline.vector 是 VectorClient，prime() 走 HTTP；服务未起时只告警。
     try:
         db_slang = _slang_entries_from_rules(state.db.list_rules())
         if db_slang:
-            state.pipeline.vector.prime(db_slang)
+            if state.service_clients:
+                # vector 首次建索引可能超过客户端 5s 超时（bge-m3 冷加载），
+                # 放后台线程推词条，避免拖慢中心服务启动。
+                threading.Thread(
+                    target=state.pipeline.vector.prime,
+                    args=(db_slang,),
+                    name="slang-prime",
+                    daemon=True,
+                ).start()
+            else:
+                state.pipeline.vector.prime(db_slang)
     except Exception as exc:  # 启动阶段失败不阻塞服务
         logger.warning("启动时预置黑话词条失败: %s", exc)
     await state.push.start()
@@ -375,6 +438,13 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        # 先关判级队列：让 worker 排空在途判级（仍可写 SSE/告警总线），再停推送任务。
+        grading_queue = getattr(state, "grading_queue", None)
+        if grading_queue is not None:
+            try:
+                await asyncio.to_thread(grading_queue.close)
+            except Exception as exc:  # 关闭失败不阻断服务退出
+                logger.warning("关闭判级队列失败: %s", exc)
         state.bus._closed = True
         await state.push.stop()
 
@@ -421,6 +491,14 @@ class LoginIn(BaseModel):
 async def auth_guard(request: Request, call_next):
     """鉴权中间件：公开路径放行；其余按角色校验 JWT；服务令牌供边缘/脚本调用。"""
     if os.environ.get("WSCF_AUTH_DISABLED") == "1":
+        return await call_next(request)
+    # 判级运行时热重载接口（演示规则包/合并开关，合同 §1.3）：用 X-WSCF-Admin-Token
+    # 自校验，不走 JWT（CLI/操作卡用管理 token 直接调用）。
+    if request.url.path.rstrip("/") == "/v1/admin/grading-state":
+        return await call_next(request)
+    # 合同 §3.7：/v1/audio 是边缘 ingest 的判级入口，与 /v1/ingest 同级开放
+    # （边缘进程没有 JWT；若需要收紧，可改为要求 x-service-token）。
+    if request.url.path.rstrip("/") == "/v1/audio":
         return await call_next(request)
     service_token = os.environ.get("WSCF_SERVICE_TOKEN") or "wscf-service-local"
     header_token = request.headers.get("x-service-token") or ""
@@ -530,6 +608,9 @@ def _clue_brief(clue: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _publish_clue(state: ServiceState, clue: Dict[str, Any]) -> None:
+    if str(clue.get("kind") or "") == "transcript":
+        state.bus.publish("transcript.created", clue)
+        return
     state.bus.publish("clue.created", clue)
     level = int(clue.get("level") or 3)
     if level == 1 and state.config.alarm.enabled:
@@ -568,7 +649,7 @@ def _save_clip(state: ServiceState, audio_payload: Dict[str, Any], box_id: str, 
     try:
         raw = base64.b64decode(encoded)
     except (binascii.Error, ValueError) as exc:
-        raise ApiError("E_INVALID_PAYLOAD", "invalid audio.data_b64: %s" % exc, 400)
+        raise ApiError("E_INVALID_PAYLOAD", "invalid audio.data_b64: %s" % exc, 400) from exc
     filename = str(audio_payload.get("filename") or "clip.wav")
     suffix = pathlib.Path(filename).suffix.lower()
     if suffix not in (".wav", ".mp3", ".flac", ".ogg", ".m4a"):
@@ -742,6 +823,118 @@ def _process_event(
     return clue
 
 
+# ---------- 判级并发队列接线（总计划 §1.4 / 任务书 C） ----------
+
+#: 队列优先级（数值越小越优先，见 app/grading_queue.py）。
+QUEUE_PRIORITY_HARD = 1      # 硬信号（救命/捅死/自杀…）=> L1 口径
+QUEUE_PRIORITY_SIGNAL = 2    # AED 强信号 / KWS 命中 => L2 口径
+QUEUE_PRIORITY_NORMAL = 3    # 普通文本/慢路径 => L3 口径
+#: AED 强信号置信度阈值（低于阈值只算普通任务，避免弱声学抢占队列）。
+QUEUE_AED_STRONG_CONF = 0.6
+
+
+def _create_grading_queue(state: ServiceState) -> Optional[GradingQueue]:
+    """按 grading.queue 配置创建判级队列；enabled=false 返回 None（旧同步路径）。"""
+    queue_conf = getattr(getattr(state.config, "grading", None), "queue", None)
+    if queue_conf is None or not bool(getattr(queue_conf, "enabled", False)):
+        return None
+    size = int(getattr(queue_conf, "size", 256) or 256)
+    workers = int(getattr(queue_conf, "workers", 2) or 2)
+    timeout_s = float(getattr(queue_conf, "backpressure_timeout_s", 5.0) or 0.0)
+    queue = GradingQueue(
+        size=size,
+        workers=workers,
+        handler=state._run_queued_grading,
+        backpressure_timeout_s=timeout_s,
+    )
+    logger.info(
+        "判级并发队列已启用 size=%s workers=%s backpressure_timeout_s=%s",
+        queue.size,
+        queue.workers,
+        queue.backpressure_timeout_s,
+    )
+    return queue
+
+
+def _strong_aed_signal(event: Dict[str, Any]) -> bool:
+    """事件是否带 AED 强信号（conf>=QUEUE_AED_STRONG_CONF 的条目）。"""
+    for item in event.get("aed") or []:
+        if not isinstance(item, dict):
+            return True
+        try:
+            conf = float(item.get("conf") or 0.0)
+        except (TypeError, ValueError):
+            conf = 0.0
+        if conf >= QUEUE_AED_STRONG_CONF:
+            return True
+    return False
+
+
+def _queue_priority(
+    state: ServiceState, event: Dict[str, Any], transcript: Optional[str]
+) -> int:
+    """轻量优先级预判（不做完整判级）：硬信号->1，AED 强信号/KWS->2，其余->3。
+
+    只做词表扫描与事件字段判断，耗时微秒级；判级本身仍在队列 worker 内完成。
+    """
+    try:
+        rules = list(getattr(state.config.grading, "l1_rules", None) or ["explicit_danger"])
+        hard = grading.detect_hard_signal(event, transcript or "", enabled_rules=rules)
+        if hard is not None:
+            return QUEUE_PRIORITY_HARD
+    except Exception:
+        logger.debug("队列优先级硬信号预判失败（按普通任务处理）", exc_info=True)
+    if _strong_aed_signal(event):
+        return QUEUE_PRIORITY_SIGNAL
+    if event.get("kws"):
+        return QUEUE_PRIORITY_SIGNAL
+    return QUEUE_PRIORITY_NORMAL
+
+
+def _submit_event(
+    state: ServiceState, built: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    """判级入口统一提交：队列关闭走旧同步路径；开启时按优先级入队并等待结果。
+
+    幂等键优先 event_id（_build_ingest_event 总会生成，缺省时按 node_id+ts+text
+    的 sha1 兜底）；异常/背压超时按现有错误契约映射（E_BACKPRESSURE -> 503）。
+    """
+    event = built["event"]
+    queue = getattr(state, "grading_queue", None)
+    if queue is None:
+        return _process_event(
+            state,
+            event,
+            built["transcript"],
+            built["audio_path"],
+            built["raw"],
+        )
+    key = make_idempotency_key(event, built["transcript"])
+    priority = _queue_priority(state, event, built["transcript"])
+    payload = {
+        "event": event,
+        "transcript": built["transcript"],
+        "audio_path": built["audio_path"],
+        "raw": built["raw"],
+    }
+    try:
+        return queue.submit(key, priority, payload)
+    except QueueClosed as exc:
+        logger.warning("判级队列正在关闭，拒绝新的判级请求: %s", exc)
+        raise ApiError("E_BACKPRESSURE", "判级队列正在关闭，请稍后重试", 503) from exc
+    except QueueBackpressure as exc:
+        logger.warning("判级队列背压（key=%s priority=%s）: %s", key, priority, exc)
+        raise ApiError("E_BACKPRESSURE", "判级队列背压：%s" % exc, 503) from exc
+
+
+def _grading_queue_metrics(state: ServiceState) -> Dict[str, Any]:
+    """队列指标块（/v1/metrics）：未启用时返回零值形态（enabled=false）。"""
+    queue = getattr(state, "grading_queue", None)
+    if queue is None:
+        return _empty_queue_metrics()
+    return queue.metrics()
+
+
 # ---------- 路由 ----------
 
 
@@ -771,7 +964,92 @@ def index() -> JSONResponse:
 
 @app.get("/v1/health")
 def health(request: Request) -> JSONResponse:
-    return ok(_state(request).readiness())
+    data = _state(request).readiness()
+    data["kws_only"] = get_kws_only_metrics()
+    return ok(data)
+
+
+@app.get("/v1/metrics")
+def metrics(request: Request) -> JSONResponse:
+    """轻量运行指标：KWS-only 决策计数 + 判级并发队列指标（仅新增字段）。"""
+    state = _state(request)
+    return ok(
+        {
+            "kws_only": get_kws_only_metrics(),
+            "grading_queue": _grading_queue_metrics(state),
+        }
+    )
+
+
+# ---------- 判级运行时热重载（演示规则包 / 合并开关，合同 §1.3/§1.5） ----------
+
+#: 管理 token 请求头（合同 §1.3）。
+ADMIN_TOKEN_HEADER = "X-WSCF-Admin-Token"
+#: token 文件（合同 §1.3：WSCF_ADMIN_TOKEN 或 config/admin.token）。
+ADMIN_TOKEN_PATH = pathlib.Path(__file__).resolve().parents[1] / "config" / "admin.token"
+
+
+def _admin_token_value() -> str:
+    """当前管理 token：WSCF_ADMIN_TOKEN 环境变量优先，其次 config/admin.token 首个非空行。"""
+    token = os.environ.get("WSCF_ADMIN_TOKEN", "").strip()
+    if token:
+        return token
+    try:
+        for line in ADMIN_TOKEN_PATH.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line
+    except OSError:
+        return ""
+    return ""
+
+
+def _require_admin_token(request: Request) -> None:
+    """校验 X-WSCF-Admin-Token；未配置/缺失/不匹配一律 401（失败不改变状态）。"""
+    expected = _admin_token_value()
+    if not expected:
+        raise ApiError(
+            "E_ADMIN_TOKEN_MISSING",
+            "服务端未配置管理 token（WSCF_ADMIN_TOKEN 或 config/admin.token）",
+            401,
+        )
+    provided = str(request.headers.get(ADMIN_TOKEN_HEADER) or "").strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise ApiError("E_ADMIN_AUTH", "管理 token 无效或缺失（X-WSCF-Admin-Token）", 401)
+
+
+class GradingStateIn(BaseModel):
+    """POST /v1/admin/grading-state 请求体（合同 §1.3：rule_pack? / merge_enabled?）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule_pack: Optional[str] = None
+    #: 严格布尔："yes"/1 之类简写不算合法字段（合同 §1.3 非法字段 400）。
+    merge_enabled: Optional[StrictBool] = None
+
+
+@app.get("/v1/admin/grading-state")
+def get_grading_state(request: Request) -> JSONResponse:
+    """当前规则包/护栏开关/转述封顶/合并开关（进程内快照，不重启 grading）。"""
+    _require_admin_token(request)
+    return ok(grading_runtime.get_state())
+
+
+@app.post("/v1/admin/grading-state")
+def post_grading_state(request: Request, payload: GradingStateIn) -> JSONResponse:
+    """热切换规则包/合并开关：成功 200 + 新状态；非法 400（保留旧状态）；无 token 401。"""
+    _require_admin_token(request)
+    if payload.rule_pack is None and payload.merge_enabled is None:
+        raise ApiError("E_ADMIN_BAD_REQUEST", "至少提供 rule_pack 或 merge_enabled", 400)
+    try:
+        state = grading_runtime.set_state(
+            rule_pack=payload.rule_pack,
+            merge_enabled=payload.merge_enabled,
+            source="api",
+        )
+    except grading_runtime.GradingStateError as exc:
+        raise ApiError("E_ADMIN_BAD_REQUEST", str(exc), 400) from exc
+    return ok(state)
 
 
 # 设备上线状态（跨看板会话共享）：任一会话点击「检测」后写入，其余会话读同一结果。
@@ -946,18 +1224,47 @@ def get_suppressed(
 
 
 @app.post("/v1/ingest")
-def post_ingest(request: Request, payload: Dict[str, Any] = Body(...)) -> JSONResponse:
+def post_ingest(
+    request: Request,
+    payload: Dict[str, Any] = Body(...),  # noqa: B008 - FastAPI 依赖注入惯例
+) -> JSONResponse:
     state = _state(request)
     state.limiter.check()
     built = _build_ingest_event(state, payload)
-    clue = _process_event(
-        state,
-        built["event"],
-        built["transcript"],
-        built["audio_path"],
-        built["raw"],
-    )
+    clue = _submit_event(state, built)
     return ok(_clue_brief(clue), status_code=201)
+
+
+@app.post("/v1/audio")
+def post_audio(request: Request, body: AudioGradeIn) -> JSONResponse:
+    """合同 §3.7 判级入口：ingest 断句后上传音频，内部 asr→情绪→黑话→规则/LLM 编排。
+
+    与 /v1/ingest 共用事件归一化与流水线；响应按合同返回扁平 ``{ok, clue_id, level}``
+    （split 模式下 asr/情绪/vector 由独立服务完成，失败降级但不阻断判级）。
+    """
+    state = _state(request)
+    state.limiter.check()
+    ts = int(body.ts_ms or now_ms())
+    payload: Dict[str, Any] = {
+        "type": "audio",
+        "ts_ms": ts,
+        "audio": {"data_b64": body.audio_b64, "filename": "audio-%d.wav" % ts},
+        "source": {"node_id": body.node_id or "N01", "edge_id": body.box_id or "EDGE-01"},
+        "meta": {
+            **dict(body.meta or {}),
+            "sample_rate": int(body.sample_rate or 16000),
+            "channels": int(body.channels or 1),
+        },
+    }
+    built = _build_ingest_event(state, payload)
+    clue = _submit_event(state, built)
+    return JSONResponse(
+        {
+            "ok": True,
+            "clue_id": (clue or {}).get("clue_id"),
+            "level": (clue or {}).get("level"),
+        }
+    )
 
 
 @app.post("/v1/analyze")
@@ -1307,7 +1614,7 @@ def ack_push(request: Request, push_id: str, body: PushAckIn) -> JSONResponse:
     try:
         record = state.db.ack_push(push_id, body.staff_id, body.action, body.note)
     except KeyError:
-        raise ApiError("E_PUSH_NOT_FOUND", "推送不存在: %s" % push_id, 404)
+        raise ApiError("E_PUSH_NOT_FOUND", "推送不存在: %s" % push_id, 404) from None
     state.db.add_audit(
         "api",
         "push.ack",

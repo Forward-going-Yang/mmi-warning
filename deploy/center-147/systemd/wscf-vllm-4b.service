@@ -1,0 +1,23 @@
+# WSCF 中心 .147 · 次 LLM 4B（:8001，reviewers b/c）——仅当卡能同时容纳 7B+4B 时启用；
+# 若仍由 .156 提供 4B，则保持停用，config.yaml secondary.base_url 指向 http://192.168.1.156:8000/v1
+[Unit]
+Description=vLLM secondary endpoint (Qwen3-4B-AWQ, center .147 :8001)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PATH=/opt/wscf/vllm-venv/bin:/usr/local/bin:/usr/bin
+ExecStart=/opt/wscf/vllm-venv/bin/vllm serve /opt/wscf/wscf/models/Qwen3-4B-AWQ --served-model-name qwen3-4b-awq --host 0.0.0.0 --port 8001 --max-model-len 2048 --gpu-memory-utilization 0.90 --max-num-seqs 2 --no-enable-prefix-caching --enforce-eager
+Restart=always
+RestartSec=10
+TimeoutStartSec=300
+StandardOutput=append:/opt/wscf/wscf/logs/vllm-4b.log
+StandardError=append:/opt/wscf/wscf/logs/vllm-4b.log
+
+[Install]
+WantedBy=multi-user.target

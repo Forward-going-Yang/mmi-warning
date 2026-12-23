@@ -44,16 +44,19 @@ export function DeviationBadge({
   score?: number | null;
   showScore?: boolean;
 }) {
-  const meta = deviationMeta(emotion);
+  // 四态常显：空值/旧标签也按「未评估」展示，避免后台忽隐忽现
+  const meta = deviationMeta(emotion) ?? deviationMeta("未评估");
   if (!meta) return null;
-  const scoreText = showScore && meta.key !== "normal" ? deviationScoreText(score) : "";
+  const scoreText =
+    showScore && (meta.key === "high" || meta.key === "low") ? deviationScoreText(score) : "";
+  const text = meta.key === "high" || meta.key === "low" ? "偏离·" + meta.label : meta.label;
   return (
     <span
       className={"deviation-badge deviation-" + meta.key}
       style={{ color: meta.color, background: meta.bg, borderColor: meta.border }}
       title={meta.hint + (scoreText ? "｜偏离分 " + scoreText : "")}
     >
-      偏离·{meta.label}
+      {text}
       {scoreText ? <span className="deviation-score">{scoreText}</span> : null}
     </span>
   );

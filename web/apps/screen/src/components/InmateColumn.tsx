@@ -8,14 +8,13 @@ import {
 } from "@wscf/shared";
 import { useMemo } from "react";
 import {
-  isDeviation,
-  latestDeviationOf,
-  type DeviationBadgeData,
+  latestFineLabelOf,
   type LatestDeviationRecord,
 } from "../lib/emotion";
+import type { FineEmotionLabel } from "../lib/fineEmotion";
 import { parseLevel } from "../lib/level";
 import { PanelDock, PanelWindowButtons, usePanelWindow } from "../lib/panelWindow";
-import { DeviationBadge } from "./DeviationBadge";
+import { FineEmotionTag } from "./FineEmotionTag";
 import { LevelBadge } from "./LevelBadge";
 import { Panel } from "./Panel";
 
@@ -105,7 +104,7 @@ function InmateList({ inmates, latestDeviations, selectedId, onSelect }: InmateL
         <InmateCard
           key={inmate.inmate_id}
           inmate={inmate}
-          deviation={latestDeviationOf(latestDeviations, inmate.inmate_id)}
+          fineLabel={latestFineLabelOf(latestDeviations, inmate.inmate_id)}
           selected={inmate.inmate_id === selectedId}
           onSelect={onSelect}
         />
@@ -116,8 +115,8 @@ function InmateList({ inmates, latestDeviations, selectedId, onSelect }: InmateL
 
 interface InmateCardProps {
   inmate: ScreenInmate;
-  /** 该犯人最近一条消息的偏离；null / 「正常」时不显示徽标。 */
-  deviation: DeviationBadgeData | null;
+  /** 该犯人最近一条消息的细标签；null 时不显示徽标。 */
+  fineLabel: FineEmotionLabel | null;
   selected: boolean;
   onSelect: (inmateId: string) => void;
 }
@@ -137,7 +136,7 @@ function highestUnreadLevel(inmate: ScreenInmate): Level | null {
 /** 未读全是正常消息（无分级）时的气泡色：中性蓝，避免被误读为 L3 绿。 */
 const NEUTRAL_UNREAD_COLOR = THEME.blue;
 
-function InmateCard({ inmate, deviation, selected, onSelect }: InmateCardProps) {
+function InmateCard({ inmate, fineLabel, selected, onSelect }: InmateCardProps) {
   const device = inmate.device;
   const deviceOnline = !!device && (device.online || device.status === "online");
   const risk = inmate.risk_level ? RISK_META[inmate.risk_level] : undefined;
@@ -148,8 +147,6 @@ function InmateCard({ inmate, deviation, selected, onSelect }: InmateCardProps) 
   const unreadTitle = unreadLevel
     ? "未读 " + unreadCount + " 条（最高等级 L" + unreadLevel + "）"
     : "未读 " + unreadCount + " 条（正常消息，未分级）";
-  /** 只显示真偏离（亢奋/低落）；「正常」不画绿色徽标。 */
-  const deviationBadge = isDeviation(deviation) ? deviation : null;
   const location = [inmate.area_name, inmate.room, inmate.bed].filter(Boolean).join(" · ");
 
   const activate = () => onSelect(inmate.inmate_id);
@@ -214,9 +211,7 @@ function InmateCard({ inmate, deviation, selected, onSelect }: InmateCardProps) 
           <span>最近 {inmate.last_message_at ? formatTs(inmate.last_message_at, false) : "—"}</span>
           <span className="foot-sep">·</span>
           <span>{inmate.message_count || 0} 条</span>
-          {deviationBadge ? (
-            <DeviationBadge deviation={deviationBadge} size="xs" showScore={false} />
-          ) : null}
+          {fineLabel ? <FineEmotionTag label={fineLabel} size="xs" /> : null}
           {lastLevel ? (
             <span className="last-level">
               <LevelBadge level={lastLevel} size="sm" />

@@ -21,6 +21,10 @@
 - transcripts -> message(source='transcript')：只有「声学偏离」转写（emotion_label 为
   亢奋/低落且 emotion_score>0）才挂 level=3（category=emotion/声学偏离）；正常转写
   level=NULL（前端白色正文、无级别徽标）。旧英文情绪标签按无偏离处理。
+  边缘直写（source='edge'，source_id=event_id）的消息优先：投影前按 (node_id, ts)
+  再按 (node_id, ts, text) 查重，命中则跳过，不覆盖边缘写入的 acoustic_tags/slang。
+- WSCF_INGEST_TRANSCRIPTS=false（默认 true）可停用 transcripts 投影；线索投影
+  （verdict + 给消息挂 clue_id，含 source='edge' 的消息）保持。
 - clues -> verdict upsert，并给同 node、时间差不超过 120s 且尚未挂线索的最近一条
   transcript message 补 level/category/clue_id；L1/L2 以线索为准。匹配不到时插入
   合成消息(source='clue')。
@@ -43,7 +47,7 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import psycopg
 from psycopg.rows import dict_row
@@ -87,6 +91,13 @@ INGEST_SOURCE_POSTGRES = "postgres"
 VALID_INGEST_SOURCES: Tuple[str, ...] = (INGEST_SOURCE_SQLITE, INGEST_SOURCE_POSTGRES)
 ENV_INGEST_SOURCE = "WSCF_INGEST_SOURCE"
 ENV_PORTAL_CORE_DSN = "WSCF_PORTAL_CORE_DSN"
+# transcript -> message 投影开关（默认 true=保持旧行为）。设为 false 时只停用转写投影，
+# 线索投影（verdict + 给消息挂 clue_id）不受影响；用于边缘直写消息（source='edge'）的部署。
+ENV_INGEST_TRANSCRIPTS = "WSCF_INGEST_TRANSCRIPTS"
+_TRANSCRIPTS_TRUE = ("1", "true", "yes", "on")
+# 边缘直写 message 与中心 transcript 投影的匹配窗口（毫秒）。
+# 同一 event 的 ts 理论上完全一致；留几秒窗口兜底时延/时钟对齐差异。
+EDGE_MESSAGE_MATCH_MS = 5000
 
 # 游标键按数据源分开：core.clues 用 created_at 毫秒，绝不能沿用 SQLite 的 rowid 键。
 CURSOR_TRANSCRIPT_SQLITE = "transcript_id"
@@ -109,14 +120,31 @@ class CoreSourceUnavailable(IngestSourceUnavailable):
 
 @dataclass(frozen=True)
 class IngestSettings:
-    """ingest 数据源配置（source + 仅 postgres 需要的 core DSN）。"""
+    """ingest 数据源配置（source + 仅 postgres 需要的 core DSN + 投影开关）。"""
 
     source: str = INGEST_SOURCE_SQLITE
     core_dsn: str = ""
+    # transcript -> message 投影开关（WSCF_INGEST_TRANSCRIPTS，默认 true）。
+    transcripts: bool = True
 
     @property
     def is_postgres(self) -> bool:
         return self.source == INGEST_SOURCE_POSTGRES
+
+
+def ingest_transcripts_enabled(
+    env: Optional[Dict[str, str]] = None,
+) -> bool:
+    """WSCF_INGEST_TRANSCRIPTS -> 是否投影 transcripts（默认 true）。
+
+    未配置/空值按 true（兼容旧部署）；显式 false/0/no/off 关闭转写投影，
+    线索投影（_sync_clues）保持。
+    """
+    environment: Dict[str, str] = os.environ if env is None else env
+    raw = str(environment.get(ENV_INGEST_TRANSCRIPTS) or "").strip().lower()
+    if not raw:
+        return True
+    return raw in _TRANSCRIPTS_TRUE
 
 
 def parse_ingest_source(raw: Any) -> str:
@@ -153,7 +181,11 @@ def resolve_ingest_settings(
             "%s=%s 时必须配置 %s（pipeline 主库 DSN）"
             % (ENV_INGEST_SOURCE, INGEST_SOURCE_POSTGRES, ENV_PORTAL_CORE_DSN)
         )
-    return IngestSettings(source=chosen, core_dsn=resolved_dsn)
+    return IngestSettings(
+        source=chosen,
+        core_dsn=resolved_dsn,
+        transcripts=ingest_transcripts_enabled(environment),
+    )
 
 
 # ---------- 数据源 SQL（sqlite 用 ? 占位，postgres 用 %s） ----------
@@ -423,12 +455,16 @@ class IngestWorker:
         self.core_dsn = self.settings.core_dsn
         self.transcript_cursor_key = transcript_cursor_key(self.source)
         self.clue_cursor_key = clue_cursor_key(self.source)
+        # 边缘直写消息时用 WSCF_INGEST_TRANSCRIPTS=false 停用转写投影（线索投影照旧）。
+        self.transcripts_enabled = bool(self.settings.transcripts)
         self.pg = PortalDB(config.dsn, timeout_s=config.db_timeout_s)
         self._lexicon: List[Dict[str, Any]] = []
         self._lexicon_loaded = False
         self._last_slang_sync = 0.0
         self._cycles = 0
         self._levels_migrated = False
+        # 旧库尚未补 acoustic_tags 列时为 False：message 插入降级为不写该列（默认 []）。
+        self._message_acoustic_tags_supported = True
         self._core_conn: Optional[Any] = None
         # core.clues 同一毫秒边界已处理过的 clue_id（仅内存；崩溃重启后重读是幂等的）
         self._clue_boundary_ts: Optional[int] = None
@@ -543,7 +579,15 @@ class IngestWorker:
             devices = self._load_devices()
             self._migrate_message_levels_once()
             self._maybe_sync_slang(conn, force=not self._lexicon_loaded)
-            transcripts = self._sync_transcripts(conn, devices)
+            if self.transcripts_enabled:
+                transcripts = self._sync_transcripts(conn, devices)
+            else:
+                transcripts = 0
+                if self._cycles == 0:
+                    logger.info(
+                        "%s=false：已停用 transcript 投影（仅线索投影）",
+                        ENV_INGEST_TRANSCRIPTS,
+                    )
             clues = self._sync_clues(conn, devices)
             self._update_device_status()
             if transcripts or clues or self._cycles == 0:
@@ -568,9 +612,13 @@ class IngestWorker:
         音频包标识，两种键都映射到同一台设备/犯人。
         """
         rows = self.pg.fetch_all(
-            "SELECT device_id, node_id, ip_address, inmate_id, area_id FROM device "
-            "WHERE deleted_at IS NULL "
-            "AND (node_id IS NOT NULL OR ip_address IS NOT NULL)"
+            "SELECT d.device_id, d.node_id, d.ip_address, d.inmate_id, d.area_id, "
+            "COALESCE(c.name, i.room, '') AS room "
+            "FROM device d "
+            "LEFT JOIN inmate i ON i.inmate_id = d.inmate_id "
+            "LEFT JOIN cell c ON c.cell_id = i.cell_id "
+            "WHERE d.deleted_at IS NULL "
+            "AND (d.node_id IS NOT NULL OR d.ip_address IS NOT NULL)"
         )
         devices: Dict[str, Dict[str, Any]] = {}
         for row in rows:
@@ -583,14 +631,122 @@ class IngestWorker:
                 devices[ip_address] = row
         return devices
 
+    # ---------- 黑话语境匹配（注释用） ----------
+
+    def _recent_message_texts(self, node_id: str, ts: int, limit: int = 5) -> List[str]:
+        """同节点当前句之前的近文（用于 required_context/exclude_context）。"""
+        if not node_id:
+            return []
+        try:
+            rows = self.pg.fetch_all(
+                "SELECT text FROM message WHERE node_id = %s AND ts < %s "
+                "ORDER BY ts DESC, message_id DESC LIMIT %s",
+                (node_id, int(ts), int(limit)),
+            )
+        except Exception as exc:  # noqa: BLE001 - 近文查询失败按无上下文
+            logger.debug("黑话近文查询失败（忽略）: %s", exc)
+            return []
+        return [str(row.get("text") or "") for row in reversed(list(rows or []))]
+
+    def _match_slang_for_message(
+        self,
+        text: str,
+        lexicon: Sequence[Dict[str, Any]],
+        node_id: str,
+        ts: int,
+        device: Optional[Dict[str, Any]],
+    ) -> List[Dict[str, str]]:
+        """大屏注释用：和中心判级同一套 slang_matcher，带房间/时段/节日/范围条件。
+
+        条件不满足的条目不再注释；无条件条目行为不变；异常时回退旧词面匹配。
+        """
+        entries = [dict(item) for item in (lexicon or []) if isinstance(item, dict)]
+        if not entries:
+            return []
+        has_conditions = any(bool(item.get("conditions")) for item in entries)
+        recent = self._recent_message_texts(node_id, ts) if has_conditions else []
+        try:
+            from app.slang_matcher import match_slang as contextual_match
+        except Exception:  # pragma: no cover - 兜底：旧词面匹配
+            contextual_match = None
+        if contextual_match is None:
+            return match_slang(text, entries)
+        try:
+            hits = contextual_match(
+                text,
+                {
+                    "ts": int(ts),
+                    "room": str((device or {}).get("room") or ""),
+                    "recent_texts": recent,
+                },
+                entries,
+            )
+        except Exception as exc:  # noqa: BLE001 - 黑话只是注释，失败不阻断同步
+            logger.warning("黑话语境匹配失败（回退词面匹配）: %s", exc)
+            return match_slang(text, entries)
+        meaning_by_term = {
+            str(item.get("term") or ""): str(item.get("meaning") or "")
+            for item in entries
+        }
+        out: List[Dict[str, str]] = []
+        seen: set = set()
+        for hit in hits or []:
+            term = str(hit.get("term") or "").strip()
+            if not term or term in seen:
+                continue
+            seen.add(term)
+            out.append({"term": term, "meaning": meaning_by_term.get(term, "")})
+            if len(out) >= SLANG_MAX:
+                break
+        return out
+
     # ---------- 黑话词库 ----------
 
-    def _read_source_slang(self, conn: Any) -> List[Dict[str, Any]]:
-        """取最新一条生效 slang 规则的 entries（sqlite 读 rules，postgres 读 core.rules）。
+    def _load_pg_slang_terms(self) -> List[Dict[str, Any]]:
+        """PG public.slang_terms（8501 黑话管理页的唯一真相源）-> 词条。
 
-        两种数据源的 rules 表字段一致（version/kind/content/active/published_at），
-        因此解析、落库、回退 PG 词库的逻辑完全复用，只是读取位置随 source 切换。
+        2026-12-17：修复“后台新增黑话后大屏消息不注释”——原先只读 core.rules，
+        后台 API 写的是 public.slang_terms，导致两份词库分叉。
         """
+        try:
+            rows = self.pg.fetch_all(
+                "SELECT term, meaning, aliases, category, conditions FROM slang_terms "
+                "WHERE enabled = TRUE ORDER BY term"
+            )
+        except Exception as exc:  # noqa: BLE001 - 表缺失/旧库时回退 core.rules
+            logger.debug("读取 public.slang_terms 失败（回退 core.rules）: %s", exc)
+            return []
+        entries: List[Dict[str, Any]] = []
+        for row in rows:
+            term = str(row.get("term") or "").strip()
+            if not term:
+                continue
+            aliases = _json_load(row.get("aliases"))
+            if not isinstance(aliases, list):
+                aliases = []
+            conditions = _json_load(row.get("conditions"))
+            if not isinstance(conditions, dict):
+                conditions = {}
+            entries.append({
+                "term": term,
+                "meaning": str(row.get("meaning") or ""),
+                "aliases": [str(alias) for alias in aliases if alias],
+                "conditions": conditions,
+                "level": None,
+                "category": row.get("category"),
+            })
+        return entries
+
+    def _read_source_slang(self, conn: Any) -> List[Dict[str, Any]]:
+        """读取词条：PG slang_terms（后台唯一真相源）优先，缺失时回退 core.rules。
+
+        sqlite 数据源保持原行为（读 rules）；postgres 数据源先读 slang_terms，
+        保证 8501 黑话管理页新增/删除后大屏消息注释与线索词库一致。
+        """
+        if self.source == "postgres":
+            entries = self._load_pg_slang_terms()
+            if entries:
+                return entries
         try:
             rows = self._fetch_rows(conn, slang_sql(self.source))
         except (sqlite3.Error, CoreSourceUnavailable) as exc:
@@ -623,6 +779,11 @@ class IngestWorker:
                         "term": term,
                         "meaning": str(item.get("meaning") or ""),
                         "aliases": aliases,
+                        "conditions": (
+                            item.get("conditions")
+                            if isinstance(item.get("conditions"), dict)
+                            else {}
+                        ),
                         "level": item.get("level"),
                         "category": item.get("category") or item.get("risk_dir"),
                     }
@@ -666,6 +827,7 @@ class IngestWorker:
                     "term": item["term"],
                     "meaning": item["meaning"],
                     "aliases": list(item["aliases"]),
+                    "conditions": dict(item.get("conditions") or {}),
                 }
                 for item in entries
             ]
@@ -816,6 +978,61 @@ class IngestWorker:
                 break
         return inserted
 
+    def _insert_message(
+        self, build: Callable[[bool], Tuple[str, Sequence[Any]]]
+    ) -> int:
+        """执行 message 插入，兼容旧库缺 acoustic_tags 列（不阻断同步）。
+
+        build(include_acoustic_tags) 返回 (SQL, 参数)：显式列清单带上 acoustic_tags
+        （默认 []）。旧库未执行迁移、报 UndefinedColumn 时去掉该列重试一次，并记住
+        降级状态，之后直接按旧列清单写入，避免每条消息都先失败一次。
+        """
+        include_tags = self._message_acoustic_tags_supported
+        try:
+            return int(self.pg.execute(*build(include_tags)) or 0)
+        except psycopg.errors.UndefinedColumn as exc:
+            if not include_tags or "acoustic_tags" not in str(exc):
+                raise
+            logger.warning(
+                "message.acoustic_tags 列不存在，本次及后续同步降级为不写该列"
+                "（默认 []）: %s",
+                exc,
+            )
+            self._message_acoustic_tags_supported = False
+            return int(self.pg.execute(*build(False)) or 0)
+
+    def _edge_message_exists(self, node_id: str, ts: int, text: str) -> bool:
+        """同一句是否已由边缘直写为 public.message（source='edge'）。
+
+        边缘直写用 source='edge' / source_id=event_id，与中心投影的
+        source='transcript' / source_id=<transcript id> 不在同一唯一键上；因此投影前
+        先按 (node_id, ts) 查重（±1ms 兜底时钟取整），再按 (node_id, ts, text)
+        兜底（防同一毫秒/时延误差）。命中则跳过投影，不覆盖边缘写入的
+        acoustic_tags / slang 等字段。查询失败只告警并继续投影（宁多一条不丢消息）。
+        """
+        if not node_id:
+            return False
+        ts = _to_int(ts)
+        try:
+            row = self.pg.fetch_one(
+                "SELECT message_id FROM message WHERE source = 'edge' "
+                "AND node_id = %s AND ts BETWEEN %s AND %s LIMIT 1",
+                (node_id, ts - 1, ts + 1),
+            )
+            if row is not None:
+                return True
+            if not text:
+                return False
+            row = self.pg.fetch_one(
+                "SELECT message_id FROM message WHERE source = 'edge' "
+                "AND node_id = %s AND text = %s AND ts BETWEEN %s AND %s LIMIT 1",
+                (node_id, text, ts - EDGE_MESSAGE_MATCH_MS, ts + EDGE_MESSAGE_MATCH_MS),
+            )
+            return row is not None
+        except Exception as exc:  # 去重查询失败不阻断投影
+            logger.warning("边缘直写消息去重查询失败（继续投影）: %s", exc)
+            return False
+
     def _insert_transcript(
         self, row: Any, devices: Dict[str, Dict[str, Any]]
     ) -> int:
@@ -823,6 +1040,10 @@ class IngestWorker:
         node_id = str(row["node_id"] or "")
         device = devices.get(node_id) or {}
         text = str(row["text"] or "")
+        # 边缘直写优先：同一条消息不再由中心投影一份（source='transcript'）。
+        # 命中时直接跳过，不动边缘行的 acoustic_tags / slang。
+        if self._edge_message_exists(node_id, _to_int(row["ts"]), text):
+            return 0
         emotion, emotion_score = _parse_emotion(
             row["emotion_label"], row["emotion_score"]
         )
@@ -832,37 +1053,48 @@ class IngestWorker:
             category, category_zh = DEFAULT_CATEGORY, DEFAULT_CATEGORY_ZH
         else:
             category, category_zh = DEVIATION_CATEGORY, DEVIATION_CATEGORY_ZH
-        slang = match_slang(text, self._lexicon)
+        slang = self._match_slang_for_message(
+            text, self._lexicon, node_id, _to_int(row["ts"]), device
+        )
         detail = _json_load(row["emotion_detail"]) if "emotion_detail" in row.keys() else None
-        sql = (
-            "INSERT INTO message (source, source_id, node_id, device_id, inmate_id, "
-            "ts, text, level, category, category_zh, emotion, emotion_score, "
-            "emotion_detail, slang, clue_id, is_read, created_at) "
-            "VALUES ('transcript', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-            "%s, NULL, FALSE, %s) "
-            "ON CONFLICT (source, source_id) DO NOTHING"
-        )
-        return int(
-            self.pg.execute(
-                sql,
-                (
-                    source_id,
-                    node_id or None,
-                    device.get("device_id"),
-                    device.get("inmate_id"),
-                    _to_int(row["ts"]),
-                    text,
-                    level,
-                    category,
-                    category_zh,
-                    emotion,
-                    emotion_score,
-                    Jsonb(detail) if isinstance(detail, (dict, list)) else None,
-                    Jsonb(slang),
-                    now_ms(),
-                ),
+        def build(include_acoustic_tags: bool) -> Tuple[str, Sequence[Any]]:
+            columns = (
+                "source, source_id, node_id, device_id, inmate_id, ts, text, level, "
+                "category, category_zh, emotion, emotion_score, emotion_detail, slang"
             )
-        )
+            values = ["'transcript'"] + ["%s"] * 13
+            params: List[Any] = [
+                source_id,
+                node_id or None,
+                device.get("device_id"),
+                device.get("inmate_id"),
+                _to_int(row["ts"]),
+                text,
+                level,
+                category,
+                category_zh,
+                emotion,
+                emotion_score,
+                Jsonb(detail) if isinstance(detail, (dict, list)) else None,
+                Jsonb(slang),
+            ]
+            if include_acoustic_tags:
+                columns += ", acoustic_tags"
+                values.append("%s")
+                params.append(Jsonb([]))
+            columns += ", clue_id, is_read, created_at"
+            values.extend(["NULL", "FALSE", "%s"])
+            params.append(now_ms())
+            sql = (
+                "INSERT INTO message ("
+                + columns
+                + ") VALUES ("
+                + ", ".join(values)
+                + ") ON CONFLICT (source, source_id) DO NOTHING"
+            )
+            return sql, params
+
+        return self._insert_message(build)
 
     # ---------- clues -> verdict + message ----------
 
@@ -1060,12 +1292,16 @@ class IngestWorker:
 
         优先取 clue.ts 之前（含）最近的转写——线索由该条转写触发；
         找不到时再退化为之后 120s 内最早的一条。
+
+        source IN ('transcript', 'edge')：边缘直写消息时（source='edge'）level /
+        clue_id 由中心判级后回填，不能因为 source 不同而另插一条合成消息。
         """
         if not node_id:
             return None
         before = self.pg.fetch_one(
             "SELECT message_id, emotion, emotion_score FROM message "
-            "WHERE node_id = %s AND source = 'transcript' AND clue_id IS NULL "
+            "WHERE node_id = %s AND source IN ('transcript', 'edge') "
+            "AND clue_id IS NULL "
             "AND ts <= %s AND %s - ts <= %s "
             "ORDER BY ts DESC, message_id DESC LIMIT 1",
             (node_id, ts, ts, MATCH_WINDOW_MS),
@@ -1074,7 +1310,8 @@ class IngestWorker:
             return before
         return self.pg.fetch_one(
             "SELECT message_id, emotion, emotion_score FROM message "
-            "WHERE node_id = %s AND source = 'transcript' AND clue_id IS NULL "
+            "WHERE node_id = %s AND source IN ('transcript', 'edge') "
+            "AND clue_id IS NULL "
             "AND ts > %s AND ts - %s <= %s "
             "ORDER BY ts ASC, message_id ASC LIMIT 1",
             (node_id, ts, ts, MATCH_WINDOW_MS),
@@ -1124,18 +1361,19 @@ class IngestWorker:
             )
             return
         text = summary or ("线索：%s" % category_zh)
-        slang = match_slang(text, self._lexicon)
+        slang = self._match_slang_for_message(
+            text, self._lexicon, node_id, ts, device
+        )
         if level == DEVIATION_LEVEL and "声学偏离" in text:
             # 没有可挂的转写时插入合成消息，同样按「声学偏离」分类展示。
             category, category_zh = DEVIATION_CATEGORY, DEVIATION_CATEGORY_ZH
-        self.pg.execute(
-            "INSERT INTO message (source, source_id, node_id, device_id, inmate_id, "
-            "ts, text, level, category, category_zh, emotion, emotion_score, slang, "
-            "clue_id, is_read, created_at) "
-            "VALUES ('clue', %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, NULL, %s, "
-            "%s, FALSE, %s) "
-            "ON CONFLICT (source, source_id) DO NOTHING",
-            (
+        def build(include_acoustic_tags: bool) -> Tuple[str, Sequence[Any]]:
+            columns = (
+                "source, source_id, node_id, device_id, inmate_id, ts, text, level, "
+                "category, category_zh, emotion, emotion_score, slang"
+            )
+            values = ["'clue'"] + ["%s"] * 9 + ["NULL", "NULL", "%s"]
+            params: List[Any] = [
                 clue_id,
                 node_id or None,
                 device.get("device_id"),
@@ -1146,10 +1384,24 @@ class IngestWorker:
                 category,
                 category_zh,
                 Jsonb(slang),
-                clue_id,
-                now_ms(),
-            ),
-        )
+            ]
+            if include_acoustic_tags:
+                columns += ", acoustic_tags"
+                values.append("%s")
+                params.append(Jsonb([]))
+            columns += ", clue_id, is_read, created_at"
+            values.extend(["%s", "FALSE", "%s"])
+            params.extend([clue_id, now_ms()])
+            sql = (
+                "INSERT INTO message ("
+                + columns
+                + ") VALUES ("
+                + ", ".join(values)
+                + ") ON CONFLICT (source, source_id) DO NOTHING"
+            )
+            return sql, params
+
+        self._insert_message(build)
 
     # ---------- 设备状态 ----------
 

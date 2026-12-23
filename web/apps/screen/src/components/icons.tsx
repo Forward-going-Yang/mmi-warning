@@ -49,3 +49,23 @@ export function IconClose() {
     </svg>
   );
 }
+
+/** 消息喇叭：播放音频。 */
+export function IconSpeaker() {
+  return (
+    <svg {...base} viewBox="0 0 24 24">
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+    </svg>
+  );
+}
+
+/** 播放中：停止（暂停）当前音频。 */
+export function IconStop() {
+  return (
+    <svg {...base} viewBox="0 0 24 24">
+      <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

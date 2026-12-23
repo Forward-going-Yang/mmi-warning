@@ -152,7 +152,7 @@ class EmotionTagger:
         if not labels:
             return {"label": "unknown", "label_zh": _ZH_LABELS["unknown"], "score": 0.0,
                     "scores": {}, "ready": True}
-        pairs = list(zip(labels, scores)) if len(scores) == len(labels) else [(labels[0], 0.0)]
+        pairs = list(zip(labels, scores, strict=False)) if len(scores) == len(labels) else [(labels[0], 0.0)]
         normalized: Dict[str, float] = {}
         for raw_label, score in pairs:
             normalized[_normalize_label(raw_label)] = max(

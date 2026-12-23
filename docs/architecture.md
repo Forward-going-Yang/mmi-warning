@@ -1,8 +1,10 @@
 # 系统架构
 
-状态：已定稿 | 版本：1.2 | 更新：2026-12-06 | 责任人：架构组
+状态：已定稿 | 版本：1.3 | 更新：2026-12-08 | 责任人：架构组
 
-相关文档：[tech-stack.md](tech-stack.md) · [api-contract.md](api-contract.md) · [data-model.md](data-model.md)
+相关文档：[tech-stack.md](tech-stack.md) · [api-contract.md](api-contract.md) · [data-model.md](data-model.md) · [grading-model.md](grading-model.md)
+
+> **当前判级口径（2026-12-08）**：硬信号 9 条（救命/捅死/自杀/想死/杀人了/上吊/烧炭/遗书/约死）→ 快通道 L1；证据分 L1 ≥65 / L2 55~64 / L3 20 分及以上（不满足 L1/L2）；黑话 0 分仅注释；时间/季节不参与判级。详见 [grading-model.md](grading-model.md)。
 
 ## 1. 系统定位
 
@@ -16,7 +18,9 @@
 |---|---|---|
 | 感知节点 | 声音能量采集、事件上报、执行静音豁免 | 关键词识别、声学分析、身份识别、定位、连续录音（传感器类字段/事件已于 2026-12-05 删除） |
 | 边缘盒 | 连续语音切分、KWS 关键词识别、PANNs 声学事件识别、SenseVoice 整句转写、个人基线情绪偏离、本地加密缓存（7 天） | 上下文语义研判、分级、直连外网 |
-| 中心 | 上下文判级（快/慢路径）、黑话与时间/季节语境、分级、台账、证据索引、规则下发、驱动声光报警 | 全量监听、存原始音频、自动处置 |
+| 中心 | 上下文判级（快/慢路径）、硬信号快通道、7B/4B 双模型语义委员会、证据分与封顶、分级、台账、证据索引、规则下发、驱动声光报警 | 全量监听、存原始音频、自动处置 |
+
+> 黑话与时间/季节只出现在展示层：黑话命中显示「黑话：词（解释）」注释（0 分），时间/季节仅展示事件时间，均不参与判级。
 
 ## 3. 部署拓扑
 
@@ -25,22 +29,24 @@
         | 内网 HTTP，16k 音频分片（4s 首传 + 续传）
         v
 边缘 + 数据机 wscf-node (192.168.1.156, i7-12700KF / 31G)
-   ├── wscf-edge :8765（节点接入：断句 + KWS + PANNs + SenseVoice ASR + 情绪基线偏离）
-   ├── PostgreSQL :5432（唯一库：core + public；SQLite 已归档）
-   ├── wscf-portal-admin :8501 / wscf-portal-screen :8502
+   ├── wscf-edge（断句 + KWS + PANNs + SenseVoice ASR + 情绪基线偏离）
+   ├── wscf-edge-ingest :8765（节点音频接入，已运行）
+   ├── PostgreSQL 18.7 :5432（唯一库：core + public）
+   ├── wscf-portal-admin :8501（模型/声线基准/黑话注入/管理）
+   ├── wscf-portal-screen :8502（监室树 + 消息 + 线索 + 解释面板，SSE 刷新）
    ├── wscf-portal-ingest（读 core 增量 → 写 public 投影）
    └── 第二 vLLM :8000（Qwen3-4B-AWQ，reviewer b/c，仅内网）
         | 内网 HTTP，事件 JSON（含 text/emotion）
         v
 判断机 xb (192.168.1.142, RTX 5060 8G)
-   ├── wscf-api :8080（判级流水线：黑话/三员投票/上下文判级）
+   ├── wscf-api :8080（判级流水线：快慢路径/双模型委员会/上下文判级）
    └── vllm :8000（Qwen2.5-7B-AWQ，reviewer a，仅内网）
         v
 值班室：管理后台(8511) / 大屏(8512) / 声光报警器（开发机 .177 网关，手动启动）
 ```
 
-- 旧边缘机 .164（uw）已退出项目，服务 stop + disable。
-- 数据库单实例：应用与 portal 都连 .156 的 PostgreSQL；SQLite 已归档，仅作回滚材料。
+- 生产数据库单实例：应用与 portal 都连 .156 的 PostgreSQL 18.7。
+- 新中心 .147（Kylin V10 / PostgreSQL 18.7 / portal 8501/8502 已起）处于迁移验证：无 GPU、wscf-api 与边缘未运行、未接生产流量，不在本生产拓扑内（见 [migration-plan-2026-12-08.md](migration-plan-2026-12-08.md)）。
 
 ## 4. 组件与数据流
 
@@ -54,12 +60,13 @@ edge-svc  (sherpa-onnx KWS + PANNs CNN14 AED)
 center-api  (FastAPI：接入、归一化、去重、时间窗聚合)
    |
    v
-pipeline  (LangGraph：转写 -> 情绪 -> 黑话检索 -> 多智能体裁决 -> 分级；v3 将拆快/慢路径，见 §8)
+pipeline  (判级 v3：快路径转写/情绪/硬信号 -> 慢路径 7B/4B 双模型语义委员会 -> 证据分/封顶 -> 分级；回滚路径为 LangGraph 三节点；见 §8)
    |
    v
-store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；唯一库，SQLite 已归档)
+store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；唯一库)
    |
    ├──▶ portal-ingest（读 core 增量 → 写 public 投影）→ portal-admin(8501) / portal-screen(8502)
+   │       └─ portal-screen 订阅 SSE（/api/screen/stream ← 中心 /v1/stream）→ 变更后重拉 state
    └──▶ alarm (网页声光)
 ```
 
@@ -85,17 +92,24 @@ store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；�
 | 级别 | 判级 v3 条件（详见 [grading-model.md](grading-model.md) §3） | 出口 |
 |---|---|---|
 | L1 | 语义=实时风险，且证据分 ≥65，且有硬信号或声学事件；或硬信号快通道 | 声光 + 弹窗 + 联动视频，立即推送（标「待复核」） |
-| L2 | 语义=实时风险，证据分 45~64 | 进复核队列，不弹窗，留档 |
-| L3 | 证据分 20~44；或单发声学事件；或转述/影视+声学强事件 | 留档可查，不推送，不进台账 |
+| L2 | 语义=实时风险，证据分 55~64 | 进复核队列，不弹窗，留档 |
+| L3 | 证据分 ≥20 且不满足 L1/L2；或单发声学事件；或转述/影视+声学强事件 | 留档可查，不推送，不进台账 |
 
-> 旧口径（单句即判、按置信度映射）已由 v3 取代；当前代码仍为旧逻辑，v3 待实现。
+> v3 已实现并在 .142 以 `grading.mode=context` 运行（2026-12-08 校验，判级相关文件与 master 一致，含 `c6a80b6` 的 P0 覆盖）；回滚改回 `per_utterance` 并重启 wscf-api。
 
 ### 6.3 硬信号（绕过模型，规则直通 L1）
 
 | 信号 | 处理 |
 |---|---|
-| 显式危险词（自伤/求救/明确暴力） | 直接 L1（标「即时告警/待复核」；上下文复核后可降级或关闭） |
+| 硬信号 9 词：救命 / 捅死 / 自杀 / 想死 | 直接 L1（标「即时告警/待复核」；上下文复核后可降级或关闭）。裸「打死」等只作软证据，不进快通道 |
 | 声学事件（尖叫/撞击/玻璃） | 单发最高 L3（边界未测全，不单独升 L1/L2） |
+
+### 6.4 双模型语义委员会与自动复核（2026-12-08）
+
+- **7B 精度门 + 4B 召回门**：7B real_risk 直接采信；目标句有危险词且无引用标记时，4B real_risk 可覆盖 7B 的 joke/uncertain；7B 判 reported/fiction 且有「他说/电影/台词」等标记时采信 7B；
+- **引用校验**：LLM 返回的 evidence_quote 必须能在原文/上下文找到，找不到就丢弃并回退到目标句真实危险词；
+- **硬信号自动复核**：快通道 L1 若上下文判定为转述/影视/玩笑/测试且无强声学，自动标「已复核」（不删除、保留证据）；
+- **方案 B**：先排除引用/影视/假设/测试/玩笑/疑问/第三人称/否定，再对目标句明确威胁或自伤给 **L2 下限**；硬信号仍直接 L1。
 
 ## 7. 关键约束
 
@@ -104,24 +118,25 @@ store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；�
 | C-01 | 全链路本地离线 | 模型离线加载，无外呼依赖 |
 | C-02 | 中心显存 8GB | 仅 LLM 占显存，其余下沉 CPU，见 ADR-0002 |
 | C-03 | 只出线索不出结论 | 输出结构强制 `is_conclusion=false` |
-| C-04 | 全链路可审计 | 每条线索落证据指针与三员投票记录 |
+| C-04 | 全链路可审计 | 每条线索落证据指针、证据分与双模型语义结论（回滚路径保留三员投票记录） |
 | C-05 | 音频不落中心原始文件 | 中心仅存切片与转写文本，见 data-model 留存策略 |
 | C-06 | 边缘缓存 7 天滚动 | AES-256-GCM 加密目录，超期自动清理 |
 | C-07 | portal 不写流水线库 | portal-ingest 只读 core schema 增量，写 public schema 投影 |
 | C-08 | 数据库仅内网 | PostgreSQL 在 .156，仅内网可访问；portal 端口 8501/8502 仅内网 |
 
-### 4.1 Portal（前后端分离，2026-12-02 上线）
+### 7.1 Portal（前后端分离，2026-12-02 上线；2026-12-08 更新）
 
 | 组件 | 端口 | 说明 |
 |---|---|---|
-| wscf-portal-admin | 8501 | FastAPI + React/AntD 管理后台：模型上线（点击检测）、狱警/监区/犯人/设备增删改查 |
-| wscf-portal-screen | 8502 | FastAPI + React 大屏：犯人消息三栏、三级判断倒序、全屏/画中画（免登录，仅内网） |
-| wscf-portal-ingest | - | 读 PostgreSQL core schema 增量 → 写 public 投影；设备按 node_id / ip_address 双键映射（WSCF_INGEST_SOURCE=postgres，SQLite 已归档） |
-| PostgreSQL | 5432 | 库 `wscf_portal`：public（portal 11 表）+ core（pipeline 14 表），仅内网监听 |
+| wscf-portal-admin | 8501 | FastAPI + React/AntD 管理后台：模型上线（进入页面 30s 轮询）、声线基准、黑话注入（仅注释、0 分）、狱警/监区/监室/犯人/设备增删改查 |
+| wscf-portal-screen | 8502 | FastAPI + React 大屏：左监区→监室→犯人树 + 中消息 + 右线索/筛选 + 底部解释面板（7B/4B 双模型结论），SSE 变更通知 + 轮询兜底（免登录，仅内网） |
+| wscf-portal-ingest | - | 读 PostgreSQL core schema 增量 → 写 public 投影；设备按 node_id / ip_address 双键映射（WSCF_INGEST_SOURCE=postgres） |
+| PostgreSQL | 5432 | 库 `wscf_portal`：public（portal 12 表，含 cell）+ core（pipeline 14 表），仅内网监听 |
 
-旧 Streamlit 值班看板（原 8501）已停用，单元保留可回滚。接口契约见 [portal-api.md](portal-api.md)，部署与运维见 [portal.md](portal.md)。
+- SSE：`GET /api/screen/stream` 由 portal 代理中心 `/v1/stream`，上游事件统一改写为 `screen.changed`；大屏收到后重拉 `/api/screen/state`，断线自动回退轮询（`WSCF_CENTER_STREAM_*` 控制超时）。
+- 接口契约见 [portal-api.md](portal-api.md)，部署与运维见 [portal.md](portal.md)。
 
-## 8. 判级应用流（2026-12-06 v3）
+## 8. 判级应用流（v3，2026-12-08 现状）
 
 > 权威设计见 [grading-model.md](grading-model.md)。本节只描述架构位置与数据流；权重、阈值、封顶规则以该文档为准。
 
@@ -135,11 +150,12 @@ store  (PostgreSQL core schema：事件 / 线索 / 证据 / 投票 / 台账；�
 
 | 要点 | 说明 |
 |---|---|
-| 实时消息 | 只显示转写 + 情绪 + 声学小标签，不判级 |
-| 硬信号快通道 | 自伤/求救/明确暴力词 → 立即 L1（标「即时告警/待复核」），不等上下文 |
+| 实时消息 | 只显示转写 + 情绪 + 声学小标签，不判级；SSE 变更通知秒级刷新 |
+| 硬信号快通道 | 4 词（救命/捅死/自杀/想死/杀人了/上吊/烧炭/遗书/约死）→ 立即 L1（标「即时告警/待复核」），不等上下文 |
+| 双模型委员会 | 7B 精度门 + 4B 召回门；evidence_quote 引用校验、代码 guard；目标句明确风险（方案 B）至少 L2 兜底 |
 | 上下文窗口 | 前 2 后 2 句 / 60s，按 event.ts（事件时间）取历史，不用服务器当前时间 |
-| 时间 / 季节 | 不改分：影响黑话是否激活、进 LLM 语境、展示排序 |
+| 时间 / 季节 | **完全不参与**：不进 LLM prompt、不打分、不改等级与排序；仅展示事件时间 |
+| 黑话 | 0 分只注释：命中显示「黑话：词（解释）」；语料条件只决定是否显示注释 |
 | 封顶 | 转述/影视/玩笑/测试 → 最高 L3，无声学强事件则不出线索 |
-| 线索字段（规划） | context_refs(JSONB) / audio_ref / grade_status / session_id / demo |
-| 呈现 | 三级判断卡片（等级/证据 chips/上下文/待复核）、点击定位、播放音频（边缘 7 天）、筛选 |
-| 演示 | 案例回放（事件时间），不改系统时间；规则只读页 + 离线指标 |
+| 线索字段（已实现） | context_refs(JSONB) / audio_ref / grade_status / session_id |
+| 呈现 | 三级判断卡片（等级/证据 chips/上下文/待复核）、点击定位、播放音频（边缘 7 天）、筛选；解释面板显示 7B/4B 结论 |

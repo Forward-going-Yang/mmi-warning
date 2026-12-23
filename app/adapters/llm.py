@@ -153,6 +153,8 @@ class LLMClient:
         max_tokens: Optional[int] = None,
         temperature: Optional[float] = None,
         json_mode: bool = False,
+        timeout_s: Optional[float] = None,
+        retries: Optional[int] = None,
     ) -> str:
         """单轮对话；内部串行并重试，返回文本内容。"""
         fitted = self._fit_messages(messages)
@@ -173,15 +175,20 @@ class LLMClient:
 
         last_error: Optional[Exception] = None
         with self._sem:
-            for attempt in range(self.max_retries + 1):
+            max_attempts = self.max_retries if retries is None else max(0, int(retries))
+            for attempt in range(max_attempts + 1):
                 try:
                     try:
-                        data = self._request("POST", "/chat/completions", payload)
+                        data = self._request(
+                            "POST", "/chat/completions", payload, timeout=timeout_s
+                        )
                     except LLMError as exc:
                         # vLLM 不支持 response_format 时退化为提示词约束
                         if json_mode and "response_format" in payload and "400" in str(exc):
                             payload.pop("response_format", None)
-                            data = self._request("POST", "/chat/completions", payload)
+                            data = self._request(
+                                "POST", "/chat/completions", payload, timeout=timeout_s
+                            )
                         else:
                             raise
                     choices = data.get("choices") or []
@@ -205,8 +212,15 @@ class LLMClient:
         messages: List[Dict[str, str]],
         schema_hint: Optional[str] = None,
         attempts: int = 2,
+        max_tokens: Optional[int] = None,
+        timeout_s: Optional[float] = None,
+        retries: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """要求模型只输出 JSON，并做本地解析与一次修复重试。"""
+        """要求模型只输出 JSON，并做本地解析与一次修复重试。
+
+        timeout_s / retries / max_tokens 为可选覆盖：对话级批注（R8）需要 20s 超时、
+        单次调用，避免慢请求占用判级用的模型并发槽。
+        """
         system = (
             "你是结构化输出模块。只输出一个 JSON 对象，不要 Markdown 代码围栏，"
             "不要解释。字段必须严格使用给定键名。"
@@ -218,7 +232,13 @@ class LLMClient:
         ]
         last_error: Optional[Exception] = None
         for _ in range(max(1, attempts)):
-            raw = self.chat(base, json_mode=True)
+            raw = self.chat(
+                base,
+                json_mode=True,
+                max_tokens=max_tokens,
+                timeout_s=timeout_s,
+                retries=retries,
+            )
             try:
                 return extract_json(raw)
             except LLMError as exc:

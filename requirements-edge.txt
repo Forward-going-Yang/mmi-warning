@@ -6,3 +6,8 @@ onnxruntime==1.23.2
 numpy==2.2.6
 soundfile==0.14.0
 PyYAML>=6.0
+
+# 可选：边缘直写实时消息（edge.yaml -> message_write.enabled: true）才需要。
+# 默认关闭时边缘不导入 psycopg；未安装只告警并停用该特性，不影响识别/上报。
+# 启用前手动安装：python3 -m pip install --user "psycopg[binary]>=3.1"
+# psycopg[binary]>=3.1

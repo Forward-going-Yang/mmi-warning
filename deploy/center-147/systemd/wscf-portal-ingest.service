@@ -1,0 +1,28 @@
+# WSCF 中心 .147 · core→public 增量投影
+[Unit]
+Description=WSCF Portal 增量同步 (core -> public)
+After=network-online.target postgresql-18.service
+Wants=network-online.target postgresql-18.service
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/opt/wscf/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=WSCF_CONFIG=/opt/wscf/wscf/config/config.yaml
+Environment=WSCF_SERVICE_MODE=split
+Environment=WSCF_SERVICE_REGISTRY=/opt/wscf/wscf/config/service_registry.yaml
+EnvironmentFile=-/opt/wscf/wscf/config/portal.env
+ExecStart=/opt/wscf/venv/bin/python -m app.portal.ingest
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=append:/opt/wscf/wscf/logs/wscf-portal-ingest.log
+StandardError=append:/opt/wscf/wscf/logs/wscf-portal-ingest.log
+
+[Install]
+WantedBy=multi-user.target

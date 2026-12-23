@@ -361,7 +361,7 @@ def _render_health() -> None:
         return
     columns = st.columns(6)
     keys = [("llm", "LLM"), ("asr", "ASR"), ("emotion", "情绪"), ("vector", "向量"), ("db", "数据库"), ("edge", "接入")]
-    for column, (key, label) in zip(columns, keys):
+    for column, (key, label) in zip(columns, keys, strict=False):
         ready = bool(health.get(key))
         column.metric(label, "就绪" if ready else "未就绪", delta=None)
     st.caption(
@@ -375,7 +375,7 @@ def _render_votes(clue: Dict[str, Any]) -> None:
     st.subheader("三员投票")
     st.caption("当前第 %s 轮；未消解反对 %d 条" % (votes.get("round", 1), len(votes.get("objections") or [])))
     columns = st.columns(3)
-    for column, reviewer in zip(columns, ("reviewer_a", "reviewer_b", "reviewer_c")):
+    for column, reviewer in zip(columns, ("reviewer_a", "reviewer_b", "reviewer_c"), strict=False):
         vote = votes.get(reviewer) or {}
         decision = str(vote.get("decision") or "abstain")
         color = {"support": "#c62828", "oppose": "#1565c0", "abstain": "#757575"}.get(decision, "#757575")
@@ -652,7 +652,7 @@ def _render_online_board() -> None:
         ("收音端", "node", _probe_node),
     ]
     cols = st.columns(len(items))
-    for col, (label, key, probefn) in zip(cols, items):
+    for col, (label, key, probefn) in zip(cols, items, strict=False):
         with col:
             entry = store.get(key)
             if entry is None:
@@ -1212,7 +1212,7 @@ def _render_clue_list(live_since: Optional[int] = None) -> None:
         level_counts[int(item.get("level") or 3)] = level_counts.get(int(item.get("level") or 3), 0) + 1
 
     lamp_columns = st.columns(3)
-    for column, lamp_level in zip(lamp_columns, (1, 2, 3)):
+    for column, lamp_level in zip(lamp_columns, (1, 2, 3), strict=False):
         meta = LEVEL_META[lamp_level]
         column.markdown(
             '<div class="wscf-card" style="border-color:%s">'
@@ -1486,7 +1486,7 @@ def main() -> None:
 
     try:
         tabs = st.tabs([label for label, _ in entries])
-        for tab, (_, render) in zip(tabs, entries):
+        for tab, (_, render) in zip(tabs, entries, strict=False):
             with tab:
                 render()
     except ApiClientError as exc:

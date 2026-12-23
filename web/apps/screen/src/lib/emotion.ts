@@ -4,19 +4,31 @@ import type {
   EmotionRankRow,
   MessageItem,
 } from "@wscf/shared";
+import {
+  hasFineEmotionEvidence,
+  predictFineEmotion,
+  type FineEmotionLabel,
+} from "./fineEmotion";
 
 /**
  * 新的「个人基线偏离」三态（中文）。
  * 旧 emotion2vec 标签（happy/sad/...）已停用、历史数据不展示。
  */
-export type DeviationLabel = "亢奋" | "低落" | "正常";
+export type DeviationLabel = "亢奋" | "低落" | "正常" | "未评估";
 
 /** 偏离徽标数据：label 必有；score 缺失（无基线/旧数据）时只显示标签。 */
 export interface DeviationBadgeData {
   label: DeviationLabel;
   /** 偏离分（相对个人基线的稳健 z 偏离，约 0~20+）；无分数为 null。 */
   score: number | null;
+  /** 「未评估」的原因（无基线/音频太短/噪声大…），用于 tooltip。 */
+  reason?: string | null;
+  /** 四维明细（emotion_detail.dims，音高/语速/音量/语调），只用于悬停提示。 */
+  dims?: Record<string, EmotionDim> | null;
 }
+
+/** 必须出现在徽标 title 里的免责声明（R1：悬停补充四维明细）。 */
+export const DEVIATION_HINT = "相对个人正常水平的偏离，仅供参考、需人工复核，不自动报警";
 
 export interface DeviationMeta {
   /** 主色：亢奋橙红 / 低落蓝 / 正常绿。 */
@@ -42,9 +54,14 @@ export const DEVIATION_META: Record<DeviationLabel, DeviationMeta> = {
     bg: "rgba(61, 220, 151, 0.12)",
     border: "rgba(61, 220, 151, 0.42)",
   },
+  未评估: {
+    color: "#8ea0b8",
+    bg: "rgba(142, 160, 184, 0.12)",
+    border: "rgba(142, 160, 184, 0.4)",
+  },
 };
 
-const LABELS: readonly string[] = ["亢奋", "低落", "正常"];
+const LABELS: readonly string[] = ["亢奋", "低落", "正常", "未评估"];
 
 function isDeviationLabel(value: string): value is DeviationLabel {
   return LABELS.includes(value);
@@ -56,37 +73,69 @@ function readScore(value: unknown): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** 偏离方向中文前缀：亢奋 = 偏高、低落 = 偏低（「正常」不带方向）。 */
+const DEVIATION_DIRECTION: Record<"亢奋" | "低落", string> = {
+  亢奋: "偏高",
+  低落: "偏低",
+};
+
 /**
- * 消息 -> 偏离徽标数据。
- * emotion 不是「亢奋 / 低落 / 正常」三态中文（空值、旧 emotion2vec 标签、
- * 其他脏数据）时返回 null：大屏不显示任何旧情绪标签。
+ * 消息 -> 偏离徽标数据（R1：情绪三态常显，每条消息必须有且只有三态之一）。
+ *
+ * - 标签是「亢奋 / 低落 / 正常」：原样展示，分数存在就带上；
+ * - 「未评估」、无基线、旧 emotion2vec 标签、空值、脏数据：一律按「正常」渲染
+ *   （绿色、不带分数），原因保留到 tooltip；
+ * - 返回值不再为 null，避免消息行出现空标签。
  */
 export function deviationOf(
-  item: Pick<MessageItem, "emotion" | "emotion_score"> | null | undefined,
-): DeviationBadgeData | null {
-  if (!item) return null;
-  const label = typeof item.emotion === "string" ? item.emotion.trim() : "";
-  if (!isDeviationLabel(label)) return null;
-  return { label, score: readScore(item.emotion_score) };
+  item: Pick<MessageItem, "emotion" | "emotion_score" | "emotion_detail"> | null | undefined,
+): DeviationBadgeData {
+  if (!item) {
+    // 没有消息数据时也按「正常」兜底，保证调用方永远拿到三态之一。
+    return { label: "正常", score: null, reason: "无消息数据", dims: null };
+  }
+  const raw = item;
+  const rawDetail: unknown = raw.emotion_detail;
+  const detail = isRecord(rawDetail) ? rawDetail : null;
+  // 四维明细与「未评估」原因都从 emotion_detail 里防御性读取。
+  const dims = readDims(detail?.dims);
+  const evidence = readEvidence(detail?.evidence);
+  const reason = evidence.length > 0 ? evidence.join("；") : null;
+  const label = typeof raw.emotion === "string" ? raw.emotion.trim() : "";
+  if (label === "亢奋" || label === "低落" || label === "正常") {
+    return { label, score: readScore(raw.emotion_score), reason, dims };
+  }
+  // 未评估 / 无基线 / 旧数据：显示「正常」（绿色），不带分数（R1）。
+  return {
+    label: "正常",
+    score: null,
+    reason: reason ?? "未评估（无基线 / 旧数据），按正常展示",
+    dims,
+  };
 }
 
-/** 徽标文案：「偏离·亢奋 7.9」；无分数/不展示分数时只显示「偏离·亢奋」。 */
+/**
+ * 徽标文案：「偏高·亢奋 24.7」/「偏低·低落 30.1」/「正常」。
+ * 分数存在且 showScore 时一直显示；「未评估」按正常渲染（无分数）。
+ */
 export function deviationText(deviation: DeviationBadgeData, showScore = true): string {
-  const text = "偏离·" + deviation.label;
-  if (!showScore || deviation.score === null) return text;
-  return text + " " + deviation.score.toFixed(1);
+  const label = deviation.label === "未评估" ? "正常" : deviation.label;
+  const score = label === "正常" && deviation.label === "未评估" ? null : deviation.score;
+  const suffix = showScore && score !== null ? " " + score.toFixed(1) : "";
+  if (label === "正常") return "正常" + suffix;
+  return DEVIATION_DIRECTION[label] + "·" + label + suffix;
 }
 
 /**
  * 是否属于真正的「偏离」（亢奋 / 低落）。
  *
- * 新分级下正常转写的 level 为 null（白字、无等级徽标），「正常」不算偏离：
- * 若继续画绿色的「偏离·正常」徽标，会被误读成 L3，因此大屏只在真偏离时显示徽标。
+ * 「正常」（含未评估兜底）不算偏离：绿色徽标只表示基线偏离在正常区间，
+ * 不参与等级判断，也不再被误读成 L3。
  */
 export function isDeviation(
   deviation: DeviationBadgeData | null | undefined,
 ): deviation is DeviationBadgeData {
-  return !!deviation && deviation.label !== "正常";
+  return !!deviation && deviation.label !== "正常" && deviation.label !== "未评估";
 }
 
 /** 犯人最近一条已见消息的偏离快照（大屏左栏卡片用，跨轮询缓存）。 */
@@ -96,6 +145,8 @@ export interface LatestDeviationRecord {
   message_id: number;
   /** 最近一条消息的偏离；该消息没有 emotion 时为 null（卡片隐藏徽标）。 */
   deviation: DeviationBadgeData | null;
+  /** 细标签（8 类，单标签）；无声学证据时为 null（卡片不显示）。 */
+  fineLabel: FineEmotionLabel | null;
 }
 
 /**
@@ -122,10 +173,19 @@ export function mergeLatestDeviations(
       continue;
     }
     if (!next) next = { ...previous };
+    const fineInput = {
+      text: message.text,
+      emotion: message.emotion,
+      emotionScore: message.emotion_score,
+      detail: message.emotion_detail ?? null,
+    };
     next[key] = {
       ts: message.ts,
       message_id: message.message_id,
       deviation: deviationOf(message),
+      fineLabel: hasFineEmotionEvidence(fineInput)
+        ? predictFineEmotion(fineInput).label
+        : null,
     };
   }
   return next ?? previous;
@@ -137,6 +197,14 @@ export function latestDeviationOf(
   inmateId: string,
 ): DeviationBadgeData | null {
   return records[inmateId]?.deviation ?? null;
+}
+
+/** 取某犯人最近一条消息的细标签；无记录/无证据返回 null。 */
+export function latestFineLabelOf(
+  records: Record<string, LatestDeviationRecord>,
+  inmateId: string,
+): FineEmotionLabel | null {
+  return records[inmateId]?.fineLabel ?? null;
 }
 
 /* ============================================================
@@ -375,3 +443,40 @@ export function tendencyTitle(tendency: EmotionTendencyData): string {
   return lines.join("\n");
 }
 
+/* ============================================================
+   偏离徽标悬停明细（R1）：分数存在一直显示，悬停补充四维明细。
+   ============================================================ */
+
+/** 四维明细文案：音高/语速/音量/语调 + level（change）；无数据返回空串。 */
+export function deviationDimText(
+  dims: Record<string, EmotionDim> | null | undefined,
+): string {
+  if (!dims) return "";
+  const parts: string[] = [];
+  for (const [key, label] of DIM_ORDER) {
+    const dim = dims[key];
+    if (!dim || !dim.level) continue;
+    parts.push(label + " " + dim.level + (dim.change ? "（" + dim.change + "）" : ""));
+  }
+  return parts.join("｜");
+}
+
+/**
+ * 偏离徽标悬浮文案：三态文案 + 偏离分 + 四维明细 + 原因 + 免责声明。
+ * 只在 title 里展开，消息行始终只有一行三态文案。
+ */
+export function deviationTitle(deviation: DeviationBadgeData): string {
+  const label = deviation.label === "未评估" ? "正常" : deviation.label;
+  const score = deviation.label === "未评估" ? null : deviation.score;
+  const lines: string[] = [deviationText(deviation, true)];
+  if (score !== null) {
+    lines.push("偏离分 " + score.toFixed(1) + "（相对个人基线，越大偏离越明显）");
+  } else if (label !== "正常") {
+    lines.push("无偏离分");
+  }
+  const dimText = deviationDimText(deviation.dims);
+  if (dimText) lines.push("四维：" + dimText);
+  if (deviation.reason) lines.push("说明：" + deviation.reason);
+  lines.push(DEVIATION_HINT);
+  return lines.join("\n");
+}

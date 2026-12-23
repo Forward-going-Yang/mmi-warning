@@ -2,8 +2,13 @@
 
 环境变量（见 config/portal.env.example）：
 - WSCF_PORTAL_DSN        PostgreSQL DSN
-- WSCF_CENTER_API        中心 API（vllm/ASR 等），探测 /v1/health
+- WSCF_CENTER_API        中心 API（vllm/ASR/SSE），探测 /v1/health、代理 /v1/stream
 - WSCF_EDGE_API          边缘盒 API，探测 /health
+- WSCF_CENTER_STREAM_CONNECT_TIMEOUT  大屏 SSE 代理连接中心超时（秒，默认 3）
+- WSCF_CENTER_STREAM_READ_TIMEOUT     SSE 上游空闲读超时（秒，默认 30）
+- WSCF_CENTER_STREAM_MAX_S            单条 SSE 代理连接最长存活（秒，默认 600）
+- WSCF_MODEL_CTL_UNLOCK_FILE          模型启停解锁 flag 文件（缺省 <repo>/config/live_control.on）
+- WSCF_MODEL_CTL_XB                   模型启停 SSH 目标（缺省 xb@192.168.1.142）
 - WSCF_SQLITE_PATH       中心 SQLite 路径（只读账号/同步源）
 - WSCF_PORTAL_MODE       admin | screen，决定托管哪个 SPA
 - WSCF_PORTAL_WEB_DIST   SPA 构建产物目录（缺省 <repo>/web-dist/<mode>）
@@ -24,7 +29,10 @@ logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # 默认 DSN 指向本地开发 PostgreSQL；中心机部署必须用 WSCF_PORTAL_DSN 覆盖。
 DEFAULT_DSN = "postgresql://wscf:wscf_dev_pw@127.0.0.1:5432/wscf_portal"
-DEFAULT_CENTER_API = "http://127.0.0.1:8080"
+# 中心 wscf-api（.142:8080）；现场可用 WSCF_CENTER_API 覆盖。
+DEFAULT_CENTER_API = "http://192.168.1.142:8080"
+# 中心 SSE 广播路径（GET，text/event-stream）。
+CENTER_STREAM_PATH = "/v1/stream"
 DEFAULT_EDGE_API = "http://192.168.1.164:8765"
 DEFAULT_SQLITE_PATH = "/home/xb/wscf/data/wscf.db"
 VALID_MODES = ("admin", "screen")
@@ -68,11 +76,23 @@ class PortalConfig:
     host: str = "0.0.0.0"
     probe_timeout_s: float = 2.0
     model_cache_ttl_s: float = 3.0
+    # 模型启停控制（F-001）：flag 文件解锁 + 中心机 SSH 目标。
+    model_ctl_unlock_file: str = str(REPO_ROOT / "config" / "live_control.on")
+    model_ctl_xb_target: str = "xb@192.168.1.142"
     db_timeout_s: float = 3.0
+    # 大屏 SSE 代理（GET /api/screen/stream -> 中心 /v1/stream）的超时控制。
+    stream_connect_timeout_s: float = 3.0
+    stream_read_timeout_s: float = 30.0
+    stream_max_s: float = 600.0
 
     @property
     def center_health_url(self) -> str:
         return self.center_api.rstrip("/") + "/v1/health"
+
+    @property
+    def center_stream_url(self) -> str:
+        """中心 SSE 广播地址；大屏只借它做「变更通知」，数据仍走 /api/screen/state。"""
+        return self.center_api.rstrip("/") + CENTER_STREAM_PATH
 
     @property
     def edge_health_url(self) -> str:
@@ -110,7 +130,19 @@ def load_config() -> PortalConfig:
         host=_env("WSCF_PORTAL_HOST", "0.0.0.0"),
         probe_timeout_s=_env_float("WSCF_PORTAL_PROBE_TIMEOUT", 2.0),
         model_cache_ttl_s=_env_float("WSCF_PORTAL_MODEL_CACHE_TTL", 3.0),
+        model_ctl_unlock_file=_env(
+            "WSCF_MODEL_CTL_UNLOCK_FILE", str(REPO_ROOT / "config" / "live_control.on")
+        ),
+        model_ctl_xb_target=_env("WSCF_MODEL_CTL_XB", "xb@192.168.1.142"),
         db_timeout_s=_env_float("WSCF_PORTAL_DB_TIMEOUT", 3.0),
+        # 下限保护：避免误配 0/负数把 SSE 代理变成瞬时断开或永不超时。
+        stream_connect_timeout_s=max(
+            0.5, _env_float("WSCF_CENTER_STREAM_CONNECT_TIMEOUT", 3.0)
+        ),
+        stream_read_timeout_s=max(
+            1.0, _env_float("WSCF_CENTER_STREAM_READ_TIMEOUT", 30.0)
+        ),
+        stream_max_s=max(5.0, _env_float("WSCF_CENTER_STREAM_MAX_S", 600.0)),
     )
 
 

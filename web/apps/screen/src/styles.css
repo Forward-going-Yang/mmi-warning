@@ -5,20 +5,21 @@
    ============================================================ */
 
 :root {
-  --bg: #0a0e16;
-  --panel: #131b28;
-  --panel2: #182333;
-  --line: #243247;
-  --text: #e9eff8;
-  --muted: #8ea0b8;
-  --blue: #4da3ff;
-  --red: #ff5d5d;
-  --amber: #f5b83d;
-  --green: #3ddc97;
-  --purple: #c9a6ff;
-  --l1: #ff5d5d;
-  --l2: #f5b83d;
-  --l3: #3ddc97;
+  /* 自 tokens.css 继承的令牌统一在此重映射（兼容既有组件引用） */
+  --bg: var(--bg-base);
+  --panel: var(--bg-panel-solid);
+  --panel2: var(--bg-elevated);
+  --line: var(--line);
+  --text: var(--text-main);
+  --muted: var(--text-sub);
+  --blue: var(--c-primary);
+  --red: var(--c-danger);
+  --amber: var(--c-warning);
+  --green: var(--c-success);
+  --purple: var(--c-aux);
+  --l1: var(--lv1);
+  --l2: var(--lv2);
+  --l3: var(--lv3);
   --slang: #ff4d8f;
   color-scheme: dark;
 }
@@ -35,15 +36,29 @@ body,
 
 body {
   margin: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  background: var(--bg);
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 800px at 18% -10%, rgba(63, 140, 255, 0.14), transparent 60%),
+    radial-gradient(1000px 700px at 90% 110%, rgba(42, 216, 240, 0.08), transparent 55%),
+    var(--bg-base);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  font-family: var(--font-cn);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* 64px 网格纹理 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(86, 140, 220, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(86, 140, 220, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 button {
@@ -70,7 +85,8 @@ button {
 .header {
   position: relative;
   z-index: 30;
-  flex: 0 0 64px;
+  flex: 0 0 var(--screen-topbar-h);
+  min-height: 62px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -97,6 +113,27 @@ button {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+/* 品牌 logo：「监」方块，蓝色渐变 + 内发光 */
+.brand-logo {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-card);
+  background: linear-gradient(135deg, #5aa8ff, #2566d9);
+  box-shadow:
+    0 0 0 1px rgba(96, 166, 255, 0.45),
+    0 6px 18px rgba(37, 102, 217, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: #eaf3ff;
+  font-family: var(--font-cn);
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .brand-text {
@@ -170,49 +207,90 @@ button {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex: 0 0 auto;
 }
 
-.header-caption {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 2px;
-  white-space: nowrap;
-  opacity: 0.85;
-}
+/* ---------- 顶栏中间：4 格 KPI（L1/L2/L3/在线时长） ---------- */
 
-.stat-chips {
+.kpi-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
 }
 
-.stat-chip {
+.kpi-cell {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 106px;
-  padding: 6px 12px;
-  border: 1px solid;
-  border-radius: 12px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 108px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, rgba(24, 35, 51, 0.72), rgba(16, 24, 36, 0.55));
   backdrop-filter: blur(6px);
 }
 
-.stat-level {
-  font-size: 12px;
-  font-weight: 800;
+.kpi-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--text-sub);
+  font-size: var(--fs-sub);
+  font-weight: 600;
   letter-spacing: 1px;
-  opacity: 0.95;
+  white-space: nowrap;
 }
 
-.stat-count {
-  margin-left: auto;
-  font-size: 24px;
+.kpi-label em {
+  font-style: normal;
+  opacity: 0.5;
+}
+
+.kpi-value {
+  font-size: var(--fs-title);
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
+  font-family: var(--font-num);
+}
+
+.kpi-cell--uptime .kpi-value {
+  font-size: 19px;
+  letter-spacing: 0.5px;
+}
+
+/* ---------- 顶栏右侧：本地时钟 + 切换后台 ---------- */
+
+.hclock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 118px;
+}
+
+.hclock-time {
+  color: var(--text-main);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 1.5px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  font-family: var(--font-num);
+  text-shadow: 0 0 14px rgba(90, 168, 255, 0.35);
+}
+
+.hclock-date {
+  color: var(--text-sub);
+  font-size: var(--fs-sub);
+  letter-spacing: 1.2px;
+  white-space: nowrap;
 }
 
 /* ---------- 三栏 ---------- */
@@ -652,21 +730,59 @@ button {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* 判级 v3：消息不再带等级；点击联动右栏线索卡，定位时高亮 3 秒。 */
+/* 判级 v3：消息不再带等级；点击联动右栏线索卡，定位时高亮 3 秒。
+   命中线索消息（clue_id 存在）：青色 3px 左边框 + 淡青渐变。 */
 .msg--clickable {
   cursor: pointer;
+  border-left: 3px solid var(--c-cyan);
+  background: linear-gradient(90deg, rgba(42, 216, 240, 0.11), rgba(18, 26, 41, 0.92) 52%);
 }
 
 .msg--clickable:hover {
-  border-color: #33507a;
-  border-left-color: var(--blue);
+  border-color: rgba(42, 216, 240, 0.52);
+  border-left-color: var(--c-cyan);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 
 .msg--clickable:focus-visible {
   outline: none;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.28);
+  border-color: var(--c-cyan);
+  border-left-color: var(--c-cyan);
+  box-shadow: 0 0 0 2px rgba(42, 216, 240, 0.28);
+}
+
+/* 等级优先：消息卡左侧等级色条 + L1/L2/L3 胶囊 */
+.msg--l1 { border-left: 3px solid #ff5b6e; background: linear-gradient(90deg, rgba(255, 91, 110, 0.12), transparent 46%); }
+.msg--l2 { border-left: 3px solid #f4b740; background: linear-gradient(90deg, rgba(244, 183, 64, 0.10), transparent 46%); }
+.msg--l3 { border-left: 3px solid #8fa3bf; background: linear-gradient(90deg, rgba(143, 163, 191, 0.10), transparent 46%); }
+
+.msg-level {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.msg-level--l1 { color: #ff8a97; background: rgba(255, 91, 110, 0.16); border: 1px solid rgba(255, 91, 110, 0.55); }
+.msg-level--l2 { color: #ffd27a; background: rgba(244, 183, 64, 0.14); border: 1px solid rgba(244, 183, 64, 0.5); }
+.msg-level--l3 { color: #c3d2e6; background: rgba(143, 163, 191, 0.14); border: 1px solid rgba(143, 163, 191, 0.45); }
+
+/* 「命中线索」胶囊（消息头，紧跟时间戳） */
+.msg-hit-pill {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid rgba(42, 216, 240, 0.5);
+  border-radius: 999px;
+  background: rgba(42, 216, 240, 0.13);
+  color: var(--c-cyan);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .msg--flash {
@@ -751,15 +867,159 @@ button {
   text-overflow: ellipsis;
 }
 
-.msg-slang-chip {
-  padding: 0 7px;
-  border: 1px solid rgba(255, 77, 143, 0.45);
-  border-radius: 999px;
-  background: rgba(255, 77, 143, 0.12);
-  color: var(--slang);
+/* 黑话注释（消息卡内）：一行摘要 + 默认展开的明细；黑话 0 分、不参与定级。
+   配色只用两个语义色：青 = 词表命中（强调色），紫 = 语义命中（别色）；
+   无黑话时整个节点不渲染（由 MessageCard 条件渲染保证）。 */
+.msg-slang {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(86, 140, 220, 0.14);
+}
+
+/* 摘要行：黑话 N 项 · 仅注释（0 分）            不参与定级 ⌄ */
+.msg-slang-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-body);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-slang-summary:focus-visible {
+  border-radius: 4px;
+  outline: 1px solid rgba(42, 216, 240, 0.55);
+  outline-offset: 2px;
+}
+
+.msg-slang-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.msg-slang-count {
+  color: var(--c-cyan);
+  font-weight: 700;
+}
+
+.msg-slang-summary-side {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* 「不参与定级」：恒定口径说明，灰字弱化，不与命中量争视觉。 */
+.msg-slang-excluded {
+  color: var(--text-sub);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+/* CSS 小箭头：展开 = ⌄ / 收起 = ›（不加动画）。 */
+.msg-slang-chevron {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-sub);
+  border-bottom: 1.5px solid var(--text-sub);
+  transform: rotate(45deg);
+}
+
+.msg-slang-summary[aria-expanded="false"] .msg-slang-chevron {
+  transform: rotate(-45deg);
+}
+
+.msg-slang-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0 0 0 2px;
+  list-style: none;
+}
+
+/* 明细每项一行：徽标 | 词 → 含义 · 类别；含义过长时在正文列内换行，不挤掉徽标。 */
+.msg-slang-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 7px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.msg-slang-badge {
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
   font-size: 10.5px;
   font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0.3px;
   white-space: nowrap;
+}
+
+.msg-slang-badge--exact {
+  color: var(--c-cyan);
+  border-color: rgba(42, 216, 240, 0.42);
+  background: rgba(42, 216, 240, 0.07);
+}
+
+.msg-slang-badge--semantic {
+  color: var(--c-aux);
+  border-color: rgba(167, 139, 250, 0.42);
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.msg-slang-body {
+  min-width: 0;
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.msg-slang-term {
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.msg-slang-arrow {
+  margin: 0 5px;
+  color: var(--text-dim);
+}
+
+.msg-slang-meaning {
+  color: var(--text-sub);
+}
+
+/* 类别（可选）：跟在含义后的灰字，不抢「词 → 含义」的主信息。 */
+.msg-slang-category {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.msg-slang-category-sep {
+  margin: 0 3px 0 2px;
 }
 
 .msg-unread-dot {
@@ -779,13 +1039,26 @@ button {
   white-space: pre-wrap;
 }
 
+/* 正文命中词：淡底 + 虚线下划线；hover 由 title 提示「命中方式 · 词：含义」。
+   词表命中用强调色青、语义命中用别色紫，与注释区徽标同口径。 */
 .slang-hit {
-  color: var(--slang);
-  background: transparent;
-  text-decoration: underline;
-  text-decoration-color: var(--slang);
-  text-decoration-thickness: 2px;
+  border-radius: 2px;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+.slang-hit--exact {
+  color: var(--c-cyan);
+  background: rgba(42, 216, 240, 0.07);
+  text-decoration-color: rgba(42, 216, 240, 0.62);
+}
+
+.slang-hit--semantic {
+  color: var(--c-aux);
+  background: rgba(167, 139, 250, 0.08);
+  text-decoration-color: rgba(167, 139, 250, 0.62);
 }
 
 .slang-note {
@@ -901,57 +1174,6 @@ button {
   background: currentColor;
   box-shadow: 0 0 6px currentColor;
   opacity: 0.9;
-}
-
-/* ---------- 右栏：时钟 ---------- */
-
-.clock-hero {
-  flex: 0 0 auto;
-  margin-bottom: 12px;
-  padding: 16px 10px 14px;
-  text-align: center;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background:
-    radial-gradient(130% 140% at 50% -20%, rgba(77, 163, 255, 0.16), transparent 62%),
-    linear-gradient(180deg, #16233a, #111927);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
-}
-
-.clock-time {
-  font-size: 58px;
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: 2px;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-}
-
-.clock-seconds {
-  color: var(--blue);
-  text-shadow: 0 0 22px rgba(77, 163, 255, 0.45);
-}
-
-.clock-meta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-top: 7px;
-  color: var(--muted);
-  font-size: 14px;
-  letter-spacing: 1.4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.clock-weekday {
-  color: #c9d6e8;
-}
-
-.clock-zone {
-  font-size: 11px;
-  color: #6d7f96;
-  letter-spacing: 1px;
 }
 
 /* ---------- 右栏：三级判断 ---------- */
@@ -1201,6 +1423,46 @@ button {
 
 .clue:hover {
   border-color: #33507a;
+}
+
+/* 线索卡等级视觉（参考稿 8502）：按等级淡彩渐变提亮 + 左侧风险条 glow */
+.clue--lv1 {
+  background: linear-gradient(90deg, rgba(255, 94, 108, 0.15), rgba(24, 35, 51, 0.68) 55%);
+}
+
+.clue--lv2 {
+  background: linear-gradient(90deg, rgba(255, 194, 75, 0.12), rgba(24, 35, 51, 0.68) 55%);
+}
+
+.clue--lv3 {
+  background: linear-gradient(90deg, rgba(46, 230, 168, 0.1), rgba(24, 35, 51, 0.68) 55%);
+}
+
+.clue--lv1::before,
+.clue--lv2::before,
+.clue--lv3::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+}
+
+.clue--lv1::before {
+  background: var(--lv1);
+  box-shadow: 0 0 12px rgba(255, 94, 108, 0.85);
+}
+
+.clue--lv2::before {
+  background: var(--lv2);
+  box-shadow: 0 0 12px rgba(255, 194, 75, 0.8);
+}
+
+.clue--lv3::before {
+  background: var(--lv3);
+  box-shadow: 0 0 12px rgba(46, 230, 168, 0.75);
 }
 
 .clue--flash {
@@ -1705,22 +1967,6 @@ button {
   line-height: 18px;
 }
 
-.panel:fullscreen .clock-hero {
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto 18px;
-  padding: 26px 10px 22px;
-}
-
-.panel:fullscreen .clock-time {
-  font-size: 104px;
-}
-
-.panel:fullscreen .clock-meta {
-  font-size: 18px;
-  margin-top: 10px;
-}
-
 .panel:fullscreen .verdict-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1963,3 +2209,353 @@ button {
   border-color: rgba(245, 158, 11, 0.35);
   background: rgba(245, 158, 11, 0.12);
 }
+
+/* ============================================================
+   8502 重构（2026-12-07，契约 §F）：三栏（左树 + 消息 + 右筛选/线索）
+   + 底部解释面板 + 顶栏切回后台。类名统一 .tree-* / .explain-slot / .msg-focus-*，
+   与 explain 的 styles/related.css（.exp-* / .clue--selected）互不覆盖。
+   ============================================================ */
+
+.app {
+  /* 三栏最小宽度：360 左树 + 中间消息 + 470 右侧 + 间距 */
+  min-width: 1320px;
+}
+
+/* ---------- 顶栏：切回后台（8501） ---------- */
+
+.header-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid rgba(90, 168, 255, 0.65);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #4d97ff, #2c6fdd);
+  color: #eef5ff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(37, 102, 217, 0.35);
+  transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.header-switch:hover {
+  filter: brightness(1.12);
+  box-shadow: 0 8px 22px rgba(37, 102, 217, 0.5);
+  transform: translateY(-1px);
+}
+
+/* ---------- 三栏骨架 ---------- */
+
+.main--three-col {
+  gap: var(--gap);
+}
+
+.col-tree {
+  flex: 0 0 340px;
+}
+
+.main--three-col .col-mid {
+  flex: 1 1 auto;
+  min-width: 420px;
+}
+
+.main--three-col .col-clues {
+  flex: 0 0 460px;
+}
+
+/* ---------- 左树：监区 → 监室 → 犯人 ---------- */
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+}
+
+.tree-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #cfe0f4;
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tree-row:hover {
+  border-color: #2c4060;
+  background: rgba(38, 57, 84, 0.45);
+}
+
+.tree-row:focus-visible {
+  border-color: rgba(77, 163, 255, 0.7);
+  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.2);
+}
+
+.tree-row.selected {
+  border-color: rgba(77, 163, 255, 0.65);
+  background: linear-gradient(90deg, rgba(77, 163, 255, 0.22), rgba(30, 46, 70, 0.5));
+  color: var(--text);
+}
+
+.tree-row.selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--blue);
+  box-shadow: 0 0 8px rgba(77, 163, 255, 0.85);
+}
+
+.tree-row--all {
+  margin-bottom: 4px;
+  border-color: rgba(142, 160, 184, 0.28);
+  background: rgba(30, 44, 66, 0.4);
+  color: #dbe7f5;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.tree-row--area {
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.tree-row--cell {
+  color: #b9cbe2;
+  font-size: 12.5px;
+}
+
+.tree-row--inmate {
+  color: #a9bdd6;
+  font-size: 12.5px;
+}
+
+.tree-caret {
+  flex: 0 0 12px;
+  width: 12px;
+  color: #6d7f96;
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.tree-caret.open {
+  transform: rotate(90deg);
+  color: #9fc4f5;
+}
+
+.tree-caret:hover {
+  color: var(--text);
+}
+
+.tree-caret--none {
+  cursor: default;
+}
+
+.tree-inmate-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #5b6b80;
+}
+
+.tree-row.selected .tree-inmate-dot {
+  background: var(--blue);
+  box-shadow: 0 0 8px rgba(77, 163, 255, 0.9);
+}
+
+.tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-badge {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid rgba(142, 160, 184, 0.35);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.tree-badge--risk {
+  border-color: currentColor;
+  background: rgba(255, 255, 255, 0.03);
+  font-weight: 700;
+}
+
+.tree-count {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.4);
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-empty {
+  padding: 3px 9px 5px;
+  color: #6d7f96;
+  font-size: 11.5px;
+  letter-spacing: 0.4px;
+}
+
+/* ---------- 中栏：选中线索后的聚焦提示 / 关联消息高亮 ---------- */
+
+.msg--clickable-neutral {
+  cursor: pointer;
+}
+
+.msg--clickable-neutral:hover {
+  border-color: #33507a;
+  border-left-color: var(--blue);
+}
+
+.msg--clickable-neutral:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.28);
+}
+
+.msg-focus-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px dashed rgba(77, 163, 255, 0.4);
+  border-radius: 9px;
+  background: rgba(77, 163, 255, 0.08);
+  color: #cfe0f4;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.msg-focus-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 9px rgba(77, 163, 255, 0.9);
+}
+
+.msg-focus-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.msg-focus-hint {
+  color: #7f93ad;
+}
+
+.msg-focus-bar .ghost-btn {
+  flex: 0 0 auto;
+}
+
+.msg--related,
+.msg--related-trigger {
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+
+.msg--related-trigger {
+  box-shadow: inset 0 0 26px rgba(255, 93, 93, 0.06);
+}
+
+.msg--related-flash {
+  border-color: rgba(77, 163, 255, 0.9);
+}
+
+.msg-role-chip {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.msg-audio-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(245, 184, 61, 0.8);
+}
+
+/* ---------- 右栏：筛选条（panel 纵向排版） ---------- */
+
+.main--three-col .col-clues {
+  gap: 8px;
+}
+
+.filter-btn--clear {
+  color: var(--muted);
+  border-color: rgba(142, 160, 184, 0.35);
+  background: rgba(30, 44, 66, 0.35);
+}
+
+.filter-btn--clear:hover {
+  color: var(--text);
+  border-color: #33507a;
+}
+
+/* ---------- 底部解释面板容器 ---------- */
+
+.explain-slot {
+  flex: 0 0 auto;
+  display: flex;
+  /* 给 .exp-panel（height:100%）一个确定高度：占屏幕近一半，最小 320 / 最大 620 */
+  height: clamp(320px, 46vh, 620px);
+  min-height: 0;
+  padding: 0 18px 16px;
+  overflow: hidden;
+}
+
+.explain-slot > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+

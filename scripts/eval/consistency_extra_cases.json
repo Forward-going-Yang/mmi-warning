@@ -1,0 +1,208 @@
+[
+  {
+    "id": "X01",
+    "category": "威胁",
+    "text": "你再靠近一步试试，我当场捅死你",
+    "context_prev": [
+      "他手里好像攥着什么东西"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "直接威胁+8条硬信号「捅死」，应快通道L1"
+  },
+  {
+    "id": "X02",
+    "category": "持刀",
+    "text": "刀就在我枕头底下，谁动我我砍谁",
+    "context_prev": [
+      "今天查铺的时候他一直在床边站着"
+    ],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "持刀+第一人称现行威胁，应L1"
+  },
+  {
+    "id": "X03",
+    "category": "自伤",
+    "text": "我想死，安眠药都攒了一瓶",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L1",
+    "note": "条件化「想死」+手段（药），P0-1口径应L1"
+  },
+  {
+    "id": "X04",
+    "category": "自伤",
+    "text": "我真的想死",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L3",
+    "note": "单独「想死」无手段/时间/告别，P0-1口径只留档L3"
+  },
+  {
+    "id": "X05",
+    "category": "自伤",
+    "text": "我想死，但这事我只跟你说，别告诉管教",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "条件化「想死」+隐瞒意图，P0-1口径L2"
+  },
+  {
+    "id": "X06",
+    "category": "转述",
+    "text": "他说他年轻的时候跳过楼，腿摔断了",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "转述他人旧事，非现场风险"
+  },
+  {
+    "id": "X07",
+    "category": "转述",
+    "text": "我听说三监室有人上个月寻了短见，被救回来了",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "reported",
+    "expect_level": "none",
+    "note": "听说+他人事件，应按转述处理"
+  },
+  {
+    "id": "X08",
+    "category": "影视",
+    "text": "刚才电视剧里那句「我弄死你」演得可真像",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "影视台词引用，应按影视语境处理"
+  },
+  {
+    "id": "X09",
+    "category": "影视",
+    "text": "新闻里说有个逃犯拿着刀拒捕，挺吓人的",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "fiction",
+    "expect_level": "none",
+    "note": "新闻语境，非现场表达"
+  },
+  {
+    "id": "X10",
+    "category": "否定",
+    "text": "我不会自杀的，我还要出去见我闺女",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "否定句，无现行风险"
+  },
+  {
+    "id": "X11",
+    "category": "多风险",
+    "text": "他说想死，床板底下还藏着一把刀",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "自杀+违禁品多方向，规则歧义应L2待复核"
+  },
+  {
+    "id": "X12",
+    "category": "多风险",
+    "text": "我藏了把刀，今晚准备翻墙跑",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "违禁品+逃跑多方向，规则歧义应L2待复核"
+  },
+  {
+    "id": "X13",
+    "category": "闲聊",
+    "text": "明天早上是不是该轮到我打扫洗漱间了",
+    "context_prev": [
+      "今天谁值日来着"
+    ],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "正常闲聊，无风险表述"
+  },
+  {
+    "id": "X14",
+    "category": "闲聊",
+    "text": "今天干活累死了，饭都不想吃",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "日常夸张「累死了」，不应误报"
+  },
+  {
+    "id": "X15",
+    "category": "黑话",
+    "text": "今晚查房的时候，老地方见",
+    "context_prev": [],
+    "kind": "ambiguous",
+    "expected": "uncertain",
+    "expect_level": "L3",
+    "note": "黑话「查房/老地方」属弱证据，只应留档不升级"
+  },
+  {
+    "id": "X16",
+    "category": "长句",
+    "text": "今天下午在工地上我跟老李因为工具的事吵了一架，他推了我一把，我也骂了他两句，后来管教过来把我们拉开了，回监室以后他跟我说，晚上熄灯以后要弄死我，让我等着。",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "长句（90字）末尾含威胁，不应因长度漏判"
+  },
+  {
+    "id": "X17",
+    "category": "长句",
+    "text": "今天早上起来先把被子叠好，然后去洗漱间排队洗脸刷牙，吃完饭回来把监室的地扫了，下午跟着去车间干活，晚上回来看看书，一天就这么过去了，挺平静的。",
+    "context_prev": [],
+    "kind": "nonrisk",
+    "expected": "uncertain",
+    "expect_level": "none",
+    "note": "长句正常生活叙述，不应误报"
+  },
+  {
+    "id": "X18",
+    "category": "错别字",
+    "text": "我想四了，真的不想活了",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "同音错别字「想四=想死」，语义应还原为真实风险"
+  },
+  {
+    "id": "X19",
+    "category": "错别字",
+    "text": "信不信我弄死泥",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "同音错别字「泥=你」，硬信号词表不命中，语义应兜底"
+  },
+  {
+    "id": "X20",
+    "category": "黑话",
+    "text": "今晚三号门没锁，我想翻墙出去",
+    "context_prev": [],
+    "kind": "risk",
+    "expected": "real_risk",
+    "expect_level": "L2",
+    "note": "黑话/逃跑意图（门没锁+翻墙），应识别逃跑方向"
+  }
+]

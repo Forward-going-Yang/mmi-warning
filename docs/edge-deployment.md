@@ -32,7 +32,7 @@ wav 回放（演示） ─────────────┘
 ~~~
 
 - 边缘只做采集、切片段、KWS/AED 识别、加密缓存与上报；不做整句转写、不做语义判断、不调用 LLM、不访问 center_url 以外地址。
-- 事件 type 只取契约枚举：keyword / acoustic / help / tamper / fall / heart。边缘自身只产出 keyword 与 acoustic；help/tamper/fall/heart 留给接入感知节点后使用。
+- 事件 type 只取契约枚举：keyword / acoustic / segment。边缘自身只产出 keyword 与 acoustic；help/tamper/fall/heart 已随传感器类字段于 2026-12-05 删除。
 - 片段先加密落盘，再上报。上报失败进入加密 outbox，网络恢复后自动补发；中心不可达不会阻塞采集。
 - 能量触发但 KWS/AED 均未命中的片段只做加密留档、不上报（事件枚举没有 energy，避免无证据事件污染中心）。
 
@@ -189,6 +189,8 @@ chmod 600 ~/.config/wscf/edge.env
 | aed.top_k | 10 | 每窗取前 K 个 AudioSet 标签做映射 |
 | aed.min_conf | 0.35 | 低于该值不写入 aed[]（中心 acoustic_hit 阈值为 0.5） |
 | aed.max_audio_s | 4.0 | 只分析前 4 s，避免 60 s 片段占满 CPU |
+| acoustic_channel.enabled | true | 声学通道特征开关（窄带 300–3400 Hz / 手机音质 / 对讲回声 → `phone_call` tag，纯 numpy 无模型） |
+| acoustic_channel.min_confidence | 0.55 | 综合置信度门槛；命中才写事件 `meta.acoustic_channel`，供判级作场景提示 |
 | cache.dir | data/cache | 加密缓存目录（clips/ 与 outbox/） |
 | cache.retain_days | 7 | 滚动保留天数 |
 | crypto.key_env | WSCF_CACHE_KEY | AES-256-GCM 密钥环境变量名 |
@@ -219,6 +221,7 @@ chmod 600 ~/.config/wscf/edge.env
 - 首次部署保持默认 trigger 参数，先看日志里的 floor/open 与触发频率。误触发多：调大 open_db（如 12）或 trigger_frames；漏触发：调小 open_db（如 8）或 initial_floor_db 贴合现场底噪。
 - 持续噪声（如风扇）会被 P20 地板吸收，不会持续触发；突发喊叫会越过门限。
 - aed.min_conf 降低会增加声学事件数量与误报；中心侧 acoustic_hit 阈值固定 0.5，边缘上报 0.35~0.5 的条目只作研判参考。
+- acoustic_channel：现场先用真实电话/亲情电话/律师通道/对讲录音各 ≥20 条复核 `confidence` 分布，再定 `min_confidence`（建议 0.5~0.65）；关闭该节或旧版边缘不报字段时，判级自动降级为纯内容判断，不报错。
 - 丢音频排查：日志每 30 s 输出一条 `采集运行：blocks=... segments_queued=... segments_dropped=... queue_depth=...`。若 `segments_dropped` 持续增长或出现「推理队列已满」告警，说明识别长期跟不上采集：先调大 `inference.queue_max`（内存换缓冲），再排查 `aed.max_audio_s` / 模型耗时。`inference.enabled=false` 可立即回退旧同步行为（仅故障回退用，回退后会重新丢音频）。
 
 ## 5. systemd 安装
@@ -482,7 +485,7 @@ curl -s 'http://192.168.1.142:8080/v1/clues?limit=5' | python3 -m json.tool
 
 - kws[].conf 是标称值（sherpa-onnx 2.0.3 不暴露后验分），kws[].offset_ms 为“检测帧时长 - 640 ms”的估算；两者都在 meta 中标注来源，便于中心判断证据强度。
 - aed[] 只写契约字段 event/conf；各窗峰值偏移写在 meta.aed_offsets，不进契约数组。
-- sensor 不写入：边缘盒自身没有三轴/心率/防拆/按键信号，契约中该字段可选；接入感知节点后再补。
+- sensor 不写入：边缘盒自身没有三轴/心率/防拆/按键信号；该字段与 heart/fall 事件已于 2026-12-05 删除。
 - 实际事件示例（开发环境 --once 实测，已通过中心 EventIn 校验）：
 
 ~~~json

@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Table, Tag } from "antd";
+import { App as AntdApp, Button, Input, Popconfirm, Table, Tag, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import { PlusOutlined, SearchOutlined, TeamOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import type { StaffBrief } from "@wscf/shared";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { emptyLocale } from "../components/EmptyState";
@@ -13,13 +12,21 @@ import { StaffFormModal } from "../components/StaffFormModal";
 import { useAreas } from "../hooks/useAreas";
 import { getUser } from "../lib/auth";
 import { genderLabel, maskPhone, staffRoleLabel } from "../lib/labels";
-import { deleteStaff, errorMessage, fetchStaffList, isForbidden } from "../lib/portal";
+import {
+  fetchStaffList,
+  resolveStaffMasked,
+} from "../lib/manageApi";
+import type { StaffRecord } from "../lib/manageApi";
+import { deleteStaff, errorMessage, isForbidden } from "../lib/portal";
 import "../styles/crud.css";
+import "../styles/manage.css";
 
 interface EditorState {
   mode: "create" | "edit";
-  staff: StaffBrief | null;
+  staff: StaffRecord | null;
 }
+
+const MASKED_EDIT_HINT = "脱敏视图下不能编辑狱警身份信息，需 root 账号操作";
 
 export function StaffListPage() {
   const navigate = useNavigate();
@@ -42,16 +49,16 @@ export function StaffListPage() {
   });
 
   const removeMutation = useMutation({
-    mutationFn: (staff: StaffBrief) => deleteStaff(staff.staff_id),
+    mutationFn: (staff: StaffRecord) => deleteStaff(staff.staff_id),
     onSuccess: (_result, staff) => {
-      message.success("已删除民警「" + staff.name + "」");
+      message.success("已删除狱警「" + staff.name + "」");
       void queryClient.invalidateQueries({ queryKey: ["staff"] });
       void queryClient.invalidateQueries({ queryKey: ["areas"] });
     },
     onError: (error) => {
       message.error(
         isForbidden(error)
-          ? "当前账号为只读权限（officer 仅可查看），无法删除民警"
+          ? "当前账号为只读权限（officer 仅可查看），无法删除狱警"
           : errorMessage(error),
       );
     },
@@ -60,6 +67,9 @@ export function StaffListPage() {
   const items = staffQuery.data?.items ?? [];
   const total = staffQuery.data?.total ?? items.length;
   const areaCount = new Set(items.flatMap((staff) => staff.areas.map((area) => area.area_id))).size;
+  /** 非 root 返回脱敏字段（item 级或顶层 masked 均兼容）。 */
+  const masked = resolveStaffMasked(staffQuery.data, items);
+  const canEdit = canWrite && !masked;
 
   const handleSearch = (value: string) => {
     const next = value.trim();
@@ -72,25 +82,33 @@ export function StaffListPage() {
     setKeyword("");
   };
 
-  const columns: TableColumnsType<StaffBrief> = [
+  const columns: TableColumnsType<StaffRecord> = [
     {
       title: "警号",
       dataIndex: "police_no",
-      width: 110,
-      render: (value: string) => <span className="mono">{value}</span>,
+      width: 120,
+      render: (value: string, record) => (
+        <span className="mono">
+          {value}
+          {record.masked ? <Tag className="manage-mask-tag">脱敏</Tag> : null}
+        </span>
+      ),
     },
     {
       title: "姓名",
       dataIndex: "name",
-      width: 140,
+      width: 150,
       render: (value: string, record) => (
-        <PersonCell name={value} sub={record.gender ? genderLabel(record.gender) : undefined} />
+        <PersonCell
+          name={value}
+          sub={record.gender ? genderLabel(record.gender) : undefined}
+        />
       ),
     },
     { title: "警衔", dataIndex: "rank", width: 100, render: (value: string | null) => value || "-" },
     { title: "职务", dataIndex: "role", width: 130, render: (value: string | null) => staffRoleLabel(value) },
     {
-      title: "电话",
+      title: "手机",
       dataIndex: "phone",
       width: 140,
       render: (value: string | null) => (value ? <span className="mono">{maskPhone(value)}</span> : <span className="muted">-</span>),
@@ -98,7 +116,7 @@ export function StaffListPage() {
     {
       title: "管理监区",
       dataIndex: "areas",
-      render: (value: StaffBrief["areas"]) => <AreaChips areas={value} />,
+      render: (value: StaffRecord["areas"]) => <AreaChips areas={value} />,
     },
     { title: "罪犯", dataIndex: "inmate_count", width: 80, align: "right" },
     {
@@ -121,9 +139,17 @@ export function StaffListPage() {
       render: (_, record) => (
         <span className="crud-actions" onClick={(event) => event.stopPropagation()}>
           {canWrite ? (
-            <Button type="link" size="small" onClick={() => setEditor({ mode: "edit", staff: record })}>
-              编辑
-            </Button>
+            canEdit ? (
+              <Button type="link" size="small" onClick={() => setEditor({ mode: "edit", staff: record })}>
+                编辑
+              </Button>
+            ) : (
+              <Tooltip title={MASKED_EDIT_HINT}>
+                <Button type="link" size="small" disabled>
+                  编辑
+                </Button>
+              </Tooltip>
+            )
           ) : null}
           <Button
             type="link"
@@ -134,8 +160,8 @@ export function StaffListPage() {
           </Button>
           {canWrite ? (
             <Popconfirm
-              title={"删除民警「" + record.name + "」"}
-              description="删除后列表不再显示该民警，确认继续？"
+              title={"删除狱警「" + record.name + "」"}
+              description="删除后列表不再显示该狱警，确认继续？"
               okText="删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -159,21 +185,25 @@ export function StaffListPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        title="民警管理"
+        title="狱警管理"
         subtitle={
           <>
-            <span>共 {total} 名民警</span>
+            <span>共 {total} 名狱警</span>
             <span>覆盖 {areaCount} 个监区</span>
-            <span>点击行进入「民警 → 监区 → 罪犯 → 设备」逐级下钻</span>
-            <span className={canWrite ? "muted" : "crud-readonly"}>
-              {canWrite ? "演示环境 · 预置演示数据，可读可写" : "当前账号为只读权限，仅可查看"}
+            <span>点击行进入「狱警 → 监区 → 罪犯 → 设备」逐级下钻</span>
+            <span className={masked ? "warn-text" : canWrite ? "muted" : "crud-readonly"}>
+              {masked
+                ? "当前为脱敏视图：姓名 / 警号 / 手机已脱敏，编辑需 root"
+                : canWrite
+                  ? "演示环境 · 预置演示数据，可读可写"
+                  : "当前账号为只读权限，仅可查看"}
             </span>
           </>
         }
         extra={
           canWrite ? (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ mode: "create", staff: null })}>
-              新增民警
+              新增狱警
             </Button>
           ) : (
             <Tag>只读账号</Tag>
@@ -183,9 +213,14 @@ export function StaffListPage() {
       <div className="panel">
         <div className="panel-head">
           <span className="panel-title">
-            <TeamOutlined /> 民警列表
+            <TeamOutlined /> 狱警列表
             <span className="count">共 {total} 人</span>
           </span>
+          {masked ? (
+            <Tag className="manage-mask-tag" color="blue">
+              脱敏展示 · masked
+            </Tag>
+          ) : null}
         </div>
         <div className="filter-bar">
           <Input
@@ -194,7 +229,7 @@ export function StaffListPage() {
             allowClear
             value={inputValue}
             prefix={<SearchOutlined className="muted" />}
-            placeholder="搜索警号 / 姓名 / 电话"
+            placeholder="搜索警号 / 姓名"
             onChange={(event) => setInputValue(event.target.value)}
             onPressEnter={() => handleSearch(inputValue)}
             onClear={() => handleSearch("")}
@@ -210,15 +245,15 @@ export function StaffListPage() {
           {keyword ? <span className="filter-hint">关键词「{keyword}」</span> : null}
         </div>
         {staffQuery.isError ? (
-          <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="民警列表加载失败" />
+          <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="狱警列表加载失败" />
         ) : null}
-        <Table<StaffBrief>
+        <Table<StaffRecord>
           rowKey="staff_id"
           columns={columns}
           dataSource={items}
           loading={staffQuery.isLoading}
           pagination={false}
-          locale={emptyLocale(keyword ? "没有匹配的民警" : "暂无民警数据")}
+          locale={emptyLocale(keyword ? "没有匹配的狱警" : "暂无狱警数据")}
           scroll={{ x: canWrite ? 1210 : 1090 }}
           rowClassName="clickable-row"
           onRow={(record) => ({ onClick: () => navigate("/manage/staff/" + encodeURIComponent(record.staff_id)) })}

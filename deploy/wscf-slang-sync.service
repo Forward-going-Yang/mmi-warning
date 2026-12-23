@@ -1,0 +1,9 @@
+[Unit]
+Description=WSCF slang corpus sync (.156 -> .142)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=wscf
+Environment=HOME=/home/wscf
+ExecStart=/home/wscf/wscf/scripts/sync-slang-to-api.sh

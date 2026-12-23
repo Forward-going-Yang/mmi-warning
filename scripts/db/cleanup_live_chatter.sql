@@ -1,0 +1,13 @@
+BEGIN;
+CREATE TEMP TABLE t AS SELECT clue_id, ts, event_ids FROM core.clues WHERE clue_id BETWEEN 'C-000574' AND 'C-000580';
+DELETE FROM core.acks WHERE push_id IN (SELECT push_id FROM core.pushes WHERE clue_id IN (SELECT clue_id FROM t));
+DELETE FROM core.pushes WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM core.votes WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM core.evidence WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM core.ledger WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM public.verdict WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM public.message WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM core.clues WHERE clue_id IN (SELECT clue_id FROM t);
+DELETE FROM public.audit_log WHERE target IN (SELECT clue_id FROM t);
+DELETE FROM core.audit WHERE target IN (SELECT clue_id FROM t);
+COMMIT;

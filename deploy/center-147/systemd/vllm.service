@@ -1,0 +1,23 @@
+# WSCF 中心 .147 · 主 LLM 7B（:8000）——待算力卡到位 + /opt/wscf/vllm-venv 就绪后启用
+# 注意：参数按新卡实测调整，不要直接照搬 .142 的 8GB 卡参数（见 docs/migration-plan-2026-12-08.md §5.2 / ADR-0001）
+[Unit]
+Description=vLLM OpenAI-compatible server (Qwen2.5-7B-Instruct-AWQ, center .147)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PATH=/opt/wscf/vllm-venv/bin:/usr/local/bin:/usr/bin
+ExecStart=/opt/wscf/vllm-venv/bin/vllm serve /opt/wscf/wscf/models/qwen2.5-7b-instruct-awq --served-model-name qwen2.5-7b-instruct-awq --host 0.0.0.0 --port 8000 --max-model-len 2048 --gpu-memory-utilization 0.90 --max-num-seqs 3 --no-enable-prefix-caching --enforce-eager
+Restart=always
+RestartSec=10
+TimeoutStartSec=300
+StandardOutput=append:/opt/wscf/wscf/logs/vllm.log
+StandardError=append:/opt/wscf/wscf/logs/vllm.log
+
+[Install]
+WantedBy=multi-user.target

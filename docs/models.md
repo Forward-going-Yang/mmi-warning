@@ -395,7 +395,7 @@ du -sh ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3,sherpa-onnx-k
 
 | 模型 | 体积 | 跑在哪 | 作用 | 可否替代 | 结论 |
 |---|---|---|---|---|---|
-| **Qwen2.5-7B-Instruct-AWQ** | 5.2 GB | GPU（vLLM，6.2/8 GB） | 语义研判：三员投票、黑话语义、分级依据 | 难替代：规则覆盖不了语境 | **保留**；实测 8 GB 上最优（Qwen3-4B 更差、Qwen3-8B 放不下） |
+| **Qwen2.5-7B-Instruct-AWQ** | 5.2 GB | GPU（vLLM，6.2/8 GB） | 语义研判：三员投票（per_utterance 回滚路径）、上下文双模型委员会、黑话注释 | 难替代：规则覆盖不了语境 | **保留**；实测 8 GB 上最优（Qwen3-4B 更差、Qwen3-8B 放不下） |
 | **SenseVoiceSmall** | 897 MB | CPU（.156 边缘） | 整句转写（16 kHz 中文 + 情绪标签） | 可替代 | **保留**：32× 实时最省算力；粤语 6.38% CER 可用 |
 | **emotion2vec+ base** | 1.1 GB | CPU | 旧情绪证据（**默认停用**；.156 边缘改用个人基线偏离） | **可删** | 不参与定级，建议移出启动链路 |
 | **bge-m3** | 4.3 GB | CPU | 黑话/相似线索向量检索 | 可替代 | 保留；若延迟敏感可换 bge-small-zh（约 100 MB，需复测黑话召回） |
@@ -424,7 +424,7 @@ du -sh ~/wscf/models/{SenseVoiceSmall,emotion2vec_plus_base,bge-m3,sherpa-onnx-k
 
 | 模型 | 体积 | 作用 | 可否替代 | 结论 |
 |---|---|---|---|---|
-| **sherpa-onnx KWS zipformer 3.3M** | 36 MB | 流式关键词识别（233 条词表） | 可替代（更大的 KWS 模型召回更高、CPU 更贵） | **保留**：3.3M 是 CPU 性价比最优；提升靠 DSP + 词表，不靠换大模型 |
+| **sherpa-onnx KWS zipformer 3.3M** | 36 MB | 流式关键词识别（248 条词表） | 可替代（更大的 KWS 模型召回更高、CPU 更贵） | **保留**：3.3M 是 CPU 性价比最优；提升靠 DSP + 词表，不靠换大模型 |
 | **PANNs CNN14 AED** | 313 MB | 声学事件（玻璃/尖叫/撞击/金属） | 可替代 | **保留**：CED 已证明更差（玻璃召回 27–36%）；YAMNet 更省但更弱 |
 | **SenseVoiceSmall** | 897 MB | 实时转写，事件带 `text` | 可替代 | **保留**（随边缘迁移到 .156） |
 | **情绪基线偏离**（`edge/emotion.py`） | 无额外权重 | 个人基线偏离，事件带 `emotion` | 可替代 | **保留**（复用 `app/emotion_baseline.py`） |

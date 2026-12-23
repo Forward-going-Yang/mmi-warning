@@ -13,7 +13,7 @@
 192.168.1.177  --HTTP-->  192.168.1.156:8765  --HTTP-->  192.168.1.142:8080
 （你的开发机）            edge.ingest_server              wscf-api
                                |                              |
-                          KWS + AED + ASR(SenseVoice)     黑话 + 词表 + 三员投票
+                          KWS + AED + ASR(SenseVoice)     黑话 + 词表 + 7B/4B 双模型委员会
                           + 情绪(基线偏离)                 分级 + 线索
                           加密缓存 7 天                    |
                                                   portal .156:8501 / 8502
@@ -235,7 +235,7 @@ ssh xb 'journalctl -u wscf-api -n 20 --no-pager | grep events'
 # 期望  "POST /v1/events HTTP/1.1" 201 Created
 ```
 
-判断机收到后：事件已带边缘 `text`（ASR）与 `emotion`，直接做黑话检索 → 词表/语义 → 三员投票 → 分级；缺 text 时本地 ASR 兜底。
+判断机收到后：事件已带边缘 `text`（ASR）与 `emotion`，直接做黑话检索 → 词表/语义 → 7B/4B 双模型委员会 → 证据分/封顶 → 分级；缺 text 时本地 ASR 兜底。
 
 ## 6. 第 4 跳：查结果（你自己发请求）
 
@@ -265,7 +265,7 @@ curl -s http://192.168.1.142:8080/v1/clues/C-000025 | python3 -m json.tool
 ### 6.3 直接按事件查
 
 ```bash
-ssh xb 'python3 -c "import sqlite3;c=sqlite3.connect(\"/home/xb/wscf/data/wscf.db\");[print(r) for r in c.execute(\"select event_id,type,trigger,node_id from events order by ts desc limit 5\")]"'
+ssh xb 'psql "$WSCF_PORTAL_DSN" -c "select event_id,type,trigger,node_id from core.events order by ts desc limit 5"'
 ```
 
 ## 7. 第 5 跳：可视化
@@ -276,7 +276,7 @@ ssh xb 'python3 -c "import sqlite3;c=sqlite3.connect(\"/home/xb/wscf/data/wscf.d
 
 | 入口 | 看什么 | 用途 |
 |---|---|---|
-| 后台 · 犯人/线索 | 线索级别、证据、三员投票、复核 | 复盘、审计、查旧线索 |
+| 后台 · 犯人/线索 | 线索级别、证据、复核状态、双模型结论 | 复盘、审计、查旧线索 |
 | 后台 · 设备管理 | 设备/基线/绑定关系 | 校准与运维 |
 | 大屏 8502 | 三栏：犯人与消息、实时转写、预警 | 演示时看新消息实时出现 |
 
@@ -290,7 +290,7 @@ ssh xb 'python3 -c "import sqlite3;c=sqlite3.connect(\"/home/xb/wscf/data/wscf.d
 |---|---|
 | 线索列表 | 级别徽标（L1 红 / L2 琥珀 / L3 绿）、置信度、风险方向、状态 |
 | 证据区 | transcript / keyword / emotion 各类证据 |
-| 三员投票 | 语义侧 / 感知侧 / 交叉盲审的判定与理由 |
+| 解释面板 | 7B/4B 双模型语义结论、原文引用、证据分 |
 | 台账 | 线索创建、复核、关闭记录 |
 | 复核 | 提交处置结论，回写状态 |
 
@@ -321,7 +321,7 @@ ssh xb 'cd ~/wscf && ~/wscf/.venv/bin/python scripts/make_report.py --out demo-i
 | A 正常音频 | **45**（不变） | `events=0 reported=0`，耗时 0.56 s |
 | B 异常音频 | **46**（+1） | `events=1 reported=1`，耗时 3.67 s |
 
-新增线索 C-000046：`level=1`、`confidence=high`，三员投票全部 `support`，`is_conclusion=false`，证据含：
+新增线索 C-000046：`level=1`、`confidence=high`、语义 `real_risk`，`is_conclusion=false`，证据含：
 
 ```
 [text/keyword]     边缘关键词「救命」命中，置信度 0.80。

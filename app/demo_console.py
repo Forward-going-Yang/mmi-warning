@@ -931,7 +931,7 @@ def state(request: Request, hours: int = 6) -> Response:
             continue
         pending_l1.sort(key=lambda item: -item[1])
         node_acked_l1.sort(key=lambda item: item[1])
-        for loser, winner in zip(node_acked_l1, pending_l1):
+        for loser, winner in zip(node_acked_l1, pending_l1, strict=False):
             selected.remove(loser)
             selected.append(winner)
             selected_ids.discard(str(loser[2].get("clue_id") or ""))

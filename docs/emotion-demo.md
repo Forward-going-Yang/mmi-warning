@@ -243,7 +243,7 @@ Demo 里按 **f** 也是走这条路：拉一段 → 存 WAV → 加进样本或
 
 - Demo 用的是同一套 app/emotion_baseline.py（特征/基线/评分）与
   app/emotion_profile.py（四维/情绪），调好的阈值可以直接搬到中心机；
-- 中心机基线在 sy_data/emotion_baselines/ 下按设备 key 存 JSON，由 8503 的 /live 页面或 8501 设备管理页校准保存，
+- 中心机基线在 sy_data/emotion_baselines/ 下按设备 key 存 JSON，由 8501 后台的 /live 页（admin 构建内，非独立 8503 服务）或设备管理页校准保存，
   流水线按 node_id 读取；
 - Demo 基线在 sy_data/emotion_demo/profiles/<档案名>/baseline.json，两者不自动共享（设备页「从档案导入」可一键搬过去）；
   要搬进主链路，用 emotion_store.save_baseline() 或走 /live 重新校准。

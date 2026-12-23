@@ -1,0 +1,58 @@
+﻿/* WSCF 前端改版设计令牌（与 8501 后台同源，唯一色值来源）
+   参考稿：ui-redesign 系列；禁止在业务样式中裸写色值，一律引用此处 var()。
+   8502 大屏已通过 @wscf/shared THEME 注入 CSS 变量，此处变量名与栈上保持一致。 */
+
+:root {
+  /* ---- 颜色 ---- */
+  --bg-base: #05080f;                 /* 页面基底，叠加径向渐变 */
+  --bg-panel: rgba(13, 22, 38, 0.78); /* 主内容卡片 */
+  --bg-panel-solid: #0d1626;          /* 卡片不透明版（悬浮/阴影场景） */
+  --bg-sub: rgba(18, 29, 49, 0.62);   /* 卡内小卡、列表行 */
+  --bg-elevated: #101a2d;             /* 弹层、下拉 */
+  --line: rgba(86, 140, 220, 0.16);   /* 1px 冷蓝透明描边 */
+  --line-strong: rgba(86, 140, 220, 0.30); /* 强调描边 */
+
+  --text-main: #e9f0fa;   /* 标题 */
+  --text-body: #c6d6e9;   /* 正文 */
+  --text-sub: #93a7c2;    /* 次要 */
+  --text-dim: #5c7191;    /* 表头、脚注、占位 */
+
+  --c-primary: #3f8cff;   /* 主色 */
+  --c-cyan: #2ad8f0;      /* 高亮、命中、面板顶部高光 */
+  --c-success: #2ee6a8;   /* 成功、已上线、L3（仅此处用绿） */
+  --c-warning: #ffc24b;   /* 待复核、关注（L2） */
+  --c-danger: #ff5e6c;    /* 即时告警、高风险（L1，仅此处用红） */
+  --c-aux: #a78bfa;       /* 边缘盒、证据句标签 */
+
+  /* L1/L2/L3 语义色（大屏线索卡、等级徽标；与 THEME 对齐） */
+  --lv1: #ff5e6c;
+  --lv1-bg: rgba(255, 94, 108, 0.14);
+  --lv2: #ffc24b;
+  --lv2-bg: rgba(255, 194, 75, 0.13);
+  --lv3: #2ee6a8;
+  --lv3-bg: rgba(46, 230, 168, 0.12);
+
+  /* ---- 圆角 ---- */
+  --r-panel: 14px;      /* 大面板 / 抽屉 */
+  --r-card: 12px;       /* 卡片 */
+  --r-ctl: 8px;         /* 按钮 / 输入 / 下拉 */
+  --r-pill: 5px;        /* 徽标 / 胶囊 */
+
+  /* ---- 布局尺寸 ---- */
+  --sider-w: 236px;     /* 后台侧栏 */
+  --topbar-h: 62px;     /* 后台顶栏 */
+  --screen-topbar-h: 78px; /* 大屏顶栏 */
+  --gap: 14px;          /* 卡间距 / 三栏间距 */
+
+  /* ---- 字号阶梯（全站只用这 6 级） ---- */
+  --fs-display: 27px;    /* KPI 数字、状态结论 */
+  --fs-title: 22px;      /* 页面主标题 */
+  --fs-card: 16px;       /* 卡片标题 */
+  --fs-body: 13px;       /* 正文 */
+  --fs-sub: 11px;        /* 标签、说明 */
+  --fs-micro: 10px;      /* 表头、编号、时间戳 */
+
+  /* ---- 字体 ---- */
+  --font-cn: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", sans-serif;
+}

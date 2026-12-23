@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 import threading
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional
 
 from app.adapters import model_dir_ready
 
@@ -120,7 +120,7 @@ class SenseVoiceASR:
                     cache={},
                     language=lang,
                     use_itn=self.use_itn,
-                    batch_size_s=60,
+                    batch_size_s=12,
                     merge_vad=False,
                     merge_length_s=15,
                 )

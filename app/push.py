@@ -61,6 +61,10 @@ RISK_SUMMARY = {
     "suicide": "疑似自杀风险，需立即复核",
     "self_harm": "疑似自伤风险，需立即复核",
     "assault": "疑似伤人风险，需立即复核",
+    "danger": "疑似危险，需立即复核",
+    "escape": "疑似越狱风险，需立即复核",
+    "contraband": "疑似违禁品风险，需立即复核",
+    "collusion": "疑似串供风险，需立即复核",
     "none": "风险方向待判，需人工复核",
 }
 
@@ -703,4 +707,3 @@ class PushService:
                 },
             )
             logger.error("L1 推送升级链末端仍无人签收，标记 expired push=%s", push_id)
-

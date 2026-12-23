@@ -1,5 +1,9 @@
 # 代码分发与版本管理
 
+> **2026-12-22 迁移后新拓扑（当前）**：中心 `.147`（向量/LLM 7B+4B/grading/DB/portal）+ 边缘 `.156`（ingest/ASR/情绪/KWS/AED），旧 `.142` 退役。
+> 新上线流程见 [迁移执行与代码上线流程](../plan/迁移执行与代码上线流程-2026-12-22.md) §4 与 `scripts/release/deploy_center_147.sh`；`.147` 安装/恢复脚本见 `deploy/center-147/`。
+> 下文 §1–§7 为 2026-11-25 旧拓扑（.142 判断机 + .156 中心/portal/边缘）流程，**仅作历史参考**；新环境以新流程为准。
+
 状态：已定稿 | 版本：1.0 | 更新：2026-11-25 | 责任人：研发组
 
 相关文档：[server-baseline.md](server-baseline.md) · [deployment.md](deployment.md) · [CONTRIBUTING.md](../CONTRIBUTING.md)
@@ -68,7 +72,7 @@ git log --oneline -1        # 应与开发机 HEAD 一致
 |---|---|
 | `.venv/` | Python 虚拟环境 |
 | `models/` | 模型权重 |
-| `data/` | SQLite 过渡写库与音频切片（P4 移除 SQLite） |
+| `data/` | 音频切片与运行期数据（数据库为 PostgreSQL，不再随仓库分发） |
 | `logs/` | 服务日志 |
 | `config/config.yaml` | 运行期配置（已加入 `.gitignore`） |
 | `deploy/` | bundle 中转目录 |
@@ -132,7 +136,7 @@ git fetch ~/wscf/deploy/wscf.bundle master && git reset --hard FETCH_HEAD
 sudo systemctl restart wscf-api
 ```
 
-数据库回滚需单独处理：升级 PG 前先 `pg_dump`；SQLite 过渡期仍可 `cp data/wscf.db data/wscf.db.bak-$(date +%s)`（P4 后移除）。
+数据库回滚需单独处理：升级前先 `pg_dump` 备份 PostgreSQL；SQLite 已归档，不再作为回滚路径。
 
 ## 7. 提交信息规范
 

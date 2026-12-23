@@ -51,11 +51,11 @@ media:
 
 grading:
   # 判级 v3（2026-12-06）：per_utterance=旧逻辑（默认）；context=快慢路径上下文判级
-  mode: per_utterance
+  mode: context                          # 线上 v3；回滚可改 per_utterance
   context_window_s: 60
   context_prev: 2
   context_next: 2
-  hard_signals: [救命, 我不行了, 别打了, 捅死, 流血, 自杀, 想死]
+  hard_signals: [救命, 捅死, 自杀, 想死]
   slang_path: config/slang_terms.json
   demo: false
   context_cooldown_s: 45
@@ -72,6 +72,23 @@ grading:
   force_l3_phrases: [我想走了]             # 短语交替：第 1 次正常忽略、第 2 次异常 L3（清空数据后重置计数）
   force_l3_alternate_window_s: 300        # 交替统计窗口（秒）
   edge_kws_text_levels: [1, 2]          # 边缘 KWS 命中可作弱文本证据的词条等级
+  # ===== 判级收口（2026-12-16 合同 §1）=====
+  merge:
+    enabled: false                      # 窗口合并开关：false=不出合并卡、不写 merged_from（单句各自成卡）
+    window_sec: 60                      # 合并窗口（秒），仅 enabled=true 时生效
+  # 规则 vs 主判方向冲突选源：{risk_dir: rule|model}；缺省/无键按 model；可加 default 兜底
+  # 例如：{assault: rule} = 伤人方向以规则为准（真机 7B 曾把「弄死你」误判 suicide）
+  source_priority:
+    # AI-QA 100 条评测：风险句方向准确率 规则 90% vs 主判 70%，四类建议 rule；
+    # 其余方向样本不足，保持默认 model。
+    suicide: rule
+    self_harm: rule
+    assault: rule
+    danger: rule
+  long_utterance_split:
+    enabled: false                      # P2 超长句切分（>max_chars 字或 >max_audio_s 秒），暂留开关
+    max_chars: 60
+    max_audio_s: 20.0
 
 alarm:
   enabled: true                         # 是否触发声光（SSE alarm.triggered）

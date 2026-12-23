@@ -10,6 +10,15 @@
     cache     AES-256-GCM 加密落盘与 7 天滚动清理
     reporter  按 api-contract §3.1 上报事件，失败重试与断线缓存
     main      CLI 入口与主循环
+
+拆分模式（WSCF_SERVICE_MODE=split，plan/服务拆分-接口合同-2026-12-16.md）：
+    ingest_server   节点音频接入（legacy 单进程，内嵌 KWS/AED/缓存/上报）
+    ingest_service  音频入口 8765：断句后经 audio_bus 分发 kws/aed + grading
+    audio_bus       音频一次编码，并行分发 kws/aed/grading（失败隔离 + 冷却）
+    kws_service     KWS 服务 8770：/v1/kws/audio + 命中事件 -> grading /v1/events
+    aed_service     AED 服务 8771：/v1/aed/audio + 命中事件 -> grading /v1/events
+    service_http    拆分服务共享 HTTP/JSON、WAV、事件构造与异步转发
+    service_config  拆分配置（edge.yaml services 段 + WSCF_* 环境变量）
 """
 
 __version__ = "0.1.0"

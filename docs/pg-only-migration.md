@@ -23,7 +23,7 @@
 ## 2. 目标拓扑
 
     wscf-node (.156)                          xb (.142)
-    ├─ PostgreSQL 18                          ├─ wscf-api（判级流水线/黑话/三员投票）
+    ├─ PostgreSQL 18                          ├─ wscf-api（判级流水线/黑话/双模型委员会；回滚路径含三员投票）
     │   ├─ schema core   （pipeline 主库）     ├─ vLLM Qwen2.5-7B（GPU）
     │   └─ schema public （portal 展示库）     └─ 离线分析脚本
     ├─ 边缘推理（ingest 8765 / KWS / PANNs /

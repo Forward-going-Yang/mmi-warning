@@ -18,8 +18,9 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .asr import AsrConfig
+from .asr import AsrConfig, latency_trace_env
 from .emotion import EmotionConfig
+from .segmentation import SegmentationConfig, validate_config as validate_segmentation_config
 from urllib.parse import urlsplit
 
 try:  # PyYAML 在边缘机为 5.4.1（系统包）；缺失时给出明确错误而不是静默用默认值
@@ -72,9 +73,25 @@ class AedConfig:
     hop_ms: int = 300  # 滑窗步长（0.96 s 窗固定，见 edge/aed.py）
     top_k: int = 10
     min_conf: float = 0.5  # 与中心 acoustic_hit 阈值（>=0.5）对齐；低于该值只记日志不进 aed[]
+    # 按类别独立阈值（可选，建议用 aed_margin_test.py 扫描标定）：如 {impact: 0.45, scream: 0.5}
+    # 有值时优先于此类的 min_conf；未配置的类别回退 min_conf（叮当类再取 min(min_conf, 0.30)）
+    min_conf_by_category: Dict[str, float] = field(default_factory=dict)
     provider: str = "cpu"
     num_threads: int = 2
     max_audio_s: float = 4.0  # 只分析快通道前 4 s，避免 60 s 片段把 CPU 打满
+
+
+@dataclass
+class AcousticChannelConfig:
+    """P1-13 声学通道特征：窄带/手机音质/对讲回声 -> phone_call tag。
+
+    只做「场景提示」：随事件 meta.acoustic_channel 上报，判级侧在字段缺失/非法时
+    必须降级为纯内容判断（P1-16）。纯 numpy 统计声学，不加载模型、不新增依赖。
+    """
+
+    enabled: bool = True
+    #: 综合置信度门槛（0~1）；调高更保守（漏标多），调低更激进（误标多）
+    min_confidence: float = 0.55
 
 
 @dataclass
@@ -147,7 +164,14 @@ class IngestConfig:
     # true：每节点缓存节点音频，连续有声就继续，安静够久才把整句送 KWS/AED/缓存/上报；
     # false：回退旧的逐片识别/上报逻辑（故障回退与对照用）。
     utterance_merge: bool = True
-    utterance_silence_s: float = 5.0   # 连续安静多久算一句结束（用户口径 5 s）
+    # 断句静音（秒）：连续安静多久算一句结束。线上默认 5.0 s，保持不变；
+    # 低延迟实验建议 3.0（保守）/ 2.0（推荐目标，需配合固件 2 s 分片）/ 1.5（激进，易切句），
+    # 代价与实测方法见 docs/latency-report.md。
+    utterance_silence_s: float = 1.5   # 连续安静多久算一句结束（2026-12-08 由 5 s 收紧，缩短等待）
+    # 低延迟断句预设：false（默认）=完全按 utterance_silence_s，线上行为不变；
+    # true=用 utterance_silence_low_latency_s 一键覆盖，便于 A/B 实测与快速回滚。
+    low_latency_utterance: bool = False
+    utterance_silence_low_latency_s: float = 2.0  # 预设目标值（建议 2.0；勿低于 1.0）
     utterance_pre_roll_s: float = 0.8  # 句首回听 0.5~1 s，避免吞掉第一个字
     utterance_tail_s: float = 0.5      # 上报音频保留的句尾静音（只影响音频长度，不影响断句）
     utterance_min_s: float = 1.0       # 短于该时长的碎片丢弃
@@ -180,6 +204,26 @@ class InferenceConfig:
 @dataclass
 class LogConfig:
     level: str = "INFO"
+    # 链路时延打点（INFO，默认关）：音频片到达 / VAD 结束 / ASR 起止 / 入库 / 上报耗时。
+    # 也可用环境变量 WSCF_LATENCY_TRACE=1 跨进程强制打开（优先级高于本项）。
+    # 只输出阶段、计数与耗时字段，不打印音频内容或转写文本。
+    latency_trace: bool = False
+
+
+@dataclass
+class MessageWriteConfig:
+    """边缘直写实时消息（core.transcripts + public.message）配置。
+
+    默认关闭：不建数据库连接、不导入 psycopg，边缘行为与旧版完全一致。开启后
+    "整句识别完成、NodeEvent 已构造"即写库，中心只判级。目标库 DSN 可用环境变量
+    WSCF_EDGE_DSN（优先）或本节的 dsn；密码等秘密建议只放环境变量/EnvironmentFile。
+    """
+
+    enabled: bool = False  # 默认关闭：生产行为不变
+    dsn: str = ""  # 目标库 DSN；留空则只读环境变量 WSCF_EDGE_DSN
+    slang_path: str = "config/slang_terms.json"  # public.slang_terms 不可用时的回退语料
+    slang_refresh_s: float = 60.0  # 黑话语料缓存 TTL（秒）
+    connect_timeout_s: float = 3.0  # 建连超时（秒）；库不可用时不长时间阻塞识别链路
 
 
 @dataclass
@@ -190,6 +234,8 @@ class EdgeConfig:
     audio: AudioConfig = field(default_factory=AudioConfig)
     kws: KwsConfig = field(default_factory=KwsConfig)
     aed: AedConfig = field(default_factory=AedConfig)
+    # 声学通道特征（phone_call tag）：现场无通道元数据时的物理线索
+    acoustic_channel: AcousticChannelConfig = field(default_factory=AcousticChannelConfig)
     # 边缘端推理（2026-12-05）：实时转写 + 情绪基线偏离，随事件上报中心
     asr: AsrConfig = field(default_factory=AsrConfig)
     emotion: EmotionConfig = field(default_factory=EmotionConfig)
@@ -198,17 +244,28 @@ class EdgeConfig:
     trigger: TriggerConfig = field(default_factory=TriggerConfig)
     reporter: ReporterConfig = field(default_factory=ReporterConfig)
     ingest: IngestConfig = field(default_factory=IngestConfig)
+    # 整句断句（B 阶段合同 §1.3）：能量静音/最长时长/字数再切，一条音频可出多条线索
+    segmentation: SegmentationConfig = field(default_factory=SegmentationConfig)
     inference: InferenceConfig = field(default_factory=InferenceConfig)
     log: LogConfig = field(default_factory=LogConfig)
+    # 边缘直写实时消息（默认关闭；开启后写 core.transcripts + public.message，中心只判级）
+    message_write: MessageWriteConfig = field(default_factory=MessageWriteConfig)
     # 运行时信息，不来自 YAML
     source_path: Optional[str] = None
     base_dir: str = "."
 
     def to_dict(self) -> Dict[str, Any]:
-        """返回可序列化配置（日志与 --selftest 展示用）。"""
+        """返回可序列化配置（日志与 --selftest 展示用）。
+
+        message_write.dsn 可能含口令，统一脱敏成 ***（只表示"已配置"），
+        避免 DEBUG 日志/自检输出把生产库口令写进 journald。
+        """
         data = _as_dict(self)
         data.pop("source_path", None)
         data.pop("base_dir", None)
+        section = data.get("message_write")
+        if isinstance(section, dict) and section.get("dsn"):
+            section["dsn"] = "***"
         return data
 
 
@@ -271,13 +328,16 @@ def _warn_unknown(data: Dict[str, Any]) -> None:
         "audio",
         "kws",
         "aed",
+        "acoustic_channel",
         "cache",
         "crypto",
         "trigger",
         "reporter",
         "ingest",
+        "segmentation",
         "inference",
         "log",
+        "message_write",
     ):
         value = data.get(section)
         if not isinstance(value, dict):
@@ -286,13 +346,16 @@ def _warn_unknown(data: Dict[str, Any]) -> None:
             "audio": AudioConfig,
             "kws": KwsConfig,
             "aed": AedConfig,
+            "acoustic_channel": AcousticChannelConfig,
             "cache": CacheConfig,
             "crypto": CryptoConfig,
             "trigger": TriggerConfig,
             "reporter": ReporterConfig,
             "ingest": IngestConfig,
+            "segmentation": SegmentationConfig,
             "inference": InferenceConfig,
             "log": LogConfig,
+            "message_write": MessageWriteConfig,
         }[section]
         allowed = {f.name for f in fields(cls)}
         for key in value:
@@ -404,8 +467,18 @@ def _validate(cfg: EdgeConfig) -> None:
             raise ValueError("aed.hop_ms 不能小于 50")
         if not (0.0 <= float(cfg.aed.min_conf) <= 1.0):
             raise ValueError("aed.min_conf 需在 0~1 之间")
+        bad = [c for c, v in (cfg.aed.min_conf_by_category or {}).items()
+               if str(c) not in ("scream", "impact", "glass_break", "metal_scrape")
+               or not (0.0 <= float(v) <= 1.0)]
+        if bad:
+            raise ValueError("aed.min_conf_by_category 键必须是四类（scream/impact/glass_break/metal_scrape）且取值 0~1: %s" % bad)
         if float(cfg.aed.max_audio_s) <= 0:
             raise ValueError("aed.max_audio_s 必须大于 0")
+
+    if not isinstance(cfg.acoustic_channel.enabled, bool):
+        raise ValueError("acoustic_channel.enabled 必须为布尔值")
+    if not (0.0 <= float(cfg.acoustic_channel.min_confidence) <= 1.0):
+        raise ValueError("acoustic_channel.min_confidence 需在 0~1 之间")
 
     if float(cfg.reporter.timeout_s) <= 0:
         raise ValueError("reporter.timeout_s 必须大于 0")
@@ -450,6 +523,27 @@ def _validate(cfg: EdgeConfig) -> None:
         raise ValueError("ingest.utterance_frame_ms 需为 10~100 的整数: %s" % (ic.utterance_frame_ms,))
     if not (0.5 <= float(ic.utterance_silence_s) <= 30.0):
         raise ValueError("ingest.utterance_silence_s 需在 0.5~30 秒之间: %s" % ic.utterance_silence_s)
+    if not isinstance(ic.low_latency_utterance, bool):
+        raise ValueError("ingest.low_latency_utterance 必须为布尔值")
+    if not (0.5 <= float(ic.utterance_silence_low_latency_s) <= 10.0):
+        raise ValueError(
+            "ingest.utterance_silence_low_latency_s 需在 0.5~10 秒之间: %s"
+            % ic.utterance_silence_low_latency_s
+        )
+    # 低延迟断句的现场风险提示（只告警不拒绝）：4 s 分片下句尾仍受分片边界影响，
+    # 且 < 2 s 的静音门限会把自然停顿切成多句，需配合固件 2 s 分片与 min_s 调参。
+    effective_silence_s = (
+        float(ic.utterance_silence_low_latency_s)
+        if ic.low_latency_utterance
+        else float(ic.utterance_silence_s)
+    )
+    if effective_silence_s < 2.0:
+        logger.warning(
+            "ingest 断句静音 %.1fs < 2.0s：自然停顿可能被切成多句，且句尾延迟仍受"
+            "节点 4 s 分片边界限制；建议先配合固件 2 s 分片并抬高 utterance_min_s，"
+            "实测与代价见 docs/latency-report.md",
+            effective_silence_s,
+        )
     if not (0.0 <= float(ic.utterance_pre_roll_s) <= 2.0):
         raise ValueError("ingest.utterance_pre_roll_s 需在 0~2 秒之间: %s" % ic.utterance_pre_roll_s)
     if not (0.0 <= float(ic.utterance_tail_s) <= 5.0):
@@ -479,6 +573,16 @@ def _validate(cfg: EdgeConfig) -> None:
     if not (0.0 < float(ic.highpass_hz) < SAMPLE_RATE / 2.0):
         raise ValueError("ingest.highpass_hz 需在 (0, %d) 内: %s" % (SAMPLE_RATE // 2, ic.highpass_hz))
 
+    # ---- 整句断句（合同 §1.3；校验逻辑集中在 edge.segmentation，避免两处口径）----
+    seg = cfg.segmentation
+    validate_segmentation_config(seg)
+    if bool(seg.enabled) and float(seg.max_segment_s) > float(ic.utterance_max_s):
+        logger.warning(
+            "segmentation.max_segment_s(%.1fs) 大于 ingest.utterance_max_s(%.1fs)："
+            "整句会先被 utterance_max_s 截断，超过 %.1fs 的强切不会生效",
+            float(seg.max_segment_s), float(ic.utterance_max_s), float(ic.utterance_max_s),
+        )
+
     inf = cfg.inference
     if not isinstance(inf.enabled, bool):
         raise ValueError("inference.enabled 必须为布尔值")
@@ -496,6 +600,37 @@ def _validate(cfg: EdgeConfig) -> None:
         raise ValueError("inference.queue_max 需为 1~4096 的整数: %s" % (inf.queue_max,))
     if str(inf.drop_policy) not in ("oldest", "newest"):
         raise ValueError("inference.drop_policy 只能是 oldest 或 newest: %s" % (inf.drop_policy,))
+
+    mw = cfg.message_write
+    if not isinstance(mw.enabled, bool):
+        raise ValueError("message_write.enabled 必须为布尔值")
+    if not isinstance(mw.dsn, str):
+        raise ValueError("message_write.dsn 必须为字符串（DSN 也可只放环境变量 WSCF_EDGE_DSN）")
+    if not str(mw.slang_path).strip():
+        raise ValueError("message_write.slang_path 不能为空（黑话 JSON 回退路径）")
+    if not (
+        isinstance(mw.connect_timeout_s, (int, float))
+        and not isinstance(mw.connect_timeout_s, bool)
+        and 0.5 <= float(mw.connect_timeout_s) <= 60.0
+    ):
+        raise ValueError(
+            "message_write.connect_timeout_s 需在 0.5~60 秒之间: %s" % (mw.connect_timeout_s,)
+        )
+    if not (
+        isinstance(mw.slang_refresh_s, (int, float))
+        and not isinstance(mw.slang_refresh_s, bool)
+        and 0.0 <= float(mw.slang_refresh_s) <= 86400.0
+    ):
+        raise ValueError(
+            "message_write.slang_refresh_s 需在 0~86400 秒之间: %s" % (mw.slang_refresh_s,)
+        )
+    if mw.enabled and not (str(mw.dsn).strip() or os.environ.get("WSCF_EDGE_DSN", "").strip()):
+        # 只警告不拒绝：DSN 属部署期秘密，可能由 systemd EnvironmentFile 在启动后才可见；
+        # 运行期由 edge.message_writer 再判一次并自动停用（不影响识别/上报）。
+        logger.warning(
+            "message_write.enabled=true 但未配置 DSN（环境变量 WSCF_EDGE_DSN 或 "
+            "message_write.dsn）：边缘直写消息将不写库，识别/上报不受影响"
+        )
 
     if cfg.log.level.upper() not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
         raise ValueError("log.level 非法: %s" % cfg.log.level)
@@ -531,6 +666,9 @@ def load_config(path: Optional[str] = None, overrides: Optional[Dict[str, Any]] 
         audio=_build_dataclass(AudioConfig, data.get("audio"), "audio"),
         kws=_build_dataclass(KwsConfig, data.get("kws"), "kws"),
         aed=_build_dataclass(AedConfig, data.get("aed"), "aed"),
+        acoustic_channel=_build_dataclass(
+            AcousticChannelConfig, data.get("acoustic_channel"), "acoustic_channel"
+        ),
         asr=_build_dataclass(AsrConfig, data.get("asr"), "asr"),
         emotion=_build_dataclass(EmotionConfig, data.get("emotion"), "emotion"),
         cache=_build_dataclass(CacheConfig, data.get("cache"), "cache"),
@@ -538,8 +676,14 @@ def load_config(path: Optional[str] = None, overrides: Optional[Dict[str, Any]] 
         trigger=_build_dataclass(TriggerConfig, data.get("trigger"), "trigger"),
         reporter=_build_dataclass(ReporterConfig, data.get("reporter"), "reporter"),
         ingest=_build_dataclass(IngestConfig, data.get("ingest"), "ingest"),
+        segmentation=_build_dataclass(
+            SegmentationConfig, data.get("segmentation"), "segmentation"
+        ),
         inference=_build_dataclass(InferenceConfig, data.get("inference"), "inference"),
         log=_build_dataclass(LogConfig, data.get("log"), "log"),
+        message_write=_build_dataclass(
+            MessageWriteConfig, data.get("message_write"), "message_write"
+        ),
         source_path=str(config_path) if config_path.is_file() else None,
         base_dir=str(base_dir),
     )
@@ -549,6 +693,18 @@ def load_config(path: Optional[str] = None, overrides: Optional[Dict[str, Any]] 
     if cfg.cache.key_env and not crypto_explicit:
         cfg.crypto.key_env = str(cfg.cache.key_env)
 
+    # 低延迟断句预设：仅显式开关才覆盖；默认 false → 线上 utterance_silence_s 行为完全不变。
+    if cfg.ingest.low_latency_utterance:
+        cfg.ingest.utterance_silence_s = float(cfg.ingest.utterance_silence_low_latency_s)
+
+    # 时延打点开关：WSCF_LATENCY_TRACE（True/False）优先于 log.latency_trace；
+    # ASR 引擎只拿到 AsrConfig，这里把开关传播过去，避免两处各配一次。
+    env_trace = latency_trace_env()
+    if env_trace is not None:
+        cfg.log.latency_trace = env_trace
+    if cfg.log.latency_trace:
+        cfg.asr.latency_trace = True
+
     # 路径类配置统一展开 ~ / 环境变量 / 相对路径
     cfg.audio.input = _resolve_path(cfg.audio.input, base_dir)
     cfg.kws.model_dir = _resolve_path(cfg.kws.model_dir, base_dir)
@@ -557,6 +713,16 @@ def load_config(path: Optional[str] = None, overrides: Optional[Dict[str, Any]] 
     if cfg.aed.labels:
         cfg.aed.labels = _resolve_path(cfg.aed.labels, base_dir)
     cfg.cache.dir = _resolve_path(cfg.cache.dir, base_dir)
+
+    # 边缘直写消息：DSN 允许写在 YAML，也允许只给环境变量；空值统一成空串。
+    cfg.message_write.dsn = (
+        "" if cfg.message_write.dsn is None else str(cfg.message_write.dsn).strip()
+    )
+    cfg.message_write.slang_path = (
+        "" if cfg.message_write.slang_path is None else str(cfg.message_write.slang_path).strip()
+    )
+    if cfg.message_write.slang_path:
+        cfg.message_write.slang_path = _resolve_path(cfg.message_write.slang_path, base_dir)
 
     _validate(cfg)
     return cfg

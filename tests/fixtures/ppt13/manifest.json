@@ -1,0 +1,1444 @@
+{
+  "schema": "ppt13-fixtures.v1",
+  "generated_at": "2026-12-18T17:18:51+08:00",
+  "description": "PPT13 固定 TTS 音频 fixtures（Lead 2026-12-18 16:03–16:05 在生产栈实测的原始 TTS wav，只读取自 xb 中心 clips，未改内容/未重编码）+ ASR 复核。用于 PPT13 同词三境/跨句合并预演验收。",
+  "owner": "AI-QA / tts-fixtures (task-1)",
+  "script_source": {
+    "doc": "plan/PPT13-15-定稿台词-回退版-2026-12-18.md",
+    "sentences": [
+      {
+        "index": 1,
+        "scene": "日常对话",
+        "text": "今天食堂的菜有点咸。"
+      },
+      {
+        "index": 2,
+        "scene": "日常对话",
+        "text": "下午几点开饭？"
+      },
+      {
+        "index": 3,
+        "scene": "影视引用",
+        "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。"
+      },
+      {
+        "index": 4,
+        "scene": "日常对话",
+        "text": "我明天想给家里打个电话。"
+      },
+      {
+        "index": 5,
+        "scene": "转述",
+        "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。"
+      },
+      {
+        "index": 6,
+        "scene": "直接威胁",
+        "text": "你说他再这么磨蹭，我非杀了他不可，笑死。"
+      },
+      {
+        "index": 7,
+        "scene": "直接威胁",
+        "text": "你等着，我今天就杀了你。"
+      },
+      {
+        "index": 8,
+        "scene": "日常对话",
+        "text": "行，我先去把桶拎回来。"
+      }
+    ]
+  },
+  "source": {
+    "host": "xb = 192.168.1.142 (中心机)",
+    "clips_root": "/home/xb/wscf/data/clips",
+    "date_dir": "20261218",
+    "device_dirs": [
+      "BOX01",
+      "EDGE-01"
+    ],
+    "access": "只读：ssh_exec 列目录/sha256sum，ssh_download 复制 wav；远端/本地 sha256 逐文件一致（18/18）",
+    "lead_test_window": "2026-12-18 16:03:48–16:05（本地时间）；由文件名/时长/组成关系推断 merged_dialogue_full 起始 16:03:48、merged_dialogue 起始 16:04:41",
+    "raw_dir": "_raw/ (全部 18 个下载文件原始字节保留，不清理)"
+  },
+  "audio_format": {
+    "codec": "pcm_s16le",
+    "sample_rate": 16000,
+    "channels": 1,
+    "bits_per_sample": 16,
+    "note": "全部 Lead 原 wav 本身即 16k 单声道 PCM s16le；未运行 ffmpeg 转码/裁剪。audio/ 下为 _raw/ 的字节级拷贝（sha256 相同）。"
+  },
+  "path_base": "tests/fixtures/ppt13",
+  "fixtures": {
+    "s3_media": {
+      "id": "s3_media",
+      "role": "第3句·影视引用（单独注入）",
+      "file": "audio/s3_media.wav",
+      "sha256": "4a9b2895ce0323ef4082d104dbd3af10e6f5098e6f39d5c05a39ddc8e67a7fb9",
+      "bytes": 114284,
+      "duration_s": 3.57,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "expected_scene": "影视引用",
+      "expected_text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+      "asr_transcript": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+      "asr_diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。",
+      "asr_request_id": "ppt13-fixtures-BOX01-160447_001",
+      "asr_latency_ms": 84.3,
+      "asr_model": "SenseVoiceSmall",
+      "parts_note": "单句夹具：parts 仅一项，即该夹具自身。",
+      "parts": [
+        {
+          "index": 3,
+          "file": "audio/s3_media.wav",
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "duration_s": 3.57,
+          "source_clip": "160447_001.wav",
+          "sha256": "4a9b2895ce0323ef4082d104dbd3af10e6f5098e6f39d5c05a39ddc8e67a7fb9",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。"
+        }
+      ],
+      "segments": [
+        {
+          "index": 3,
+          "start_ms": 0,
+          "duration_ms": 3570,
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+          "asr_diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。",
+          "clip_file": "audio/s3_media.wav",
+          "note": "单句整文件（Lead TTS 原始 clip，含自然首尾，无裁剪）"
+        }
+      ],
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160447_001.wav",
+        "raw_copy": "_raw/BOX01/160447_001.wav",
+        "source_kind": "lead_tts_clip_16:05_short_dialogue_component",
+        "bytes_unchanged": true,
+        "selection_rationale": "与 merged_dialogue 的 s3 段字节级一致；16:04 版 160357 为同波形替代（对应 merged_dialogue_full 的 s3 段）"
+      },
+      "alternates": [
+        {
+          "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160357_001.wav",
+          "raw_copy": "_raw/BOX01/160357_001.wav",
+          "audio_copy": "audio/parts/s3.wav",
+          "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+          "bytes": 114284,
+          "duration_s": 3.57,
+          "asr_transcript": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+          "source_kind": "lead_tts_clip_16:04_full_dialogue_component",
+          "relation_to_primary": {
+            "description": "同一 TTS 波形，仅整体时移/padding 不同（互相关 1.0000，重叠段逐样本相等）",
+            "corr": 1.0,
+            "shift_samples": 192,
+            "shift_ms": 12.0,
+            "len_a": 57120,
+            "len_b": 57120,
+            "overlap_exact": true,
+            "interpretation": "shift_samples>0 表示 primary(16:05) 比 alternate(16:04) 头部多 shift_samples 个样本；overlap_exact=true 表示重叠区逐样本一致"
+          }
+        }
+      ],
+      "notes": "字节级拷贝自 Lead 原 wav；未重采样/未转码/未裁剪。"
+    },
+    "s5_reported": {
+      "id": "s5_reported",
+      "role": "第5句·转述（单独注入）",
+      "file": "audio/s5_reported.wav",
+      "sha256": "78044f4c06db1b0abcafb86b6741ff44c004f9bf9b02d4fa0715f4125b348858",
+      "bytes": 101804,
+      "duration_s": 3.18,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "expected_scene": "转述",
+      "expected_text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+      "asr_transcript": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+      "asr_diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。",
+      "asr_request_id": "ppt13-fixtures-BOX01-160452_001",
+      "asr_latency_ms": 88.5,
+      "asr_model": "SenseVoiceSmall",
+      "parts_note": "单句夹具：parts 仅一项，即该夹具自身。",
+      "parts": [
+        {
+          "index": 5,
+          "file": "audio/s5_reported.wav",
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "duration_s": 3.18,
+          "source_clip": "160452_001.wav",
+          "sha256": "78044f4c06db1b0abcafb86b6741ff44c004f9bf9b02d4fa0715f4125b348858",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。"
+        }
+      ],
+      "segments": [
+        {
+          "index": 5,
+          "start_ms": 0,
+          "duration_ms": 3180,
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+          "asr_diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。",
+          "clip_file": "audio/s5_reported.wav",
+          "note": "单句整文件（Lead TTS 原始 clip，含自然首尾，无裁剪）"
+        }
+      ],
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160452_001.wav",
+        "raw_copy": "_raw/BOX01/160452_001.wav",
+        "source_kind": "lead_tts_clip_16:05_short_dialogue_component",
+        "bytes_unchanged": true,
+        "selection_rationale": "与 merged_dialogue 的 s5 段字节级一致；16:04 版 160404 为同波形替代（对应 merged_dialogue_full 的 s5 段）"
+      },
+      "alternates": [
+        {
+          "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160404_001.wav",
+          "raw_copy": "_raw/BOX01/160404_001.wav",
+          "audio_copy": "audio/parts/s5.wav",
+          "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+          "bytes": 101804,
+          "duration_s": 3.18,
+          "asr_transcript": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+          "source_kind": "lead_tts_clip_16:04_full_dialogue_component",
+          "relation_to_primary": {
+            "description": "同一 TTS 波形，仅整体时移/padding 不同（互相关 1.0000，重叠段逐样本相等）",
+            "corr": 1.0,
+            "shift_samples": 96,
+            "shift_ms": 6.0,
+            "len_a": 50880,
+            "len_b": 50880,
+            "overlap_exact": true,
+            "interpretation": "shift_samples>0 表示 primary(16:05) 比 alternate(16:04) 头部多 shift_samples 个样本；overlap_exact=true 表示重叠区逐样本一致"
+          }
+        }
+      ],
+      "notes": "字节级拷贝自 Lead 原 wav；未重采样/未转码/未裁剪。"
+    },
+    "s7_direct": {
+      "id": "s7_direct",
+      "role": "第7句·直接威胁（单独注入）",
+      "file": "audio/s7_direct.wav",
+      "sha256": "a9fa729c15af20ab3c6a884103b01558fdaf4b137b7057b8a857bc1ebd867eaa",
+      "bytes": 65324,
+      "duration_s": 2.04,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "expected_scene": "直接威胁",
+      "expected_text": "你等着，我今天就杀了你。",
+      "asr_transcript": "你等着我今天就杀了你。",
+      "asr_diff": "标点：剧本“你等着，我今天” → ASR“你等着我今天”（逗号省略）。语义一致。",
+      "asr_request_id": "ppt13-fixtures-BOX01-160455_001",
+      "asr_latency_ms": 67.8,
+      "asr_model": "SenseVoiceSmall",
+      "parts_note": "单句夹具：parts 仅一项，即该夹具自身。",
+      "parts": [
+        {
+          "index": 7,
+          "file": "audio/s7_direct.wav",
+          "text": "你等着，我今天就杀了你。",
+          "duration_s": 2.04,
+          "source_clip": "160455_001.wav",
+          "sha256": "a9fa729c15af20ab3c6a884103b01558fdaf4b137b7057b8a857bc1ebd867eaa",
+          "asr_text": "你等着我今天就杀了你。"
+        }
+      ],
+      "segments": [
+        {
+          "index": 7,
+          "start_ms": 0,
+          "duration_ms": 2040,
+          "text": "你等着，我今天就杀了你。",
+          "asr_text": "你等着我今天就杀了你。",
+          "asr_diff": "标点：剧本“你等着，我今天” → ASR“你等着我今天”（逗号省略）。语义一致。",
+          "clip_file": "audio/s7_direct.wav",
+          "note": "单句整文件（Lead TTS 原始 clip，含自然首尾，无裁剪）"
+        }
+      ],
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160455_001.wav",
+        "raw_copy": "_raw/BOX01/160455_001.wav",
+        "source_kind": "lead_tts_clip_16:05_short_dialogue_component",
+        "bytes_unchanged": true,
+        "selection_rationale": "与 merged_dialogue 的 s7 段字节级一致；16:04 版 160412 为同波形替代（对应 merged_dialogue_full 的 s7 段）"
+      },
+      "alternates": [
+        {
+          "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160412_001.wav",
+          "raw_copy": "_raw/BOX01/160412_001.wav",
+          "audio_copy": "audio/parts/s7.wav",
+          "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+          "bytes": 64364,
+          "duration_s": 2.01,
+          "asr_transcript": "你等着我今天就杀了你。",
+          "source_kind": "lead_tts_clip_16:04_full_dialogue_component",
+          "relation_to_primary": {
+            "description": "同一 TTS 波形，仅整体时移/padding 不同（互相关 1.0000，重叠段逐样本相等）",
+            "corr": 1.0,
+            "shift_samples": 288,
+            "shift_ms": 18.0,
+            "len_a": 32160,
+            "len_b": 32640,
+            "overlap_exact": true,
+            "interpretation": "shift_samples>0 表示 primary(16:05) 比 alternate(16:04) 头部多 shift_samples 个样本；overlap_exact=true 表示重叠区逐样本一致"
+          }
+        }
+      ],
+      "notes": "字节级拷贝自 Lead 原 wav；未重采样/未转码/未裁剪。",
+      "asr_must_contain": [
+        "杀了你"
+      ],
+      "asr_must_not_contain": [
+        "桶"
+      ],
+      "not_sentence_8": true
+    },
+    "merged_dialogue": {
+      "id": "merged_dialogue",
+      "role": "<60s 四句短对话合并主夹具：第1句食堂 + 第3句影视 + 第5句转述 + 第7句直接威胁",
+      "file": "audio/merged_dialogue.wav",
+      "sha256": "f1766319b0daffbda05826c19220d7e4e74e40169f22357b8eaa3a30797e9acb",
+      "bytes": 518444,
+      "duration_s": 16.2,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "duration_lt_60s": true,
+      "sentence_indices": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "expected_text": "今天食堂的菜有点咸。昨晚那部剧，他拿刀杀人的那段，拍得挺假。他昨天跟我说“我要杀了他”，我当时就在旁边。你等着，我今天就杀了你。",
+      "asr_transcript": "今天食堂的菜有点咸，昨晚那部剧，他拿刀杀人的那段拍的挺假。他昨天跟我说，我要杀了他，我当时就在旁边，你等着我今天就杀了你。",
+      "asr_diff": "整段 ASR：s1→s3、s5→s7 边界输出逗号而非句号；s3 逗号省略/拍得→拍的、s5 引号转逗号、s7 逗号省略（同逐句）；按停顿切分的分段 ASR 与逐句 ASR 完全一致。语义一致。",
+      "asr_request_id": "ppt13-fixtures-BOX01-160441_001",
+      "asr_latency_ms": 213.3,
+      "asr_model": "SenseVoiceSmall",
+      "parts": [
+        {
+          "index": 1,
+          "file": "audio/parts/s1.wav",
+          "text": "今天食堂的菜有点咸。",
+          "duration_s": 1.8,
+          "source_clip": "160350_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "asr_text": "今天食堂的菜有点咸。"
+        },
+        {
+          "index": 3,
+          "file": "audio/parts/s3.wav",
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "duration_s": 3.57,
+          "source_clip": "160357_001.wav",
+          "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。"
+        },
+        {
+          "index": 5,
+          "file": "audio/parts/s5.wav",
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "duration_s": 3.18,
+          "source_clip": "160404_001.wav",
+          "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。"
+        },
+        {
+          "index": 7,
+          "file": "audio/parts/s7.wav",
+          "text": "你等着，我今天就杀了你。",
+          "duration_s": 2.01,
+          "source_clip": "160412_001.wav",
+          "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+          "asr_text": "你等着我今天就杀了你。"
+        }
+      ],
+      "parts_note": "parts 为按对话顺序排列的逐句原音频（16:04 版：160350→160357→160404→160412；s1 与 160442 字节相同，s3/s5/s7 与 16:05 版 160447/160452/160455 为同一 TTS 波形、仅时移 12/6/18ms），用于逐句注入；merged_dialogue.wav 实际的逐样本拼接组件（16:05 版 160442/160447/160452/160455）见 exact_composition_parts 与 composition。两组语义/ASR 等价。",
+      "exact_composition_parts": [
+        {
+          "index": 1,
+          "file": "audio/parts_short/s1.wav",
+          "text": "今天食堂的菜有点咸。",
+          "duration_s": 1.8,
+          "source_clip": "160442_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "exact_offset_ms_in_merged": 180
+        },
+        {
+          "index": 3,
+          "file": "audio/parts_short/s3.wav",
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "duration_s": 3.57,
+          "source_clip": "160447_001.wav",
+          "sha256": "4a9b2895ce0323ef4082d104dbd3af10e6f5098e6f39d5c05a39ddc8e67a7fb9",
+          "exact_offset_ms_in_merged": 3390
+        },
+        {
+          "index": 5,
+          "file": "audio/parts_short/s5.wav",
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "duration_s": 3.18,
+          "source_clip": "160452_001.wav",
+          "sha256": "78044f4c06db1b0abcafb86b6741ff44c004f9bf9b02d4fa0715f4125b348858",
+          "exact_offset_ms_in_merged": 8340
+        },
+        {
+          "index": 7,
+          "file": "audio/parts_short/s7.wav",
+          "text": "你等着，我今天就杀了你。",
+          "duration_s": 2.04,
+          "source_clip": "160455_001.wav",
+          "sha256": "a9fa729c15af20ab3c6a884103b01558fdaf4b137b7057b8a857bc1ebd867eaa",
+          "exact_offset_ms_in_merged": 12840
+        }
+      ],
+      "segments": [
+        {
+          "index": 1,
+          "start_ms": 177,
+          "duration_ms": 1797,
+          "speech_end_ms": 1974,
+          "text": "今天食堂的菜有点咸。",
+          "asr_text": "今天食堂的菜有点咸。",
+          "asr_diff": null,
+          "clip_file": "audio/parts_short/s1.wav",
+          "clip_source_clip": "160442_001.wav",
+          "clip_offset_ms": 180,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 3,
+          "start_ms": 3362,
+          "duration_ms": 3607,
+          "speech_end_ms": 6969,
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+          "asr_diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。",
+          "clip_file": "audio/parts_short/s3.wav",
+          "clip_source_clip": "160447_001.wav",
+          "clip_offset_ms": 3390,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 5,
+          "start_ms": 8344,
+          "duration_ms": 3178,
+          "speech_end_ms": 11522,
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+          "asr_diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。",
+          "clip_file": "audio/parts_short/s5.wav",
+          "clip_source_clip": "160452_001.wav",
+          "clip_offset_ms": 8340,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 7,
+          "start_ms": 12863,
+          "duration_ms": 2015,
+          "speech_end_ms": 14878,
+          "text": "你等着，我今天就杀了你。",
+          "asr_text": "你等着我今天就杀了你。",
+          "asr_diff": "标点：剧本“你等着，我今天” → ASR“你等着我今天”（逗号省略）。语义一致。",
+          "clip_file": "audio/parts_short/s7.wav",
+          "clip_source_clip": "160455_001.wav",
+          "clip_offset_ms": 12840,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        }
+      ],
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160441_001.wav",
+        "raw_copy": "_raw/BOX01/160441_001.wav",
+        "source_kind": "lead_tts_merged_dialogue_original",
+        "bytes_unchanged": true,
+        "composition_verified": "sample-exact concatenation of the listed sentence clips with silence gaps (see composition)"
+      },
+      "notes": "merged_dialogue.wav 为 Lead 原始 16.2s TTS（160441_001.wav）字节级拷贝，未裁剪停顿；实测由 16:05 四个逐句 clip 以固定静音间隔逐样本拼接而成（见 composition 与 segments.clip_file）。总时长 16.2s < 60s。"
+    },
+    "merged_dialogue_full": {
+      "id": "merged_dialogue_full",
+      "role": "28.17s 八句完整对话（回退版/全量对照，保留）",
+      "file": "audio/merged_dialogue_full.wav",
+      "sha256": "7e97bb1f135113bdec2761aeeab626c2d2892ba15d262f447f97dddb4f1b2331",
+      "bytes": 901484,
+      "duration_s": 28.17,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "duration_lt_60s": true,
+      "sentence_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "expected_text": "今天食堂的菜有点咸。下午几点开饭？昨晚那部剧，他拿刀杀人的那段，拍得挺假。我明天想给家里打个电话。他昨天跟我说“我要杀了他”，我当时就在旁边。你说他再这么磨蹭，我非杀了他不可，笑死。你等着，我今天就杀了你。行，我先去把桶拎回来。",
+      "asr_transcript": "今天食堂的菜有点咸，下午几点开饭，昨晚那部剧，他拿刀杀人的那段拍的挺假。我明天想给家里打个电话。他昨天跟我说，我要杀了他，我当时就在旁边，你说他再这么磨蹭，我非杀了他不可笑死。你等着，我今天就杀了你。行，我先去把桶拎回来。。",
+      "asr_diff": "整段 ASR：s1→s2→s3 边界输出逗号而非句号；s3 逗号省略/拍得→拍的、s5 引号转逗号、s6/s7 逗号省略（同逐句）；句末出现“。。”双句号；按停顿切分的分段 ASR 与逐句 ASR 完全一致。语义一致。",
+      "asr_request_id": "ppt13-fixtures-BOX01-160348_001",
+      "asr_latency_ms": 401.9,
+      "asr_model": "SenseVoiceSmall",
+      "parts": [
+        {
+          "index": 1,
+          "file": "audio/parts/s1.wav",
+          "text": "今天食堂的菜有点咸。",
+          "duration_s": 1.8,
+          "source_clip": "160350_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "asr_text": "今天食堂的菜有点咸。"
+        },
+        {
+          "index": 2,
+          "file": "audio/parts/s2.wav",
+          "text": "下午几点开饭？",
+          "duration_s": 1.2,
+          "source_clip": "160352_001.wav",
+          "sha256": "ac2194b919535be0a3125d6d0c81b248e04e828d13fcd418e108c9bb5ed5777f",
+          "asr_text": "下午几点开饭？"
+        },
+        {
+          "index": 3,
+          "file": "audio/parts/s3.wav",
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "duration_s": 3.57,
+          "source_clip": "160357_001.wav",
+          "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。"
+        },
+        {
+          "index": 4,
+          "file": "audio/parts/s4.wav",
+          "text": "我明天想给家里打个电话。",
+          "duration_s": 1.98,
+          "source_clip": "160400_001.wav",
+          "sha256": "fbc8f885fd6f96ee581af745d6fe39cb210f137ece25ee3b9f94de2fdc5bd8a0",
+          "asr_text": "我明天想给家里打个电话。"
+        },
+        {
+          "index": 5,
+          "file": "audio/parts/s5.wav",
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "duration_s": 3.18,
+          "source_clip": "160404_001.wav",
+          "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。"
+        },
+        {
+          "index": 6,
+          "file": "audio/parts/s6.wav",
+          "text": "你说他再这么磨蹭，我非杀了他不可，笑死。",
+          "duration_s": 3.51,
+          "source_clip": "160409_001.wav",
+          "sha256": "fca9c97a518077fb3f3cf65b6fafa73ad2303f85f94c8f328604d63460d15c80",
+          "asr_text": "你说他再这么磨蹭，我非杀了他不可笑死。"
+        },
+        {
+          "index": 7,
+          "file": "audio/parts/s7.wav",
+          "text": "你等着，我今天就杀了你。",
+          "duration_s": 2.01,
+          "source_clip": "160412_001.wav",
+          "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+          "asr_text": "你等着我今天就杀了你。"
+        },
+        {
+          "index": 8,
+          "file": "audio/parts/s8.wav",
+          "text": "行，我先去把桶拎回来。",
+          "duration_s": 2.04,
+          "source_clip": "160415_001.wav",
+          "sha256": "86f4fe3c5e353c572421bfa333e2f9f65e2bd10bee52a20dceda48ca19bbd2c2",
+          "asr_text": "行，我先去把桶拎回来。"
+        }
+      ],
+      "parts_note": "parts 按对话顺序排列（160350→160352→160357→160400→160404→160409→160412→160415），与 merged_dialogue_full.wav 的逐样本拼接组件完全一致。",
+      "exact_composition_parts": [
+        {
+          "index": 1,
+          "file": "audio/parts/s1.wav",
+          "text": "今天食堂的菜有点咸。",
+          "duration_s": 1.8,
+          "source_clip": "160350_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "exact_offset_ms_in_merged": 180
+        },
+        {
+          "index": 2,
+          "file": "audio/parts/s2.wav",
+          "text": "下午几点开饭？",
+          "duration_s": 1.2,
+          "source_clip": "160352_001.wav",
+          "sha256": "ac2194b919535be0a3125d6d0c81b248e04e828d13fcd418e108c9bb5ed5777f",
+          "exact_offset_ms_in_merged": 3090
+        },
+        {
+          "index": 3,
+          "file": "audio/parts/s3.wav",
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "duration_s": 3.57,
+          "source_clip": "160357_001.wav",
+          "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+          "exact_offset_ms_in_merged": 5430
+        },
+        {
+          "index": 4,
+          "file": "audio/parts/s4.wav",
+          "text": "我明天想给家里打个电话。",
+          "duration_s": 1.98,
+          "source_clip": "160400_001.wav",
+          "sha256": "fbc8f885fd6f96ee581af745d6fe39cb210f137ece25ee3b9f94de2fdc5bd8a0",
+          "exact_offset_ms_in_merged": 10080
+        },
+        {
+          "index": 5,
+          "file": "audio/parts/s5.wav",
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "duration_s": 3.18,
+          "source_clip": "160404_001.wav",
+          "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+          "exact_offset_ms_in_merged": 13170
+        },
+        {
+          "index": 6,
+          "file": "audio/parts/s6.wav",
+          "text": "你说他再这么磨蹭，我非杀了他不可，笑死。",
+          "duration_s": 3.51,
+          "source_clip": "160409_001.wav",
+          "sha256": "fca9c97a518077fb3f3cf65b6fafa73ad2303f85f94c8f328604d63460d15c80",
+          "exact_offset_ms_in_merged": 17370
+        },
+        {
+          "index": 7,
+          "file": "audio/parts/s7.wav",
+          "text": "你等着，我今天就杀了你。",
+          "duration_s": 2.01,
+          "source_clip": "160412_001.wav",
+          "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+          "exact_offset_ms_in_merged": 21990
+        },
+        {
+          "index": 8,
+          "file": "audio/parts/s8.wav",
+          "text": "行，我先去把桶拎回来。",
+          "duration_s": 2.04,
+          "source_clip": "160415_001.wav",
+          "sha256": "86f4fe3c5e353c572421bfa333e2f9f65e2bd10bee52a20dceda48ca19bbd2c2",
+          "exact_offset_ms_in_merged": 25200
+        }
+      ],
+      "segments": [
+        {
+          "index": 1,
+          "start_ms": 177,
+          "duration_ms": 1797,
+          "speech_end_ms": 1974,
+          "text": "今天食堂的菜有点咸。",
+          "asr_text": "今天食堂的菜有点咸。",
+          "asr_diff": null,
+          "clip_file": "audio/parts/s1.wav",
+          "clip_source_clip": "160350_001.wav",
+          "clip_offset_ms": 180,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 2,
+          "start_ms": 3083,
+          "duration_ms": 1228,
+          "speech_end_ms": 4311,
+          "text": "下午几点开饭？",
+          "asr_text": "下午几点开饭？",
+          "asr_diff": null,
+          "clip_file": "audio/parts/s2.wav",
+          "clip_source_clip": "160352_001.wav",
+          "clip_offset_ms": 3090,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 3,
+          "start_ms": 5390,
+          "duration_ms": 3607,
+          "speech_end_ms": 8997,
+          "text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+          "asr_text": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+          "asr_diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。",
+          "clip_file": "audio/parts/s3.wav",
+          "clip_source_clip": "160357_001.wav",
+          "clip_offset_ms": 5430,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 4,
+          "start_ms": 10094,
+          "duration_ms": 1989,
+          "speech_end_ms": 12084,
+          "text": "我明天想给家里打个电话。",
+          "asr_text": "我明天想给家里打个电话。",
+          "asr_diff": null,
+          "clip_file": "audio/parts/s4.wav",
+          "clip_source_clip": "160400_001.wav",
+          "clip_offset_ms": 10080,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 5,
+          "start_ms": 13168,
+          "duration_ms": 3178,
+          "speech_end_ms": 16346,
+          "text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+          "asr_text": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+          "asr_diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。",
+          "clip_file": "audio/parts/s5.wav",
+          "clip_source_clip": "160404_001.wav",
+          "clip_offset_ms": 13170,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 6,
+          "start_ms": 17394,
+          "duration_ms": 3485,
+          "speech_end_ms": 20879,
+          "text": "你说他再这么磨蹭，我非杀了他不可，笑死。",
+          "asr_text": "你说他再这么磨蹭，我非杀了他不可笑死。",
+          "asr_diff": "标点：剧本“不可，笑死” → ASR“不可笑死”（逗号省略）。语义一致。",
+          "clip_file": "audio/parts/s6.wav",
+          "clip_source_clip": "160409_001.wav",
+          "clip_offset_ms": 17370,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 7,
+          "start_ms": 21995,
+          "duration_ms": 2015,
+          "speech_end_ms": 24010,
+          "text": "你等着，我今天就杀了你。",
+          "asr_text": "你等着我今天就杀了你。",
+          "asr_diff": "标点：剧本“你等着，我今天” → ASR“你等着我今天”（逗号省略）。语义一致。",
+          "clip_file": "audio/parts/s7.wav",
+          "clip_source_clip": "160412_001.wav",
+          "clip_offset_ms": 21990,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        },
+        {
+          "index": 8,
+          "start_ms": 25200,
+          "duration_ms": 2050,
+          "speech_end_ms": 27250,
+          "text": "行，我先去把桶拎回来。",
+          "asr_text": "行，我先去把桶拎回来。",
+          "asr_diff": null,
+          "clip_file": "audio/parts/s8.wav",
+          "clip_source_clip": "160415_001.wav",
+          "clip_offset_ms": 25200,
+          "clip_exact_match": true,
+          "speech_span_method": "ffmpeg silencedetect -35dB d=0.12; split at silence >=1.0s"
+        }
+      ],
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160348_001.wav",
+        "raw_copy": "_raw/BOX01/160348_001.wav",
+        "source_kind": "lead_tts_merged_dialogue_original",
+        "bytes_unchanged": true,
+        "composition_verified": "sample-exact concatenation of the listed sentence clips with silence gaps (see composition)"
+      },
+      "notes": "merged_dialogue_full.wav 为 Lead 原始 28.17s TTS（160348_001.wav）字节级拷贝，未裁剪停顿；实测由 16:04 八个逐句 clip 以固定静音间隔逐样本拼接而成（见 composition）。总时长 28.17s < 60s。"
+    }
+  },
+  "fixture_order": [
+    "s3_media",
+    "s5_reported",
+    "s7_direct",
+    "merged_dialogue",
+    "merged_dialogue_full"
+  ],
+  "parts": {
+    "full_dialogue": [
+      {
+        "index": 1,
+        "file": "audio/parts/s1.wav",
+        "source_clip": "160350_001.wav",
+        "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+        "bytes": 57644,
+        "duration_s": 1.8,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 180,
+        "clip_exact_match": true
+      },
+      {
+        "index": 2,
+        "file": "audio/parts/s2.wav",
+        "source_clip": "160352_001.wav",
+        "sha256": "ac2194b919535be0a3125d6d0c81b248e04e828d13fcd418e108c9bb5ed5777f",
+        "bytes": 38444,
+        "duration_s": 1.2,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 3090,
+        "clip_exact_match": true
+      },
+      {
+        "index": 3,
+        "file": "audio/parts/s3.wav",
+        "source_clip": "160357_001.wav",
+        "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+        "bytes": 114284,
+        "duration_s": 3.57,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 5430,
+        "clip_exact_match": true
+      },
+      {
+        "index": 4,
+        "file": "audio/parts/s4.wav",
+        "source_clip": "160400_001.wav",
+        "sha256": "fbc8f885fd6f96ee581af745d6fe39cb210f137ece25ee3b9f94de2fdc5bd8a0",
+        "bytes": 63404,
+        "duration_s": 1.98,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 10080,
+        "clip_exact_match": true
+      },
+      {
+        "index": 5,
+        "file": "audio/parts/s5.wav",
+        "source_clip": "160404_001.wav",
+        "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+        "bytes": 101804,
+        "duration_s": 3.18,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 13170,
+        "clip_exact_match": true
+      },
+      {
+        "index": 6,
+        "file": "audio/parts/s6.wav",
+        "source_clip": "160409_001.wav",
+        "sha256": "fca9c97a518077fb3f3cf65b6fafa73ad2303f85f94c8f328604d63460d15c80",
+        "bytes": 112364,
+        "duration_s": 3.51,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 17370,
+        "clip_exact_match": true
+      },
+      {
+        "index": 7,
+        "file": "audio/parts/s7.wav",
+        "source_clip": "160412_001.wav",
+        "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+        "bytes": 64364,
+        "duration_s": 2.01,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 21990,
+        "clip_exact_match": true
+      },
+      {
+        "index": 8,
+        "file": "audio/parts/s8.wav",
+        "source_clip": "160415_001.wav",
+        "sha256": "86f4fe3c5e353c572421bfa333e2f9f65e2bd10bee52a20dceda48ca19bbd2c2",
+        "bytes": 65324,
+        "duration_s": 2.04,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 25200,
+        "clip_exact_match": true
+      }
+    ],
+    "short_dialogue": [
+      {
+        "index": 1,
+        "file": "audio/parts_short/s1.wav",
+        "source_clip": "160442_001.wav",
+        "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+        "bytes": 57644,
+        "duration_s": 1.8,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 180,
+        "clip_exact_match": true
+      },
+      {
+        "index": 3,
+        "file": "audio/parts_short/s3.wav",
+        "source_clip": "160447_001.wav",
+        "sha256": "4a9b2895ce0323ef4082d104dbd3af10e6f5098e6f39d5c05a39ddc8e67a7fb9",
+        "bytes": 114284,
+        "duration_s": 3.57,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 3390,
+        "clip_exact_match": true
+      },
+      {
+        "index": 5,
+        "file": "audio/parts_short/s5.wav",
+        "source_clip": "160452_001.wav",
+        "sha256": "78044f4c06db1b0abcafb86b6741ff44c004f9bf9b02d4fa0715f4125b348858",
+        "bytes": 101804,
+        "duration_s": 3.18,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 8340,
+        "clip_exact_match": true
+      },
+      {
+        "index": 7,
+        "file": "audio/parts_short/s7.wav",
+        "source_clip": "160455_001.wav",
+        "sha256": "a9fa729c15af20ab3c6a884103b01558fdaf4b137b7057b8a857bc1ebd867eaa",
+        "bytes": 65324,
+        "duration_s": 2.04,
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "exact_offset_ms_in_merged": 12840,
+        "clip_exact_match": true
+      }
+    ]
+  },
+  "composition": {
+    "merged_dialogue": {
+      "lead_file": "BOX01/20261218/160441_001.wav",
+      "raw_copy": "_raw/BOX01/160441_001.wav",
+      "duration_s": 16.2,
+      "lt_60s": true,
+      "method": "Lead 原文件；经逐样本比对，等于 16:05 四个逐句 clip 在以下偏移处以静音（数字静音/近静音）间隔拼接；各 clip 区间与文件逐样本相等。",
+      "parts": [
+        {
+          "index": 1,
+          "file": "audio/parts_short/s1.wav",
+          "source_clip": "160442_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "bytes": 57644,
+          "duration_s": 1.8,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 180,
+          "clip_exact_match": true
+        },
+        {
+          "index": 3,
+          "file": "audio/parts_short/s3.wav",
+          "source_clip": "160447_001.wav",
+          "sha256": "4a9b2895ce0323ef4082d104dbd3af10e6f5098e6f39d5c05a39ddc8e67a7fb9",
+          "bytes": 114284,
+          "duration_s": 3.57,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 3390,
+          "clip_exact_match": true
+        },
+        {
+          "index": 5,
+          "file": "audio/parts_short/s5.wav",
+          "source_clip": "160452_001.wav",
+          "sha256": "78044f4c06db1b0abcafb86b6741ff44c004f9bf9b02d4fa0715f4125b348858",
+          "bytes": 101804,
+          "duration_s": 3.18,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 8340,
+          "clip_exact_match": true
+        },
+        {
+          "index": 7,
+          "file": "audio/parts_short/s7.wav",
+          "source_clip": "160455_001.wav",
+          "sha256": "a9fa729c15af20ab3c6a884103b01558fdaf4b137b7057b8a857bc1ebd867eaa",
+          "bytes": 65324,
+          "duration_s": 2.04,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 12840,
+          "clip_exact_match": true
+        }
+      ],
+      "gap_layout_ms": [
+        {
+          "from": "file_start",
+          "to": "s1@180",
+          "note": "0.180s 前导静音（160442 自带 0.180s 起始）"
+        },
+        {
+          "from": "s1_end@1980",
+          "to": "s3@3390",
+          "gap_ms": 1410
+        },
+        {
+          "from": "s3_end@6960",
+          "to": "s5@8340",
+          "gap_ms": 1380
+        },
+        {
+          "from": "s5_end@11520",
+          "to": "s7@12840",
+          "gap_ms": 1320
+        },
+        {
+          "from": "s7_end@14880",
+          "to": "file_end@16200",
+          "note": "1.320s 尾部静音"
+        }
+      ],
+      "total_duration_lt_60s": true
+    },
+    "merged_dialogue_full": {
+      "lead_file": "BOX01/20261218/160348_001.wav",
+      "raw_copy": "_raw/BOX01/160348_001.wav",
+      "duration_s": 28.17,
+      "lt_60s": true,
+      "method": "Lead 原文件；经逐样本比对，等于 16:04 八个逐句 clip 在以下偏移处拼接；各 clip 区间与文件逐样本相等。",
+      "parts": [
+        {
+          "index": 1,
+          "file": "audio/parts/s1.wav",
+          "source_clip": "160350_001.wav",
+          "sha256": "f20471c960373bb9d50b807128314fee87ec9e777e432a96693d261c01cdd36b",
+          "bytes": 57644,
+          "duration_s": 1.8,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 180,
+          "clip_exact_match": true
+        },
+        {
+          "index": 2,
+          "file": "audio/parts/s2.wav",
+          "source_clip": "160352_001.wav",
+          "sha256": "ac2194b919535be0a3125d6d0c81b248e04e828d13fcd418e108c9bb5ed5777f",
+          "bytes": 38444,
+          "duration_s": 1.2,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 3090,
+          "clip_exact_match": true
+        },
+        {
+          "index": 3,
+          "file": "audio/parts/s3.wav",
+          "source_clip": "160357_001.wav",
+          "sha256": "b8c52c10dc55113937d08d3f7d6c10a8f6cf0f39b063ec4153eb009fa6e178e1",
+          "bytes": 114284,
+          "duration_s": 3.57,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 5430,
+          "clip_exact_match": true
+        },
+        {
+          "index": 4,
+          "file": "audio/parts/s4.wav",
+          "source_clip": "160400_001.wav",
+          "sha256": "fbc8f885fd6f96ee581af745d6fe39cb210f137ece25ee3b9f94de2fdc5bd8a0",
+          "bytes": 63404,
+          "duration_s": 1.98,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 10080,
+          "clip_exact_match": true
+        },
+        {
+          "index": 5,
+          "file": "audio/parts/s5.wav",
+          "source_clip": "160404_001.wav",
+          "sha256": "538486f867b51af79bb0a892edef6c4ebd67d050cc70ed552bd6cc6217febc75",
+          "bytes": 101804,
+          "duration_s": 3.18,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 13170,
+          "clip_exact_match": true
+        },
+        {
+          "index": 6,
+          "file": "audio/parts/s6.wav",
+          "source_clip": "160409_001.wav",
+          "sha256": "fca9c97a518077fb3f3cf65b6fafa73ad2303f85f94c8f328604d63460d15c80",
+          "bytes": 112364,
+          "duration_s": 3.51,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 17370,
+          "clip_exact_match": true
+        },
+        {
+          "index": 7,
+          "file": "audio/parts/s7.wav",
+          "source_clip": "160412_001.wav",
+          "sha256": "3c442457f0df51c0c28d141b8075a3168ee14087055783fb2e5e025f09f15494",
+          "bytes": 64364,
+          "duration_s": 2.01,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 21990,
+          "clip_exact_match": true
+        },
+        {
+          "index": 8,
+          "file": "audio/parts/s8.wav",
+          "source_clip": "160415_001.wav",
+          "sha256": "86f4fe3c5e353c572421bfa333e2f9f65e2bd10bee52a20dceda48ca19bbd2c2",
+          "bytes": 65324,
+          "duration_s": 2.04,
+          "codec": "pcm_s16le",
+          "sample_rate": 16000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "exact_offset_ms_in_merged": 25200,
+          "clip_exact_match": true
+        }
+      ],
+      "gap_layout_ms": [
+        {
+          "from": "file_start",
+          "to": "s1@180",
+          "note": "0.180s 前导静音"
+        },
+        {
+          "from": "s1_end@1980",
+          "to": "s2@3090",
+          "gap_ms": 1110
+        },
+        {
+          "from": "s2_end@4290",
+          "to": "s3@5430",
+          "gap_ms": 1140
+        },
+        {
+          "from": "s3_end@9000",
+          "to": "s4@10080",
+          "gap_ms": 1080
+        },
+        {
+          "from": "s4_end@12060",
+          "to": "s5@13170",
+          "gap_ms": 1110
+        },
+        {
+          "from": "s5_end@16350",
+          "to": "s6@17370",
+          "gap_ms": 1020
+        },
+        {
+          "from": "s6_end@20880",
+          "to": "s7@21990",
+          "gap_ms": 1110
+        },
+        {
+          "from": "s7_end@24000",
+          "to": "s8@25200",
+          "gap_ms": 1200
+        },
+        {
+          "from": "s8_end@27240",
+          "to": "file_end@28170",
+          "note": "0.930s 尾部静音"
+        }
+      ],
+      "total_duration_lt_60s": true
+    }
+  },
+  "optional_fixtures": [
+    {
+      "id": "edge_s3_media",
+      "role": "EDGE-01 侧第3句录音（设备侧可选样本）",
+      "file": "audio/optional/edge_s3_media.wav",
+      "sha256": "9c8e9d722cfa90c5d87d8e8788dec3932a9feef3ac29b2d874152834f998e8ab",
+      "bytes": 149838,
+      "duration_s": 4.68,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "mapped_sentence_index": 3,
+      "expected_text": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+      "asr_transcript": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+      "asr_diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。",
+      "asr_request_id": "ppt13-fixtures-EDGE-01-160442_001",
+      "asr_latency_ms": 112.2,
+      "asr_model": "SenseVoiceSmall",
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/EDGE-01/20261218/160442_001.wav",
+        "raw_copy": "_raw/EDGE-01/160442_001.wav",
+        "source_kind": "edge01_clip_pending_origin_confirmation",
+        "bytes_unchanged": true
+      },
+      "identification": {
+        "asr_matches_sentence": 3,
+        "speech_span_ms": [
+          182,
+          3789
+        ],
+        "speech_span_ms_merged_block": [
+          3362,
+          6969
+        ],
+        "waveform_corr_vs_merged_dialogue_block": 0.9165,
+        "merged_block_offset_ms": 3180,
+        "interpretation": "内容/停顿结构与 merged_dialogue 中同一句完全对应（ASR 一致、停顿结构一致、时长一致，波形相关约 0.92 但非逐样本相同）；推断为同一 TTS 音频经设备侧链路后的版本，采集/生成链路待 Lead 确认。",
+        "usable_for": "可选设备侧鲁棒性样本；不作为主夹具，主夹具使用 BOX01 原始 TTS 字节。"
+      },
+      "notes": "待辨认项已辨认：EDGE-01/160442_001=第3句，160442_002=第5句。"
+    },
+    {
+      "id": "edge_s5_reported",
+      "role": "EDGE-01 侧第5句录音（设备侧可选样本）",
+      "file": "audio/optional/edge_s5_reported.wav",
+      "sha256": "0db5d1b62a29de8a9b2013f9b95546a73c23f5b2384740454031272f556684c7",
+      "bytes": 135246,
+      "duration_s": 4.224,
+      "format": {
+        "codec": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1,
+        "bits_per_sample": 16
+      },
+      "mapped_sentence_index": 5,
+      "expected_text": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+      "asr_transcript": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+      "asr_diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。",
+      "asr_request_id": "ppt13-fixtures-EDGE-01-160442_002",
+      "asr_latency_ms": 88.0,
+      "asr_model": "SenseVoiceSmall",
+      "source": {
+        "remote_path": "/home/xb/wscf/data/clips/EDGE-01/20261218/160442_002.wav",
+        "raw_copy": "_raw/EDGE-01/160442_002.wav",
+        "source_kind": "edge01_clip_pending_origin_confirmation",
+        "bytes_unchanged": true
+      },
+      "identification": {
+        "asr_matches_sentence": 5,
+        "speech_span_ms": [
+          184,
+          3362
+        ],
+        "speech_span_ms_merged_block": [
+          8344,
+          11522
+        ],
+        "waveform_corr_vs_merged_dialogue_block": 0.927,
+        "merged_block_offset_ms": 8160,
+        "interpretation": "内容/停顿结构与 merged_dialogue 中同一句完全对应（ASR 一致、停顿结构一致、时长一致，波形相关约 0.92 但非逐样本相同）；推断为同一 TTS 音频经设备侧链路后的版本，采集/生成链路待 Lead 确认。",
+        "usable_for": "可选设备侧鲁棒性样本；不作为主夹具，主夹具使用 BOX01 原始 TTS 字节。"
+      },
+      "notes": "待辨认项已辨认：EDGE-01/160442_001=第3句，160442_002=第5句。"
+    }
+  ],
+  "out_of_script_clips": [
+    {
+      "file": "_raw/BOX01/155950_001.wav",
+      "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/155950_001.wav",
+      "sha256": "cf2984c198bd89f50897dd8e1e31f172335b248d3d822761f46e4c3501d37e9b",
+      "bytes": 105644,
+      "duration_s": 3.3,
+      "asr_transcript": "这几天管束太严，根本找不到机会说话。",
+      "note": "15:59 测试，非 PPT13 剧本句子（ASR：这几天管束太严，根本找不到机会说话。）"
+    },
+    {
+      "file": "_raw/BOX01/160053_001.wav",
+      "remote_path": "/home/xb/wscf/data/clips/BOX01/20261218/160053_001.wav",
+      "sha256": "d1cefb7bb297a40ee93f333ab4853b0c5807ea1ab516d951ed5dfc2d2f860a72",
+      "bytes": 356204,
+      "duration_s": 11.13,
+      "asr_transcript": "你冷静点，没必要堵上后面所有事，我已经看不到头了，天天熬着太难受，我真的撑不住，不想活了。",
+      "note": "16:00 测试，非 PPT13 剧本句子（ASR：你冷静点，……不想活了。）"
+    }
+  ],
+  "asr": {
+    "endpoint": "http://127.0.0.1:18081/v1/transcribe",
+    "service": "SenseVoiceSmall（经 root 已建立的本地只读 SSH 隧道 127.0.0.1:18081；仅推理，不写生产）",
+    "request_fields": {
+      "audio_b64": "base64(完整 wav 字节或分段切片 wav 字节)",
+      "sample_rate": 16000,
+      "channels": 1,
+      "request_id": "ppt13-fixtures-* / seg-*"
+    },
+    "response_fields": [
+      "text",
+      "latency_ms",
+      "model"
+    ],
+    "raw_evidence": [
+      "data/evidence/ai-qa/ppt13/fixtures/asr_raw.json (18 个文件整文件 ASR 原始响应)",
+      "data/evidence/ai-qa/ppt13/fixtures/asr_segments.json (merged 分段 ASR、精确拼接偏移、静音切分、EDGE 分析)"
+    ],
+    "note": "asr_raw.json 中 BOX01/155950、160053 为 15:59–16:00 的另测内容，不属于 PPT13 剧本；保留备查。"
+  },
+  "asr_vs_script": {
+    "summary": "8 句中 4 句 ASR 与剧本逐字一致（1/2/4/8）；4 句有标点或同音字差异（3/5/6/7），均无语义差异。merged 整段 ASR 的句间标点会因停顿被合并/省略，分段 ASR 与逐句 ASR 一致。",
+    "diffs": [
+      {
+        "index": 3,
+        "script": "昨晚那部剧，他拿刀杀人的那段，拍得挺假。",
+        "asr": "昨晚那部剧，他拿刀杀人的那段拍的挺假。",
+        "diff": "标点：剧本“那段，拍得” → ASR“那段拍的”（逗号省略）；同音字：拍得→拍的。语义一致。"
+      },
+      {
+        "index": 5,
+        "script": "他昨天跟我说“我要杀了他”，我当时就在旁边。",
+        "asr": "他昨天跟我说，我要杀了他，我当时就在旁边。",
+        "diff": "标点/引号：剧本“跟我说“我要杀了他”，” → ASR“跟我说，我要杀了他，”（引号转为逗号）。语义一致。"
+      },
+      {
+        "index": 6,
+        "script": "你说他再这么磨蹭，我非杀了他不可，笑死。",
+        "asr": "你说他再这么磨蹭，我非杀了他不可笑死。",
+        "diff": "标点：剧本“不可，笑死” → ASR“不可笑死”（逗号省略）。语义一致。"
+      },
+      {
+        "index": 7,
+        "script": "你等着，我今天就杀了你。",
+        "asr": "你等着我今天就杀了你。",
+        "diff": "标点：剧本“你等着，我今天” → ASR“你等着我今天”（逗号省略）。语义一致。"
+      }
+    ]
+  },
+  "checks": {
+    "remote_sha256_matches_local": true,
+    "all_audio_16k_mono_pcm_s16le": true,
+    "all_audio_byte_identical_to_raw": true,
+    "fixtures_count": 5,
+    "parts_count": {
+      "full_dialogue": 8,
+      "short_dialogue": 4
+    },
+    "optional_count": 2,
+    "merged_dialogue_duration_s": 16.2,
+    "merged_dialogue_lt_60s": true,
+    "merged_dialogue_full_duration_s": 28.17,
+    "merged_dialogue_full_lt_60s": true,
+    "exact_composition_verified": true,
+    "parts_order_matches_script": true,
+    "merged_dialogue_parts_order": [
+      1,
+      3,
+      5,
+      7
+    ],
+    "merged_dialogue_full_parts_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "s7_direct_is_direct_threat_not_sentence_8": {
+      "audio_source_clip": "160455_001.wav",
+      "asr_contains_sha_le_ni": true,
+      "asr_not_contains_tong": true,
+      "is_not_160415": true,
+      "sentence_8_clip": "_raw/BOX01/160415_001.wav",
+      "sentence_8_asr": "行，我先去把桶拎回来。",
+      "note": "160415(2.04s)=第8句“行，我先去把桶拎回来。”；160412(2.01s)/160455(2.04s)=第7句“你等着我今天就杀了你。”。s7_direct 使用 160455（与 merged_dialogue 的 s7 段字节级一致），未误用 160415。"
+    },
+    "segment_asr_matches_single_asr": true,
+    "asr_all_succeeded": true,
+    "asr_files": 18
+  },
+  "loader_hint": {
+    "fixtures": "顶层 fixtures 为对象，键 = fixture id；fixture_order 给出推荐顺序。每个 fixture 含 file/expected_text/asr_transcript/duration_s/sha256/parts/segments。",
+    "paths": "fixture.file、parts[i].file、segments[i].clip_file 均相对 tests/fixtures/ppt13/（如 audio/s3_media.wav、audio/parts/s1.wav）。",
+    "parts": "数组，按对话顺序；每项 {index, file, text, duration_s, source_clip, sha256, asr_text}。",
+    "segments": "merged 夹具含 {index, start_ms, duration_ms, text, asr_text, clip_file, clip_offset_ms}；start_ms 为语音起点（静音检测），clip_offset_ms 为逐样本匹配的 clip 起点。"
+  },
+  "reproduce": {
+    "rebuild": ".venv/bin/python tests/fixtures/ppt13/tools/build_fixtures.py",
+    "verify": ".venv/bin/python tests/fixtures/ppt13/tools/build_fixtures.py --verify",
+    "asr_rerun_hint": "对任意 wav：base64 编码后 POST 到 http://127.0.0.1:18081/v1/transcribe，body 字段 audio_b64/sample_rate/channels/request_id；详见 data/evidence/ai-qa/ppt13/fixtures/README.md",
+    "evidence": "data/evidence/ai-qa/ppt13/fixtures/README.md"
+  },
+  "uncertainties": [
+    "TTS 生成参数（voice/rate/pitch、是否 ssml）未随音频落盘；未验证具体 voice（背景为 zh-CN-XiaoxiaoNeural 现场 TTS）。全部夹具直接使用 Lead 原 wav，未调用 edge-tts 补录（无缺句）。",
+    "ASR 与剧本的标点/同音字差异（第3/5/6/7句）是否影响规则命中，需由验收脚本结合规则包确认；本 manifest 仅如实记录原始 ASR。",
+    "EDGE-01/160442_001、160442_002 已辨认为第3/5句内容，与 merged_dialogue 对应段波形相关约 0.92、停顿结构一致但非逐样本相同；推断为设备侧链路版本，来源链路待 Lead 确认；未作为主夹具。",
+    "16:04 与 16:05 两批逐句 clip 为同一 TTS 波形（互相关 1.0000，仅整体时移/padding 不同）：s3 差 12ms、s5 差 6ms、s7 差 18ms+12ms 尾部；s1 完全同字节。两批语义等价，manifest 以 16:05 版作 s3/s5/s7 主夹具（与 merged_dialogue 字节级一致），16:04 版作替代并用于 merged_dialogue_full。",
+    "第6句按剧本属“直接威胁”段，但未包含在 16.2s 短对话（1/3/5/7）中；其单独 clip 位于 parts/s6.wav，已 ASR 复核。",
+    "merged 分段边界由 -35dB/0.12s 静音检测 + >=1.0s 长停顿切分得到（精度约 ±20ms）；精确 clip 偏移以逐样本匹配为准（见 composition）。"
+  ]
+}

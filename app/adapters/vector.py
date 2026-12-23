@@ -190,7 +190,6 @@ class SlangIndex:
             if not normalized:
                 raise VectorNotReady("黑话词库为空")
             import faiss  # 延迟导入
-            import numpy as np
 
             matrix = self.encode([self._entry_text(item) for item in normalized])
             index = faiss.IndexFlatIP(matrix.shape[1])
@@ -281,7 +280,6 @@ class SlangIndex:
         if not text:
             return []
         self.ensure_index()
-        import numpy as np
 
         matrix = self.encode([text])
         k = min(max(1, int(top_k or self.top_k)), len(self._entries))
@@ -289,7 +287,7 @@ class SlangIndex:
         gate_value = self.semantic_gate if semantic_gate is None else float(semantic_gate)
         threshold_value = gate_value if threshold is None else float(threshold)
         matches: List[Dict[str, Any]] = []
-        for score, idx in zip(scores[0], indices[0]):
+        for score, idx in zip(scores[0], indices[0], strict=False):
             if idx < 0 or idx >= len(self._entries):
                 continue
             entry = self._entries[int(idx)]

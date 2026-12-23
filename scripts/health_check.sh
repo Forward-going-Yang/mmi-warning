@@ -11,15 +11,16 @@
 # 退出码：0 全部通过（允许 WARN）；1 存在 FAIL
 set -uo pipefail
 
-CENTER="${WSCF_CENTER:-192.168.1.142}"
-EDGE="${WSCF_EDGE:-192.168.1.164}"
-NODE="${WSCF_NODE:-192.168.1.100}"
+CENTER="${WSCF_CENTER:-192.168.1.142}"          # 中心：7B + 判级 API
+EDGE="${WSCF_EDGE:-192.168.1.156}"              # 边缘：识别 + 数据库 + 门户 + 4B
+NODE="${WSCF_NODE:-192.168.1.100}"              # 采集节点
+NEW_CENTER="${WSCF_NEW_CENTER:-192.168.1.147}"  # 新中心（麒麟，未接生产）
 SSH_CENTER="${WSCF_SSH_CENTER:-xb@${CENTER}}"
-SSH_EDGE="${WSCF_SSH_EDGE:-uw@${EDGE}}"
+SSH_EDGE="${WSCF_SSH_EDGE:-wscf@${EDGE}}"
+SSH_NEW="${WSCF_SSH_NEW:-wscf_whpa@${NEW_CENTER}}"
 API="http://${CENTER}:8080"
-CONSOLE="http://${CENTER}:8501"
-PORTAL_ADMIN="${WSCF_PORTAL_ADMIN:-http://${CENTER}:8501}"
-PORTAL_SCREEN="${WSCF_PORTAL_SCREEN:-http://${CENTER}:8502}"
+PORTAL_ADMIN="${WSCF_PORTAL_ADMIN:-http://${EDGE}:8501}"
+PORTAL_SCREEN="${WSCF_PORTAL_SCREEN:-http://${EDGE}:8502}"
 INGEST="http://${EDGE}:8765"
 NODE_API="http://${NODE}"
 POLICE_ID="${WSCF_POLICE_ID:-900001}"
@@ -135,7 +136,7 @@ print(len(v) if isinstance(v, (list, dict)) else 0)' "$key" 2>/dev/null
     echo 0
   fi
 }
-http_code() { curl -s -o /dev/null -m "${2:-5}" -w '%{http_code}' "$1" 2>/dev/null || echo 000; }
+http_code() { local c; c="$(curl -s -o /dev/null -m "${2:-5}" -w '%{http_code}' "$1" 2>/dev/null)"; printf '%s' "${c:-000}"; }
 http_body() { curl -s -m "${2:-5}" "$1" 2>/dev/null || true; }
 ssh_run() {
   local target="$1" cmd="$2" sock=""
@@ -214,18 +215,35 @@ fi
 code="$(http_code "${PORTAL_ADMIN}/")"
 if [ "$code" = "200" ]; then row PASS "后台首页（8501）" "${PORTAL_ADMIN}"; else row FAIL "后台首页（8501）" "${PORTAL_ADMIN} 返回 ${code}"; fi
 
-demo_code="$(http_code "http://${CENTER}:8080/demo/")"
-if [ "$demo_code" = "200" ]; then row PASS "演示大屏" "http://${CENTER}:8080/demo/"; else row WARN "演示大屏" "8080/demo 未挂载"; fi
+section "新中心（.147，可选）"
+# 新中心（.147）可选检查：离线只 WARN，不影响生产判定
+if ping -c 1 -W 1 "${NEW_CENTER}" >/dev/null 2>&1; then
+  if [ "$(http_code "http://${NEW_CENTER}:8080/v1/health")" = "200" ]; then
+    row PASS "新中心 API（.147）" "8080/v1/health 可达（未接生产）"
+  else
+    row WARN "新中心 API（.147）" "8080 未就绪（未接生产）"
+  fi
+  if [ "$(http_code "http://${NEW_CENTER}:8501/")" = "200" ]; then
+    row PASS "新中心门户（.147）" "8501 可达"
+  else
+    row WARN "新中心门户（.147）" "8501 未就绪"
+  fi
+else
+  row WARN "新中心（.147）" "离线或不在同一网段（未接生产）"
+fi
 
 if [ "$NO_SSH" -eq 1 ]; then
   row SKIP "systemd 服务" "指定 --no-ssh"
   row SKIP "GPU 显存" "指定 --no-ssh"
   row SKIP "中心磁盘" "指定 --no-ssh"
-  row SKIP "数据库版本" "指定 --no-ssh"
+  row SKIP "PostgreSQL 版本" "指定 --no-ssh"
 else
-  svc="$(on_center 'systemctl is-active vllm wscf-api wscf-console' | tr '\n' ' ')"
-  if [ "$(printf '%s' "$svc" | grep -o active | wc -l)" -ge 3 ]; then row PASS "systemd 服务" "vllm/wscf-api/wscf-console active"
+  svc="$(on_center 'systemctl is-active vllm wscf-api' | tr '\n' ' ')"
+  if [ "$(printf '%s' "${svc}" | grep -o active | wc -l)" -ge 2 ]; then row PASS "systemd 服务" "vllm/wscf-api active"
   else row FAIL "systemd 服务" "${svc:-ssh 不可达}"; fi
+  m7="$(http_body "http://${CENTER}:8000/v1/models" 5)"
+  if printf '%s' "${m7}" | grep -q "qwen2.5-7b"; then row PASS "中心 7B 模型" "qwen2.5-7b-instruct-awq 已加载"
+  else row FAIL "中心 7B 模型" "8000/v1/models 未返回 7B"; fi
   gpu="$(on_center "nvidia-smi --query-gpu=memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits" | head -1)"
   if [ -n "$gpu" ]; then
     used="$(printf '%s' "$gpu" | cut -d, -f1 | tr -d ' ')"
@@ -242,8 +260,9 @@ else
     dpct="${disk%\%}"
     if [ "${dpct:-0}" -ge 90 ] 2>/dev/null; then row WARN "中心磁盘" "使用率 ${disk}"; else row PASS "中心磁盘" "使用率 ${disk}"; fi
   else row WARN "中心磁盘" "读取失败"; fi
-  ver="$(on_center "python3 -c \"import sqlite3;print(sqlite3.connect('/home/xb/wscf/data/wscf.db').execute('PRAGMA user_version').fetchone()[0])\"" | head -1)"
-  if [ "$ver" = "6" ]; then row PASS "数据库版本" "schema v6"; else row WARN "数据库版本" "user_version=${ver:-?}（预期 6）"; fi
+  pgver="$(ssh_run "${SSH_EDGE}" "PGPASSWORD='39de0b4578535386e6aaf150' psql -h 127.0.0.1 -U wscf -d wscf_portal -Atc 'show server_version'" | head -1)"
+  if printf '%s' "${pgver}" | grep -q '^18\.'; then row PASS "PostgreSQL 版本" "${pgver}（.156）"
+  else row FAIL "PostgreSQL 版本" "${pgver:-读取失败}（预期 18.x）"; fi
 fi
 
 section "Portal 前后端分离（8501 后台 / 8502 大屏）"
@@ -289,11 +308,11 @@ if [ "$NO_SSH" -eq 1 ]; then
   row SKIP "Portal systemd" "指定 --no-ssh"
   row SKIP "PostgreSQL" "指定 --no-ssh"
 else
-  psvc="$(on_center 'systemctl is-active wscf-portal-admin wscf-portal-screen wscf-portal-ingest postgresql' | tr '\n' ' ')"
-  if [ "$(printf '%s' "$psvc" | grep -o active | wc -l)" -ge 4 ]; then row PASS "Portal systemd" "admin/screen/ingest/postgresql active"
+  psvc="$(ssh_run "${SSH_EDGE}" 'systemctl is-active wscf-portal-admin wscf-portal-screen wscf-portal-ingest postgresql' | tr '\n' ' ')"
+  if [ "$(printf '%s' "${psvc}" | grep -o active | wc -l)" -ge 4 ]; then row PASS "Portal systemd" "admin/screen/ingest/postgresql active"
   else row FAIL "Portal systemd" "${psvc:-ssh 不可达}"; fi
-  if on_center 'pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1'; then row PASS "PostgreSQL" "127.0.0.1:5432 可连接"
-  else row FAIL "PostgreSQL" "pg_isready 失败"; fi
+  if ssh_run "${SSH_EDGE}" "PGPASSWORD='39de0b4578535386e6aaf150' psql -h 127.0.0.1 -U wscf -d wscf_portal -Atc 'select 1'" | grep -q '^1$'; then row PASS "PostgreSQL 连接" "127.0.0.1:5432 可连接"
+  else row FAIL "PostgreSQL 连接" "psql 连接失败"; fi
 fi
 
 section "边缘处理器（${EDGE}）"
@@ -309,15 +328,18 @@ if [ "$NO_SSH" -eq 1 ]; then
   row SKIP "KWS/AED 加载" "指定 --no-ssh"
   row SKIP "边缘磁盘/缓存" "指定 --no-ssh"
 else
-  esvc="$(ssh_run "$SSH_EDGE" 'systemctl is-active wscf-edge wscf-edge-ingest' | tr '\n' ' ')"
-  if [ "$(printf '%s' "$esvc" | grep -o active | wc -l)" -ge 2 ]; then row PASS "边缘 systemd" "wscf-edge/wscf-edge-ingest active"
+  esvc="$(ssh_run "${SSH_EDGE}" 'systemctl is-active wscf-edge wscf-edge-ingest wscf-vllm' | tr '\n' ' ')"
+  if [ "$(printf '%s' "$esvc" | grep -o active | wc -l)" -ge 3 ]; then row PASS "边缘 systemd" "wscf-edge/wscf-edge-ingest/wscf-vllm active"
   elif [ "$LOCAL" -eq 1 ]; then row WARN "边缘 systemd" "中心机无到边缘的 ssh 免密，建议在开发机跑全量"
   else row FAIL "边缘 systemd" "${esvc:-ssh 不可达}"; fi
-  kws="$(ssh_run "$SSH_EDGE" "grep -c 'KWS 加载完成' ~/wscf/logs/edge-ingest.log 2>/dev/null | tail -1")"
-  aed="$(ssh_run "$SSH_EDGE" "grep -c 'PANNs AED' ~/wscf/logs/edge-ingest.log 2>/dev/null | tail -1")"
+  kws="$(ssh_run "${SSH_EDGE}" "grep -c -i 'kws' /home/wscf/wscf/logs/edge-ingest.log 2>/dev/null | tail -1")"
+  aed="$(ssh_run "${SSH_EDGE}" "grep -c 'PANNs AED' /home/wscf/wscf/logs/edge-ingest.log 2>/dev/null | tail -1")"
   if [ "${kws:-0}" -ge 1 ] 2>/dev/null && [ "${aed:-0}" -ge 1 ] 2>/dev/null; then row PASS "KWS/AED 加载" "日志中有加载记录"
   else row WARN "KWS/AED 加载" "日志未见加载记录（kws=${kws:-0} aed=${aed:-0}）"; fi
-  cache="$(ssh_run "$SSH_EDGE" "du -sh ~/wscf/data/cache 2>/dev/null | cut -f1")"
+  m4="$(http_body "http://${EDGE}:8000/v1/models" 5)"
+  if printf '%s' "${m4}" | grep -q "qwen3-4b"; then row PASS "边缘 4B 模型" "qwen3-4b-awq 已加载（判级第二票）"
+  else row WARN "边缘 4B 模型" "8000/v1/models 未返回 4B"; fi
+  cache="$(ssh_run "${SSH_EDGE}" "du -sh /home/wscf/wscf/data/edge-cache 2>/dev/null | cut -f1")"
   edisk="$(ssh_run "$SSH_EDGE" "df -h /home | tail -1 | awk '{print \$5}'")"
   if [ -n "$cache" ] || [ -n "$edisk" ]; then
     row PASS "边缘缓存/磁盘" "cache=${cache:-?} disk=${edisk:-?}"
@@ -355,12 +377,12 @@ section "端到端链路"
 if [ "$NO_SSH" -eq 1 ]; then
   row SKIP "节点最近上报" "指定 --no-ssh"
 else
-  last="$(ssh_run "$SSH_EDGE" "grep 'ip=${NODE}' ~/wscf/logs/edge-ingest.log 2>/dev/null | tail -1")"
-  if [ -n "$last" ]; then
-    ts="$(printf '%s' "$last" | cut -d' ' -f1-2)"
-    row PASS "节点最近上报" "${ts}（边缘已收到）"
+  lastmsg="$(ssh_run "${SSH_EDGE}" "PGPASSWORD='39de0b4578535386e6aaf150' psql -h 127.0.0.1 -U wscf -d wscf_portal -Atc \"select to_char(to_timestamp(max(ts)/1000),'MM-DD HH24:MI:SS') from public.message\"")"
+  nmsg="$(ssh_run "${SSH_EDGE}" "PGPASSWORD='39de0b4578535386e6aaf150' psql -h 127.0.0.1 -U wscf -d wscf_portal -Atc 'select count(*) from public.message'")"
+  if [ -n "${lastmsg}" ] && [ -n "${nmsg}" ]; then
+    row PASS "消息入库" "共 ${nmsg} 条，最新 ${lastmsg}"
   else
-    row WARN "节点最近上报" "边缘日志里还没有该节点记录（安静环境可能无上报）"
+    row WARN "消息入库" "查询失败（PG/权限）"
   fi
 fi
 

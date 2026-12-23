@@ -1,0 +1,27 @@
+# WSCF 中心 .147 · 判级/中心 API（:8080）
+[Unit]
+Description=WSCF split service: grading (grading API, :8080)
+After=network-online.target postgresql-18.service
+Wants=network-online.target postgresql-18.service
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/opt/wscf/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=WSCF_CONFIG=/opt/wscf/wscf/config/config.yaml
+Environment=WSCF_SERVICE_MODE=split
+Environment=WSCF_SERVICE_REGISTRY=/opt/wscf/wscf/config/service_registry.yaml
+ExecStart=/opt/wscf/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=append:/opt/wscf/wscf/logs/wscf-svc-grading.log
+StandardError=append:/opt/wscf/wscf/logs/wscf-svc-grading.log
+
+[Install]
+WantedBy=multi-user.target

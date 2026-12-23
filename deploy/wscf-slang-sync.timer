@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync WSCF slang corpus every 15s
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=15s
+AccuracySec=3s
+Unit=wscf-slang-sync.service
+
+[Install]
+WantedBy=timers.target

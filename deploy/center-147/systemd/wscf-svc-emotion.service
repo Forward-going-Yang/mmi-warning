@@ -1,0 +1,28 @@
+# WSCF 中心 .147 · 情绪基线偏离（:8082）——按演示手册拓扑，ASR/情绪在中心 .147
+[Unit]
+Description=WSCF split service: emotion (emotion baseline, :8082)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wscf_whpa
+Group=wscf_whpa
+WorkingDirectory=/opt/wscf/wscf
+Environment=HOME=/opt/wscf
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/opt/wscf/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=WSCF_CONFIG=/opt/wscf/wscf/config/config.yaml
+Environment=WSCF_SERVICE_MODE=split
+Environment=WSCF_SERVICE_REGISTRY=/opt/wscf/wscf/config/service_registry.yaml
+Environment=CUDA_VISIBLE_DEVICES=
+ExecStart=/opt/wscf/venv/bin/python -m app.services.emotion_service --host 0.0.0.0 --port 8082
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=append:/opt/wscf/wscf/logs/wscf-svc-emotion.log
+StandardError=append:/opt/wscf/wscf/logs/wscf-svc-emotion.log
+
+[Install]
+WantedBy=multi-user.target

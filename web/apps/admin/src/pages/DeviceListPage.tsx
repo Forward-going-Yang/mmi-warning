@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tag, Tooltip } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { App as AntdApp, Button, Input, Popconfirm, Select, Switch, Table, Tag, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import {
   ApiOutlined,
@@ -20,9 +20,12 @@ import { emptyLocale } from "../components/EmptyState";
 import { DeviceStatusBadge } from "../components/badges";
 import { DeviceFormModal } from "../components/DeviceFormModal";
 import { BaselineModal, baselineQualityMeta, formatBaselineTime } from "../components/BaselineModal";
+import { RecordingControl } from "../components/RecordingControl";
 import type { BaselineModalMode } from "../components/BaselineModal";
 import { useAreas } from "../hooks/useAreas";
 import { getUser } from "../lib/auth";
+import { fetchCells } from "../lib/manageApi";
+import type { CellItem } from "../lib/manageApi";
 import {
   deleteDevice,
   deleteDeviceBaseline,
@@ -46,6 +49,48 @@ import "../styles/devices.css";
 
 type BindFilter = "all" | "bound" | "unbound";
 
+function firstDigits(value: string | null | undefined): string | null {
+  const match = /(\d+)/.exec(value ?? "");
+  return match ? match[1] : null;
+}
+
+function cellNumberOf(cell: CellItem): string | null {
+  const number = firstDigits(cell.name) ?? firstDigits(cell.cell_id);
+  return number ? String(Number(number)) : null;
+}
+
+/**
+ * 设备所在监室名：cell_id 优先；旧设备（cell_id 为空）按 location / node_id 兜底，
+ * 与后端绑定校验的解析顺序一致（location 是当前监室，node_id 是物理安装标识）。
+ */
+function resolveDeviceCellName(
+  device: DeviceWithBaseline,
+  cells: CellItem[],
+): string | null {
+  if (device.cell_id) {
+    const hit = cells.find((cell) => cell.cell_id === device.cell_id);
+    if (hit) return hit.name;
+  }
+  const location = (device.location ?? "").trim();
+  if (location) {
+    const prefix = cells.find((cell) => (cell.name ?? "").trim() && location.startsWith((cell.name ?? "").trim()));
+    if (prefix) return prefix.name;
+    const locationMatch = /(\d+)\s*监室/.exec(location);
+    if (locationMatch) {
+      const target = String(Number(locationMatch[1]));
+      const hit = cells.find((cell) => cellNumberOf(cell) === target);
+      if (hit) return hit.name;
+    }
+  }
+  const nodeMatch = /cell[-_]?(\d+)/i.exec(device.node_id ?? "");
+  if (nodeMatch) {
+    const target = String(Number(nodeMatch[1]));
+    const hit = cells.find((cell) => cellNumberOf(cell) === target);
+    if (hit) return hit.name;
+  }
+  return null;
+}
+
 export function DeviceListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -63,11 +108,24 @@ export function DeviceListPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingDevice, setEditingDevice] = useState<DeviceWithBaseline | null>(null);
   const [probing, setProbing] = useState(false);
+  // 自动检测：默认开（30 秒一轮），关掉后只手动点「检测在线状态」。选择记忆在 localStorage。
+  const [autoDetect, setAutoDetect] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem("wscf.deviceAutoProbe") !== "0";
+  });
+  const [lastProbeAt, setLastProbeAt] = useState<number | null>(null);
+  const probeBusy = useRef(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [baselineMode, setBaselineMode] = useState<BaselineModalMode>("view");
   const [baselineDevice, setBaselineDevice] = useState<DeviceWithBaseline | null>(null);
 
   const areasQuery = useAreas();
+  // 监室名映射：设备行只带 cell_id（v6 床位级设备），列表补充「监室」列展示。
+  const cellsQuery = useQuery({
+    queryKey: ["cells", "device-list"],
+    queryFn: ({ signal }) => fetchCells({}, signal),
+    staleTime: 60_000,
+  });
   const devicesQuery = useQuery({
     queryKey: ["devices", "list", areaId ?? "", keyword],
     queryFn: ({ signal }) => fetchDevices({ q: keyword, area_id: areaId }, signal),
@@ -85,6 +143,12 @@ export function DeviceListPage() {
   const unboundCount = Math.max(0, total - boundCount);
 
   const areaOptions = (areasQuery.data?.items ?? []).map((area) => ({ value: area.area_id, label: area.name }));
+  const cellNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    (cellsQuery.data?.items ?? []).forEach((cell) => map.set(cell.cell_id, cell.name));
+    return map;
+  }, [cellsQuery.data]);
+  const cellItems = cellsQuery.data?.items ?? [];
 
   const syncSearchParams = (nextAreaId: string | undefined, nextKeyword: string) => {
     const params = new URLSearchParams();
@@ -128,6 +192,7 @@ export function DeviceListPage() {
       const result = await probeDevices();
       refreshRelated();
       await devicesQuery.refetch();
+      setLastProbeAt(Date.now());
       message.success("检测完成：在线 " + result.online_count + " / 共 " + result.total);
     } catch (error) {
       message.error(errorMessage(error));
@@ -135,6 +200,39 @@ export function DeviceListPage() {
       setProbing(false);
     }
   };
+
+  /** 静默自动检测：不弹成功提示、不阻塞页面；与手动检测共用探测接口。 */
+  const silentProbe = async () => {
+    if (probeBusy.current) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    probeBusy.current = true;
+    try {
+      await probeDevices();
+      await devicesQuery.refetch();
+      setLastProbeAt(Date.now());
+    } catch {
+      // 自动检测失败保持静默，避免每 30 秒弹一次错误；手动检测仍会提示。
+    } finally {
+      probeBusy.current = false;
+    }
+  };
+
+  // 进入页面先自动检测一次（解决“点开都是离线”），随后按开关每 30 秒轮询。
+  useEffect(() => {
+    if (!canWrite || !autoDetect) return;
+    void silentProbe();
+    const timer = window.setInterval(() => void silentProbe(), 30_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDetect, canWrite]);
+
+  // 只读账号不能探测：至少每 30 秒刷新列表，让 ingest 心跳写入的 status 自动更新。
+  useEffect(() => {
+    if (canWrite) return;
+    const timer = window.setInterval(() => void devicesQuery.refetch(), 30_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canWrite]);
 
   const openCreate = () => {
     setEditingDevice(null);
@@ -194,26 +292,28 @@ export function DeviceListPage() {
     {
       title: "设备号",
       dataIndex: "device_sn",
-      width: 140,
+      width: 136,
       render: (value: string) => <span className="mono">{value}</span>,
     },
     {
       title: "名称",
       dataIndex: "name",
-      width: 190,
+      width: 230,
+      responsive: ["xxl"],
       ellipsis: true,
       render: (value: string | null) => value || <span className="muted">-</span>,
     },
     {
       title: "类型",
       key: "type",
-      width: 118,
+      width: 104,
+      responsive: ["xxl"],
       render: () => <span className="dev-type-tag">拾音终端</span>,
     },
     {
       title: "IP 地址",
       dataIndex: "ip_address",
-      width: 158,
+      width: 130,
       render: (value: string | null) =>
         value ? (
           <Tooltip title="音频节点标识（node_id = IP）">
@@ -226,7 +326,7 @@ export function DeviceListPage() {
     {
       title: "绑定罪犯",
       key: "inmate",
-      width: 168,
+      width: 156,
       render: (_, record) =>
         record.inmate_name ? (
           <span>
@@ -240,26 +340,36 @@ export function DeviceListPage() {
     {
       title: "监区",
       dataIndex: "area_name",
-      width: 112,
+      width: 84,
       render: (value: string | null | undefined) => value || <span className="muted">-</span>,
+    },
+    {
+      title: "监室",
+      key: "cell",
+      width: 84,
+      render: (_, record) => {
+        const name = (record.cell_id ? cellNameById.get(record.cell_id) : null) ?? resolveDeviceCellName(record, cellItems);
+        return name ? name : <span className="muted">-</span>;
+      },
     },
     {
       title: "位置",
       dataIndex: "location",
-      width: 158,
+      width: 190,
+      responsive: ["xxl"],
       ellipsis: true,
       render: (value: string | null) => value || <span className="muted">-</span>,
     },
     {
       title: "状态",
       key: "status",
-      width: 100,
+      width: 84,
       render: (_, record) => <DeviceStatusBadge status={record.status} online={record.online} />,
     },
     {
       title: "基准线",
       key: "baseline",
-      width: 220,
+      width: 210,
       render: (_, record) => {
         const baseline = record.baseline;
         const quality = baselineQualityMeta(baseline?.quality);
@@ -316,7 +426,7 @@ export function DeviceListPage() {
     {
       title: "操作",
       key: "action",
-      width: 150,
+      width: 140,
       fixed: "right",
       render: (_, record) =>
         canWrite ? (
@@ -346,7 +456,7 @@ export function DeviceListPage() {
   const filterActive = Boolean(areaId || keyword || bindFilter !== "all");
 
   return (
-    <div className="page-stack">
+    <div className="page-stack dev-page">
       <PageHeader
         title="设备管理"
         subtitle={
@@ -420,6 +530,8 @@ export function DeviceListPage() {
         </div>
       </div>
 
+      <RecordingControl canWrite={canWrite} />
+
       <div className="panel">
         <div className="panel-head">
           <span className="panel-title">
@@ -463,9 +575,31 @@ export function DeviceListPage() {
             查询
           </Button>
           {canWrite ? (
-            <Button icon={<WifiOutlined />} loading={probing} onClick={() => void handleProbe()}>
-              检测在线状态
-            </Button>
+            <>
+              <Button icon={<WifiOutlined />} loading={probing} onClick={() => void handleProbe()}>
+                检测在线状态
+              </Button>
+              <Tooltip title="开启后进入页面自动检测一次，并每 30 秒自动刷新在线状态">
+                <span className="auto-probe">
+                  <Switch
+                    size="small"
+                    checked={autoDetect}
+                    onChange={(checked) => {
+                      setAutoDetect(checked);
+                      if (typeof window !== "undefined") {
+                        window.localStorage.setItem("wscf.deviceAutoProbe", checked ? "1" : "0");
+                      }
+                    }}
+                  />
+                  <span className="auto-probe-label">自动检测 30s</span>
+                  {lastProbeAt ? (
+                    <span className="auto-probe-time">
+                      上次 {new Date(lastProbeAt).toLocaleTimeString("zh-CN", { hour12: false })}
+                    </span>
+                  ) : null}
+                </span>
+              </Tooltip>
+            </>
           ) : (
             <Tooltip title="仅系统管理员（root）或带班领导（leader）可检测设备在线状态">
               <Button icon={<WifiOutlined />} disabled>
@@ -484,13 +618,14 @@ export function DeviceListPage() {
         ) : null}
         <Table<DeviceWithBaseline>
           rowKey="device_id"
-          size="middle"
+          size="small"
+          className="dev-table"
+          tableLayout="fixed"
           columns={columns}
           dataSource={items}
           loading={devicesQuery.isLoading}
           pagination={false}
           locale={emptyLocale(filterActive ? "没有匹配的设备" : "暂无设备数据")}
-          scroll={{ x: 1540 }}
         />
       </div>
 

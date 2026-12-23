@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Alert, App as AntdApp, Col, DatePicker, Form, Input, Modal, Row, Select } from "antd";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
-import { useMutation } from "@tanstack/react-query";
-import type { InmateWithDevices } from "@wscf/shared";
-import { createInmate, errorMessage, isForbidden, updateInmate } from "../lib/portal";
-import type { InmatePayload } from "../lib/portal";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { createInmate, fetchCells, updateInmate } from "../lib/manageApi";
+import type { InmateRecord, InmateSavePayload } from "../lib/manageApi";
+import { errorMessage, isForbidden } from "../lib/portal";
 
 export interface InmateAreaOption {
   value: string;
@@ -15,11 +15,11 @@ export interface InmateAreaOption {
 export interface InmateFormModalProps {
   open: boolean;
   mode: "create" | "edit";
-  inmate: InmateWithDevices | null;
+  inmate: InmateRecord | null;
   areaOptions: InmateAreaOption[];
   areaLoading?: boolean;
   onClose: () => void;
-  onSaved: (inmate: InmateWithDevices) => void;
+  onSaved: (inmate: InmateRecord) => void;
 }
 
 interface InmateFormValues {
@@ -30,6 +30,7 @@ interface InmateFormValues {
   sentence_start?: Dayjs | null;
   sentence_end?: Dayjs | null;
   area_id?: string;
+  cell_id?: string;
   room?: string;
   bed?: string;
   risk_level?: string;
@@ -81,8 +82,22 @@ export function InmateFormModal({
   const [form] = Form.useForm<InmateFormValues>();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const selectedAreaId = Form.useWatch("area_id", form);
+
+  /** 监室按监区联动加载：仅打开弹窗且已选监区时请求 GET /api/cells?area_id=。 */
+  const cellsQuery = useQuery({
+    queryKey: ["cells", "form", selectedAreaId ?? ""],
+    queryFn: ({ signal }) => fetchCells({ area_id: selectedAreaId ?? null }, signal),
+    enabled: open && Boolean(selectedAreaId),
+  });
+
+  const cellOptions = (cellsQuery.data?.items ?? []).map((cell) => ({
+    value: cell.cell_id,
+    label: cell.name + (cell.inmate_count > 0 ? "（" + cell.inmate_count + " 人）" : ""),
+  }));
+
   const mutation = useMutation({
-    mutationFn: (payload: InmatePayload) =>
+    mutationFn: (payload: InmateSavePayload) =>
       mode === "edit" && inmate ? updateInmate(inmate.inmate_id, payload) : createInmate(payload),
     onSuccess: (result) => {
       message.success(mode === "edit" ? "罪犯信息已保存" : "罪犯已新增");
@@ -110,6 +125,7 @@ export function InmateFormModal({
         sentence_start: parseDate(inmate.sentence_start),
         sentence_end: parseDate(inmate.sentence_end),
         area_id: inmate.area_id ?? undefined,
+        cell_id: inmate.cell_id ?? undefined,
         room: inmate.room ?? undefined,
         bed: inmate.bed ?? undefined,
         risk_level: inmate.risk_level ?? undefined,
@@ -120,7 +136,7 @@ export function InmateFormModal({
 
   const handleFinish = (values: InmateFormValues) => {
     setSubmitError(null);
-    const payload: InmatePayload = {
+    const payload: InmateSavePayload = {
       inmate_no: values.inmate_no.trim(),
       name: values.name.trim(),
       gender: values.gender ?? null,
@@ -128,6 +144,7 @@ export function InmateFormModal({
       sentence_start: formatDate(values.sentence_start),
       sentence_end: formatDate(values.sentence_end),
       area_id: values.area_id || null,
+      cell_id: values.cell_id || null,
       room: trimOrNull(values.room),
       bed: trimOrNull(values.bed),
       risk_level: values.risk_level || null,
@@ -209,7 +226,27 @@ export function InmateFormModal({
                 placeholder="请选择监区"
                 options={areaOptions}
                 loading={areaLoading}
+                onChange={() => form.setFieldValue("cell_id", undefined)}
               />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item name="cell_id" label="监室">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={selectedAreaId ? "请选择监室" : "请先选择监区"}
+                options={cellOptions}
+                loading={cellsQuery.isLoading}
+                disabled={!selectedAreaId || (mode === "edit" && cellsQuery.isLoading)}
+                notFoundContent={cellsQuery.isError ? "监室加载失败" : undefined}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item name="bed" label="床位">
+              <Input placeholder="如 01床" allowClear maxLength={20} />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
@@ -218,13 +255,8 @@ export function InmateFormModal({
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
-            <Form.Item name="room" label="监室">
-              <Input placeholder="如 07监室" allowClear maxLength={20} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} md={12}>
-            <Form.Item name="bed" label="床位">
-              <Input placeholder="如 01床" allowClear maxLength={20} />
+            <Form.Item name="room" label="监室（旧文本）">
+              <Input placeholder="兼容历史数据，如 07监室" allowClear maxLength={20} />
             </Form.Item>
           </Col>
           <Col xs={24}>
@@ -256,7 +288,9 @@ export function InmateFormModal({
             </Form.Item>
           </Col>
         </Row>
-        <div className="crud-form-hint">编号全局唯一；刑期以 YYYY-MM-DD 提交；仍绑定设备的罪犯不能删除。</div>
+        <div className="crud-form-hint">
+          选择「监室」后监区由后端按监室推导；「监室（旧文本）」仅兼容历史数据；编号全局唯一；刑期以 YYYY-MM-DD 提交；仍绑定设备的罪犯不能删除。
+        </div>
       </Form>
     </Modal>
   );

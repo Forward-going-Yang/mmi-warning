@@ -1,23 +1,22 @@
 /* ============================================================
    监所管理后台 · 暗色主题
    与中心机大屏共用一套暗色语言：#0a0e16 底 / #131b28 面板
-   红 #e5544b · 黄 #e8a33d · 绿 #2fbf8f
+   红 var(--c-danger) · 黄 var(--c-warning) · 绿 #2fbf8f
    ============================================================ */
 
 :root {
-  --bg: #0a0e16;
-  --panel: #131b28;
-  --panel-2: #182333;
-  --line: #243247;
-  --text: #e9eff8;
-  --muted: #8ea0b8;
-  --blue: #3f8cff;
-  --red: #e5544b;
-  --amber: #e8a33d;
-  --green: #2fbf8f;
-  --purple: #c9a6ff;
-  --font-sans: "HarmonyOS Sans SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "PingFang SC", "Microsoft YaHei", sans-serif;
+  --bg: var(--bg-base);
+  --panel: var(--bg-panel-solid);
+  --panel-2: var(--bg-elevated);
+  --line: var(--line);
+  --text: var(--text-main);
+  --muted: var(--text-sub);
+  --blue: var(--c-primary);
+  --red: var(--c-danger);
+  --amber: var(--c-warning);
+  --green: var(--c-success);
+  --purple: var(--c-aux);
+  --font-sans: var(--font-cn);
   --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 }
 
@@ -33,11 +32,27 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background:
+    radial-gradient(1200px 800px at 18% -10%, rgba(63, 140, 255, 0.14), transparent 60%),
+    radial-gradient(1000px 700px at 90% 110%, color-mix(in srgb, var(--c-cyan) 8%, transparent), transparent 55%),
+    var(--bg-base);
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* 64px 网格纹理 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(86, 140, 220, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(86, 140, 220, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 ::-webkit-scrollbar {
@@ -97,7 +112,7 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 64px;
+  height: 62px;
   padding: 0 18px;
   border-bottom: 1px solid rgba(36, 50, 71, 0.65);
   flex-shrink: 0;
@@ -191,6 +206,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  height: 62px !important;
   padding: 0 22px !important;
   background: rgba(11, 17, 28, 0.72) !important;
   backdrop-filter: blur(14px);
@@ -1436,6 +1452,7 @@ body {
 }
 .ant-table-tbody > tr > td {
   border-bottom-color: rgba(36, 50, 71, 0.6) !important;
+  white-space: nowrap;
 }
 .ant-table-tbody > tr:last-child > td {
   border-bottom: 0 !important;

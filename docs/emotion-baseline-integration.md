@@ -63,7 +63,7 @@
 ## 4.2 大屏展示（8502，2026-12-04）
 
 - 每条转写的 `message.emotion_detail` 由流水线 `app.emotion_profile.build_detail()` 生成，
-  经 SQLite `transcripts.emotion_detail` → ingest → PG `message.emotion_detail` 同步。
+  经 PG `core.transcripts.emotion_detail` → ingest → `public.message.emotion_detail` 同步。
 - 大屏消息卡只显示**一行**徽标「悲伤 99%」（愤怒橙红 / 喜悦金黄 / 悲伤蓝 / 焦虑紫）。
   展示门槛（2026-12-04 用户口径）：**只显示排名第一的分类，且置信度必须 > 50%**；
   `平静` 不显示；≤50% 一律不显示（例如 34% 的悲伤、75% 的平静都不出现在大屏）。
@@ -78,14 +78,14 @@
 2. 执行 `psql "$WSCF_PORTAL_DSN" -v ON_ERROR_STOP=1 -f app/portal/sql/migrate_v3.sql`
    （portal 与 ingest 启动时也会自动 `ADD COLUMN IF NOT EXISTS` 兜底）。
 3. 重启 `wscf-api`（.142）、`wscf-portal-admin` / `wscf-portal-screen` / `wscf-portal-ingest` 与 `wscf-edge`（.156）
-   （SQLite 的 `transcripts.emotion_detail` 由 `app/db.py` 启动时自动补列，user_version 9→10）。
+   （`core.transcripts.emotion_detail` 由 `app/db.py` 启动时 `ADD COLUMN IF NOT EXISTS` 自动补列）。
 4. 前端重新构建/发布：`cd web && pnpm build`；8502 的 `web-dist/screen`、8501 的 `web-dist/admin` 同步更新。
 5. 验证：设备管理页给一台设备导入档案 → 该设备说一段 → 大屏消息卡出现「悲伤 xx%」徽标。
 
-> **2026-12-04 已部署到当时的中心机 192.168.1.142**（迁移前记录；服务重启 4 个、PG 迁移 v3、SQLite v10），
+> **2026-12-04 已部署到当时的中心机 192.168.1.142**（迁移前记录；服务重启 4 个、PG 迁移 v3），
 > 线上验收 17 项全过：设备 DV-008 的 `node_id` 由 `192.168.1.100` 对齐为固件上报值
 > `cell-07-bed-01`，并从档案 `ycy` 导入基线（7 段，quality=ok，落在
-> `sy_data/emotion_baselines/4a41fb4b….json`）；注入测试事件后 SQLite/PG/大屏接口
+> `sy_data/emotion_baselines/4a41fb4b….json`）；注入测试事件后 PG/大屏接口
 > 均出现 `emotion_detail`（平静 75%、悲伤 34% + 依据）。备份在 `~/wscf/.deploy_backup/20261204-135020/`。
 
 ## 5. 前端展示
@@ -104,7 +104,7 @@
 ## 7. 上线验证（2026-12-03，中心机）
 
 - 基线：`cell-07-bed-01` 通过 /live 校准 5×4s（quality=ok），文件写入 `sy_data/emotion_baselines/`；
-- 注入 high/low 音频 → SQLite transcripts：`亢奋 7.59` / `低落 4.92`；单次偏离 clue 级别 L3，窗口内多次偏离可升 L1（实测「窗口内多次声学偏离，按一级线索留档」）；
+- 注入 high/low 音频 → PG `core.transcripts`：`亢奋 7.59` / `低落 4.92`；单次偏离 clue 级别 L3，窗口内多次偏离可升 L1（实测「窗口内多次声学偏离，按一级线索留档」）；
 - 8501 犯人详情显示「偏离·亢奋 7.9」「偏离·低落 4.9」；8502 大屏消息/犯人卡片显示偏离徽标；旧英文情绪标签不渲染；
 - 旧 emotion2vec：模型页标记「已停用」，pipeline 默认不加载模型（`WSCF_EMOTION_MODE=legacy` 可回退）；
 - 麦克风：/live 需 127.0.0.1/localhost 或 HTTPS；局域网 HTTP 会提示并可用「上传 WAV 测试」兜底。

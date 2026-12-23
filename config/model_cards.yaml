@@ -1,0 +1,18 @@
+# 模型卡片（模型上线页的子行；不是独立服务，不单独启停）
+# 语义服务 = 7B 主判 + 4B 复核；4B 随语义常开，无独立开关。
+version: 1
+models:
+  - id: llm-7b
+    service: llm
+    name: Qwen2.5-7B-Instruct-AWQ
+    role: 主判
+    host: 192.168.1.142
+    port: 8000
+    model: qwen2.5-7b-instruct-awq
+  - id: llm-4b
+    service: llm
+    name: Qwen3-4B-AWQ
+    role: 复核
+    host: 192.168.1.156
+    port: 8000
+    model: qwen3-4b-awq

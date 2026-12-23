@@ -19,19 +19,29 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__
 
 from .api import (
+    app_build,
     areas,
-    auth as auth_api,
     clues,
-    demo,
+    capture,
+    clues_related,
     devices,
+    emotion_compare,
     emotion_live,
     health,
+    history,
     inmates,
+    model_control,
     models,
+    recording,
+    reviews,
+    screen_recording,
     rules,
     screen,
+    services,
     staff,
+    tree,
 )
+from .api import auth as auth_api
 from .auth import PortalAuth
 from .config import PortalConfig, get_config
 from .db import PortalDB, mask_dsn
@@ -156,17 +166,27 @@ def create_app(config: Optional[PortalConfig] = None) -> FastAPI:
     api_router = APIRouter(prefix="/api")
     for module in (
         health,
+        app_build,
         auth_api,
         models,
+        model_control,
         staff,
         areas,
         inmates,
         devices,
         clues,
-        demo,
+        clues_related,
+        history,
         rules,
         screen,
+        capture,
+        services,
+        tree,
+        emotion_compare,
         emotion_live,
+        recording,
+        reviews,
+        screen_recording,
     ):
         api_router.include_router(module.router)
     app.include_router(api_router)

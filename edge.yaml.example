@@ -67,11 +67,25 @@ aed:
   # 低于该置信度不写入 aed[]；必须与中心 acoustic_hit 阈值（>=0.5）一致，
   # 否则 0.35~0.49 会出现"边缘命中、中心不算证据"的死区。叮当类内部用 0.30（只记日志）
   min_conf: 0.5
+  # 按类别独立阈值（可选）。用 scripts/aed_margin_test.py 扫描标定后填写，
+  # 有值的类别优先于此类的 min_conf；未配置的类别回退 min_conf（叮当类内部仍用 0.30）
+  # min_conf_by_category:
+  #   impact: 0.50
+  #   scream: 0.55
   provider: cpu
   num_threads: 4
   # 只分析快通道前 4 s，避免 60 s 长片段阻塞采集线程（阻塞 >2.4 s 会丢音频）
   # ingest 上传路径会在调用期间临时放宽到 30 s，不影响这里
   max_audio_s: 4.0
+
+acoustic_channel:
+  # P1-13 声学通道特征（纯 numpy，无模型、无新增依赖）：窄带 300–3400 Hz /
+  # 手机音质（3.4 kHz 以上陡滚降）/ 对讲回声（160–640 ms 延迟副本）。
+  # 命中时随事件 meta.acoustic_channel 上报 tag=phone_call，仅供判级侧作场景提示，
+  # 不单独定罪；关闭/旧边缘不报该字段时，判级侧自动降级为纯内容判断，不报错。
+  enabled: true
+  # 综合置信度门槛 0~1：调高更保守（漏标多），调低更激进（误标多）
+  min_confidence: 0.55
 
 cache:
   # 加密缓存目录（片段 + 断线事件），建议绝对路径；默认相对仓库根目录
@@ -151,6 +165,27 @@ ingest:
   continuation_ttl_s: 65.0
   continuation_max_pending: 32
 
+# 断句（合同 §1.3；split 模式 ingest 把整句分发给 KWS/AED/grading 之前按此切段：
+# 整句只发 KWS/AED 一次，每段独立 POST grading /v1/audio，meta.segment_id 标识段，
+# 一条音频可出多条线索。legacy 模式不读取本段；enabled=false 回退整句单段旧行为）
+segmentation:
+  # 总开关；false = 整句单段（旧行为，现场回退用）
+  enabled: true
+  # 最小语音：孤立人声碎片短于该时长丢弃（不足 min_silence_s 的停顿本就并入相邻段）
+  min_speech_s: 0.3
+  # 最小静音：连续安静达到该时长才切段（更短停顿合并，不跨长静音合并）
+  min_silence_s: 0.8
+  # 单段最长秒数：超过强制切分（切点优先取窗口内最安静的帧，避免卡在字词中间）
+  max_segment_s: 12
+  # 单段最长字数：超过按标点切（mode=punctuation）或按字数边界切（mode=fixed）
+  max_chars: 80
+  # punctuation：优先在 。！？；，、 等标点处切；fixed：严格按字数切
+  mode: punctuation
+  # 能量帧长（毫秒）：与节点分片/触发帧同量级即可
+  frame_ms: 30
+  # 帧能量静音阈值（dBFS）：低于它算静音；默认与 ingest.silence_abs_db 对齐
+  silence_db: -40
+
 asr:
   # 边缘端实时转写（SenseVoice-Small / FunASR，CPU）。开启后事件带 text 字段，
   # 中心优先使用、不再重复跑 ASR；关闭则维持"中心转写"旧行为。
@@ -184,4 +219,3 @@ inference:
 
 log:
   level: INFO
-

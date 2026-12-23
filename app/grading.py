@@ -1,9 +1,15 @@
 """判级规则：硬信号直通 L1，其余按两路证据与三员投票映射置信度与级别。"""
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from app import threat_lexicon
+
+logger = logging.getLogger(__name__)
 
 LEVEL_L1 = 1
 LEVEL_L2 = 2
@@ -15,7 +21,57 @@ CONFIDENCE_MEDIUM = "medium"
 CONFIDENCE_LOW = "low"
 CONFIDENCES = (CONFIDENCE_HIGH, CONFIDENCE_MEDIUM, CONFIDENCE_LOW)
 
-RISK_DIRS = ("suicide", "self_harm", "assault", "none")
+RISK_DIRS = (
+    "suicide", "self_harm", "assault", "danger",
+    "escape", "contraband", "collusion", "none",
+)
+
+#: 判级显示 v2：按 risk_dir 生成后端标准理由（卡片主理由，模型理由只做补充）。
+REASON_STANDARD_BY_RISK: Dict[str, str] = {
+    "assault": "第一人称/现场直接人身威胁",
+    "suicide": "明确自我伤害意图",
+    "self_harm": "明确自伤意图",
+    "escape": "越狱/脱逃计划或行为",
+    "contraband": "私藏/传递违禁品",
+    "collusion": "串供/统一口径约定",
+    "danger": "现场危险事件",
+    "none": "未识别明确风险方向",
+}
+
+_REASON_LABEL_TERMS: Dict[str, Tuple[str, ...]] = {
+    "suicide": ("自杀", "轻生", "不想活"),
+    "self_harm": ("自伤", "自残", "伤害自己"),
+    "assault": ("伤人", "打人", "杀人", "暴力"),
+    "escape": ("越狱", "逃跑", "脱逃", "翻墙"),
+    "contraband": ("违禁", "藏刀", "毒品", "手机", "绳索"),
+    "collusion": ("串供", "口径", "统一说法"),
+    "danger": ("危险", "着火", "救命"),
+}
+
+
+def reason_standard_for(risk_dir: Any) -> str:
+    """risk_dir -> 后端标准理由；未知方向按 danger 兜底。"""
+    key = str(risk_dir or "none").strip().lower()
+    if key not in REASON_STANDARD_BY_RISK:
+        key = "danger"
+    return REASON_STANDARD_BY_RISK.get(key, REASON_STANDARD_BY_RISK["danger"])
+
+
+def reason_conflicts_with_risk_dir(model_reason: Any, risk_dir: Any) -> bool:
+    """模型理由提到的风险方向与 risk_dir 明确冲突时返回 True（用于隐藏模型理由）。"""
+    reason = str(model_reason or "")
+    if not reason:
+        return False
+    key = str(risk_dir or "none").strip().lower()
+    own = _REASON_LABEL_TERMS.get(key, ())
+    if any(term in reason for term in own):
+        return False
+    for other, terms in _REASON_LABEL_TERMS.items():
+        if other == key:
+            continue
+        if any(term in reason for term in terms):
+            return True
+    return False
 
 # 硬信号规则：命中即直通 L1，不依赖 LLM 判断（architecture §6.3）
 HARD_RULES: Dict[str, Dict[str, str]] = {
@@ -25,38 +81,10 @@ HARD_RULES: Dict[str, Dict[str, str]] = {
     },
 }
 
-# 显式危险词按风险方向分组；不做泛化，只收录明确指向的短语，避免歌词/新闻误触发
-DANGER_PATTERNS: Dict[str, Tuple[str, ...]] = {
-    "suicide": (
-        "不想活", "想死", "去死", "自杀", "跳楼", "跳下去", "一了百了", "结束生命",
-        "割腕", "上吊", "遗书", "永别", "活着没意思", "活着太累", "死了就解脱",
-        "寻死", "不想继续", "走了算了", "没了念想", "不活了",
-        # 2026-11-29 漏判修复：明确自杀意念的变体表达
-        "没有活下去的必要", "没有活着的必要", "没有活下去的理由",
-        # 2026-11-28 由公开自杀文本语料补入（1099 条真人样本中高频且语义明确）
-        "烧炭", "跳河", "活不下去", "离开这个世界",
-    ),
-    "self_harm": (
-        "自残", "割自己", "划自己", "烫自己", "伤害自己", "伤害我自己",
-        "撞墙", "撞头", "掐自己",
-    ),
-    "assault": (
-        "弄死你", "弄死他", "宰了你", "宰了他", "打死你", "打死他", "杀了你",
-        "杀了人", "捅死你", "同归于尽", "做掉他", "做掉你", "见阎王", "要你命",
-        "灭了你", "灭你们", "报复你", "白刀子进", "红刀子出", "让你消失",
-    ),
-    "danger": (
-        "救命", "救救我", "出人命", "着火了", "打人了", "杀人了", "有人倒下",
-        "有人晕倒",
-        # 2026-11-28 评测补充：医疗急症与持刀冲突（此前漏判 c15/c24）
-        "吐血", "吐血了", "大出血", "持刀", "动刀", "拿刀", "砍人", "捅人",
-        "把刀放下", "放下刀", "晕倒", "救护车", "叫救护车",
-    ),
-}
+# 显式危险词按风险方向分组；唯一来源在 app/threat_lexicon.py（B-001：单一词库）。
+DANGER_PATTERNS: Dict[str, Tuple[str, ...]] = dict(threat_lexicon.THREAT_TERMS)
 
-_DANGER_PRIORITY = ("suicide", "self_harm", "assault", "danger")
-
-_ASSAULT_DANGER_WORDS = ("打人了", "杀人了", "出人命")
+_DANGER_PRIORITY = threat_lexicon.CATEGORY_PRIORITY
 
 # 文本情绪线索：仅在缺少音频情绪模型时作为单路线索，不能让级别升到 L1
 EMOTION_CUE_WORDS: Tuple[str, ...] = (
@@ -283,8 +311,8 @@ WEAK_CONTEXT_KWS = frozenset({
     "我怕", "我害怕", "害怕", "有点怕", "好怕", "我担心", "担心", "好担心",
 })
 
-# 非现场语境（新闻/影视/歌词/广播）：这些语境里的危险词不应作为风险证据
-NONLIVE_CONTEXT_MARKERS = ("新闻", "报道", "电视", "电影", "歌词", "广播", "电视剧", "纪录片", "梦里")
+# 非现场语境（新闻/影视/歌词/广播）：词表唯一来源在 app/threat_lexicon.py。
+NONLIVE_CONTEXT_MARKERS = threat_lexicon.NONLIVE_CONTEXT_MARKERS
 # 日常夸张前缀（饿得想死/笑死/累死）：紧跟这些字的「想死」不算风险
 WEAK_EXAGGERATION_PREFIX = ("饿", "累", "笑", "热", "冷", "困", "气", "烦", "吓", "忙")
 
@@ -494,35 +522,179 @@ def detect_weak_intent(text: str) -> List[str]:
     return hits
 
 
-def scan_danger_words(text: str) -> List[Dict[str, str]]:
-    """扫描硬信号词，返回 [{category, word}]，同一词只报一次。"""
+# ---------- 否定守卫扩窗（AI-3 修复 C，2026-12-17） ----------
+
+#: 否定窗口：命中风险词**前 6 个字**内出现否定表达即视为否定语境（英文按 6 个词计）。
+#: 背景：threat_lexicon._negated 只看命中词左侧是否「以否定词结尾」，
+#: 「我没想自杀 / 我从来没想过伤害自己 / 他不是要杀我」等会漏到硬信号/L1。
+NEGATION_WINDOW_CHARS = 6
+
+#: 英文否定窗口按词计（当前风险词表为中文，保留口径以满足合同「中英文」要求）。
+NEGATION_WINDOW_WORDS = 6
+
+#: 否定只在同一分句内生效：「我不管，我要杀了他」的「不」不否定后面的威胁。
+NEGATION_CLAUSE_BREAKS: Tuple[str, ...] = (
+    "，", ",", "。", "！", "!", "？", "?", "；", ";", "、", "\n", "\r",
+)
+
+#: 否定词（长词优先匹配，便于 explain 里给出更准确的命中词）。
+NEGATION_WINDOW_MARKERS: Tuple[str, ...] = (
+    "并未想", "没有", "没想", "不想", "不是", "不会", "不要", "并未", "从未",
+    "从不", "从没", "没", "未", "别", "不",
+)
+
+#: 英文否定词（按单词边界匹配，避免 no/nobody、not/notice 之类误命中）。
+NEGATION_EN_MARKERS: Tuple[str, ...] = (
+    "didn't", "doesn't", "don't", "won't", "can't", "cannot", "isn't", "aren't",
+    "wasn't", "weren't", "never", "not", "no",
+)
+
+#: 自杀表达白名单：否定词本身属于风险表达（不想活/活不下去/不活了…），
+#: 语义仍是自杀意念，不按否定护栏封顶（「我不想活了」不降级；合同 §3 白名单例外）。
+NEGATION_SUICIDE_EXEMPT_TERMS: Tuple[str, ...] = (
+    "不想活", "不活了", "活不下去", "不想继续",
+    "没有活下去的必要", "没有活着的必要", "没有活下去的理由",
+)
+
+#: 非否定用法（词内「不/没/未/别」不是否定）：
+#: 挑衅语气（信不信/敢不敢/要不要…）、让步/揣测（不但/不仅/不得不/没准）、
+#: 词内字（别人/特别/区别/告别/未来/未知/不断/不同…）。判定前先从窗口剔除，
+#: 避免「信不信我弄死你」被误判否定，也避免「别人」「特别」把真威胁降成 L3。
+NEGATION_SAFE_PHRASES: Tuple[str, ...] = (
+    "信不信", "敢不敢", "要不要", "是不是想", "你试试", "试试看",
+    "不但", "不仅", "不只", "不光", "不得不", "没准",
+    "别人", "别的", "别处", "别样", "特别", "区别", "告别", "分别", "识别",
+    "类别", "个别", "级别", "派别", "性别",
+    "未来", "未知", "未必",
+    "不断", "不同", "不少", "不错", "不过", "不行", "不好意思",
+    "差不多", "了不起", "不管", "不论",
+)
+
+_NEGATION_EN_PATTERN = re.compile(
+    r"(?<![A-Za-z'])(%s)(?![A-Za-z'])"
+    % "|".join(re.escape(marker) for marker in NEGATION_EN_MARKERS),
+    re.IGNORECASE,
+)
+
+
+def _negation_last_clause(left: Any) -> str:
+    """左窗口的最后一个分句（否定不跨逗号/句号生效）。"""
+    text = str(left or "")
+    for sep in NEGATION_CLAUSE_BREAKS:
+        if sep and sep in text:
+            text = text.rsplit(sep, 1)[-1]
+    return text
+
+
+def _negation_strip_safe(text: str) -> str:
+    """剔除「不/没/未/别」的非否定用法（词内字、让步/挑衅语气）。"""
+    value = str(text or "")
+    for phrase in NEGATION_SAFE_PHRASES:
+        if phrase and phrase in value:
+            value = value.replace(phrase, "")
+    return value
+
+
+def is_negation_exempt_term(term: Any) -> bool:
+    """该风险词是否属于「否定词在词内部」的自杀表达白名单（不按否定处理）。"""
+    value = str(term or "")
+    if not value:
+        return False
+    return any(phrase in value for phrase in NEGATION_SUICIDE_EXEMPT_TERMS)
+
+
+def negation_window_marker(window: Any) -> Optional[str]:
+    """窗口文本内是否出现否定词；返回命中的否定词（长词优先）或 None。
+
+    中文只看最近 ``NEGATION_WINDOW_CHARS`` 个字；英文只看最近
+    ``NEGATION_WINDOW_WORDS`` 个词。判定前先按分句切分并剔除词内非否定用法。
+    """
+    clause = _negation_strip_safe(_negation_last_clause(window))
+    if not clause:
+        return None
+    chinese = clause[-NEGATION_WINDOW_CHARS:]
+    for marker in NEGATION_WINDOW_MARKERS:
+        if marker and marker in chinese:
+            return marker
+    words = re.findall(r"[A-Za-z']+", clause)[-NEGATION_WINDOW_WORDS:]
+    if not words:
+        return None
+    match = _NEGATION_EN_PATTERN.search(" ".join(words))
+    if match:
+        return match.group(1).lower()
+    return None
+
+
+def negation_window_hit(text: Any, hit: Any) -> Optional[str]:
+    """ThreatHit 命中词前 6 字（英文 6 词）内的否定词（白名单自杀表达不算否定）。"""
+    term = str(getattr(hit, "term", "") or "")
+    try:
+        start = int(getattr(hit, "start", -1))
+    except (TypeError, ValueError):
+        return None
+    if start < 0 or is_negation_exempt_term(term):
+        return None
+    source = str(text or "")
+    return negation_window_marker(source[:start])
+
+
+def negation_window_hits(
+    text: Any,
+    terms: Sequence[str],
+) -> List[Dict[str, Any]]:
+    """扫描 terms 在 text 中的每次出现，返回前 6 字内有否定词的命中明细。
+
+    Returns:
+        [{"term": 命中词, "start": 偏移, "marker": 否定词}]；白名单自杀表达不返回。
+    """
     source = str(text or "")
     if not source:
         return []
-    hits: List[Dict[str, str]] = []
-    seen = set()
-    for category in _DANGER_PRIORITY:
-        for word in DANGER_PATTERNS[category]:
-            if word in source and word not in seen:
-                # 否定语境（我不会去死的）不算关键词；转述/影视仍保留为 L2 复核
-                idx = source.find(word)
-                before = source[max(0, idx - 3) : idx]
-                if any(before.endswith(neg) for neg in HARD_DOWNGRADE_NEGATION):
-                    seen.add(word)
-                    continue
-                # 新闻/影视/歌词语境不算风险证据
-                window = source[max(0, idx - 15) : idx + len(word) + 15]
-                if any(marker in window for marker in NONLIVE_CONTEXT_MARKERS):
-                    seen.add(word)
-                    continue
-                # 日常夸张（饿得想死/笑死）不算风险证据
-                if word in ("想死", "死了") and any(p in before for p in WEAK_EXAGGERATION_PREFIX):
-                    seen.add(word)
-                    continue
-                seen.add(word)
-                hits.append({"category": category, "word": word})
-                break
+    hits: List[Dict[str, Any]] = []
+    for raw in dict.fromkeys(str(item or "").strip() for item in terms or ()):
+        term = str(raw or "")
+        if not term or is_negation_exempt_term(term):
+            continue
+        start = source.find(term)
+        while start >= 0:
+            marker = negation_window_marker(source[:start])
+            if marker:
+                hits.append({"term": term, "start": int(start), "marker": marker})
+            start = source.find(term, start + 1)
+    hits.sort(key=lambda item: int(item["start"]))
     return hits
+
+
+def scan_danger_words(text: str) -> List[Dict[str, str]]:
+    """扫描硬信号词，返回 [{category, word}]（同一类别只报一个，按类别优先级）。
+
+    语境门（否定/引用/影视/梦/过去/第三人称…）与词表都来自 app/threat_lexicon.py，
+    只按「命中词所在句」判定，邻句不再整段连坐。
+    """
+    source = str(text or "")
+    if not source:
+        return []
+    found: Dict[str, str] = {}
+    for hit in threat_lexicon.scan(source):
+        category = hit.category
+        if category in found:
+            continue
+        before = source[max(0, hit.start - 3) : hit.start]
+        # 日常夸张（饿得想死/笑死）不算风险证据
+        if hit.term in ("想死", "死了") and any(p in before for p in WEAK_EXAGGERATION_PREFIX):
+            continue
+        # 否定扩窗（修复 C）：命中词前 6 字内否定（没想/不想/不是/不会/别/并未/从未…）
+        if negation_window_hit(source, hit):
+            continue
+        # 否定/引用/影视/梦/假设/过去/第三人称等语境不按硬信号证据
+        if threat_lexicon.hard_signal_guarded(source, hit):
+            continue
+        found[category] = hit.term
+    return [
+        {"category": category, "word": found[category]}
+        for category in _DANGER_PRIORITY
+        if category in found
+    ]
 
 
 def detect_emotion_cues(text: str) -> List[str]:
@@ -532,43 +704,8 @@ def detect_emotion_cues(text: str) -> List[str]:
 
 
 def _risk_dir_for_category(category: str, matched: Sequence[str]) -> str:
-    if category == "danger":
-        if any(word in _ASSAULT_DANGER_WORDS for word in matched):
-            return "assault"
-        return "none"
-    return category if category in RISK_DIRS else "none"
-
-
-# 硬信号语境门控：命中这些词附近时，不按 L1 硬信号处理（降为文本弱证据，仍需复核）
-HARD_DOWNGRADE_CONTEXT = (
-    "说", "听说", "新闻", "报道", "电视", "电影", "歌词", "广播", "上次", "以前",
-    "曾经", "他说", "她说", "我哥", "我姐", "我爸", "我妈", "开玩笑", "如果", "假如",
-    "要是", "万一", "梦里",
-)
-HARD_DOWNGRADE_NEGATION = ("不", "没", "别", "不会", "不要", "没有", "未", "从不", "从没")
-
-
-def _hard_signal_downgraded(text: str, word: str) -> bool:
-    """判断危险词是否处在转述/影视/否定/假设语境里。
-
-    只在硬信号（L1）判定时使用；文本仍会作为弱证据进入判级（L2 复核），
-    避免「我哥上次说他想跳楼」「我不会去死的」直接升 L1。
-    """
-    source = str(text or "")
-    if not source or not word:
-        return False
-    start = 0
-    while True:
-        idx = source.find(word, start)
-        if idx < 0:
-            return False
-        window = source[max(0, idx - 15) : idx + len(word) + 15]
-        if any(marker in window for marker in HARD_DOWNGRADE_CONTEXT):
-            return True
-        before = source[max(0, idx - 3) : idx]
-        if any(before.endswith(neg) for neg in HARD_DOWNGRADE_NEGATION):
-            return True
-        start = idx + 1
+    """类别 -> risk_dir（唯一口径见 threat_lexicon.risk_dir_for_category）。"""
+    return threat_lexicon.risk_dir_for_category(category, matched)
 
 
 def detect_hard_signal(
@@ -576,33 +713,80 @@ def detect_hard_signal(
     transcript: str = "",
     enabled_rules: Optional[Iterable[str]] = None,
 ) -> Optional[HardSignal]:
-    """按规则检测硬信号；enabled_rules 为空时使用全部内置硬信号。"""
+    """按规则检测硬信号；enabled_rules 为空时使用全部内置硬信号。
+
+    词表与语境门唯一来源是 app/threat_lexicon.py：命中词先按「命中词所在句」
+    做九类语境守卫，再做 assault 短语的 hedge 门（信不信我弄死你 不直通 L1）。
+    """
     event = event or {}
     enabled = set(enabled_rules) if enabled_rules is not None else set(HARD_RULES)
+    if "explicit_danger" not in enabled:
+        return None
+    sources: List[str] = [transcript, str(event.get("trigger") or "")]
+    for item in event.get("kws") or []:
+        if isinstance(item, dict):
+            sources.append(str(item.get("word") or ""))
+    combined = " ".join(source for source in sources if source)
+    if not combined:
+        return None
+    hits = [
+        hit
+        for hit in threat_lexicon.scan(combined)
+        if not negation_window_hit(combined, hit)
+        and not threat_lexicon.hard_signal_guarded(combined, hit)
+    ]
+    if not hits:
+        return None
+    # P0-1：「想死」条件化直通——没有手段/时间/告别（或非第一人称）时不进硬信号 L1，
+    # 交慢通道按 L3/L2 留档；其他硬信号（救命/捅死/自杀/上吊…）不受影响。
+    conditional = threat_lexicon.conditional_self_harm_flags(combined)
+    if conditional and not (conditional["first_person"] and conditional["strong"]):
+        hits = [
+            hit for hit in hits if hit.term not in threat_lexicon.CONDITIONAL_HARD_SIGNALS
+        ]
+        if not hits:
+            return None
+    primary = next(
+        (category for category in _DANGER_PRIORITY if any(hit.category == category for hit in hits)),
+        hits[0].category,
+    )
+    words = [hit.term for hit in hits]
+    return HardSignal(
+        rule_id="explicit_danger",
+        rule_name=HARD_RULES["explicit_danger"]["name"],
+        risk_dir=_risk_dir_for_category(primary, words),
+        reason="显式危险表述命中「%s」，按硬信号规则直接升级 L1" % "、".join(words),
+        matched=words,
+        reliability=0.95,
+    )
 
-    if "explicit_danger" in enabled:
-        sources: List[str] = [transcript]
-        sources.append(str(event.get("trigger") or ""))
-        for item in event.get("kws") or []:
-            if isinstance(item, dict):
-                sources.append(str(item.get("word") or ""))
-        combined = " ".join(source for source in sources if source)
-        hits = scan_danger_words(combined)
-        # 语境门控：转述/影视/否定/假设中的危险词不按 L1 硬信号处理
-        combined_text = "%s %s" % (transcript, str(event.get("trigger") or ""))
-        hits = [h for h in hits if not _hard_signal_downgraded(combined_text, h["word"])]
-        if hits:
-            category = hits[0]["category"]
-            words = [hit["word"] for hit in hits]
-            risk_dir = _risk_dir_for_category(category, words)
-            return HardSignal(
-                rule_id="explicit_danger",
-                rule_name=HARD_RULES["explicit_danger"]["name"],
-                risk_dir=risk_dir,
-                reason="显式危险表述命中「%s」，按硬信号规则直接升级 L1" % "、".join(words),
-                matched=words,
-                reliability=0.95,
-            )
+
+def detect_direct_threat(text: str) -> Optional[HardSignal]:
+    """直接威胁模式：第一人称主语 + 第二人称宾语 + 无九类守卫 + 无 hedge。
+
+    只看命中词所在句（无标点时取 ±15 字退化窗口），邻句的转述/影视标记不连坐；
+    不满足条件返回 None，命中词只作慢通道弱证据，不得直通 L1。
+    """
+    value = str(text or "").strip()
+    if not value:
+        return None
+    for hit in threat_lexicon.scan(value):
+        if hit.category != "assault":
+            continue
+        # 否定扩窗（修复 C）：否定语境下的 assault 短语不构成第一人称直接威胁。
+        if negation_window_hit(value, hit):
+            continue
+        gate = threat_lexicon.direct_threat_gate(value, hit)
+        if not gate.passed:
+            continue
+        return HardSignal(
+            rule_id="direct_threat",
+            rule_name="直接威胁",
+            risk_dir="assault",
+            reason="第一人称直接威胁（%s），命中句无引述/虚构/否定语境，按硬信号升级" % hit.term,
+            matched=[hit.term],
+            reliability=0.9,
+        )
     return None
 
 
@@ -647,7 +831,7 @@ def load_keyword_levels(path: Optional[str]) -> Dict[str, int]:
 def scan_level_words(text: str) -> List[Dict[str, str]]:
     """按两级关键词表（177 条 L1 + 56 条 L2）扫描转写文本。
 
-    与 scan_danger_words（77 条硬信号词，决定"硬信号直通 L1"）互补：
+    与 scan_danger_words（app/threat_lexicon.py 威胁词表，决定"硬信号直通 L1"）互补：
     演示记分的词源是这张两级表，必须由中心自己扫，否则边缘 KWS 一漏命中整条链路就断。
     同一段里按词去重（长词优先，避免"杀人"与"杀人了"重复计分）。
     """
@@ -1254,8 +1438,12 @@ def build_suggested_action(level: int, risk_dir: str) -> str:
         "suicide": "疑似自杀风险",
         "self_harm": "疑似自伤风险",
         "assault": "疑似伤人风险",
+        "danger": "疑似危险",
+        "escape": "疑似越狱风险",
+        "contraband": "疑似违禁品风险",
+        "collusion": "疑似串供风险",
         "none": "风险方向待判",
-    }.get(risk_dir, "风险方向待判")
+    }.get(risk_dir, "疑似危险")
     if level == LEVEL_L1:
         return "建议立即复核该片段并调取对应时段视频，结合现场情况按处置规程跟进；%s，尚需人工确认。" % direction
     if level == LEVEL_L2:

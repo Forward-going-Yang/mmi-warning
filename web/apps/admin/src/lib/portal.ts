@@ -2,11 +2,13 @@ import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@wscf/shared";
 import type {
   AreaBrief,
   AreaDetail,
+  ControlGroupId,
   DeviceWithInmate,
   HealthStatus,
   InmateWithDevices,
   LoginResult,
   MessageItem,
+  ModelControlJob,
   ModelsStatus,
   RequestOptions,
   StaffBrief,
@@ -124,6 +126,43 @@ export function fetchModelsStatus(force?: boolean, signal?: AbortSignal): Promis
   return request<ModelsStatus>("GET", "/api/models/status" + (force ? "?force=1" : ""), undefined, signal);
 }
 
+/** 实时控制：启动一组服务（POST 返回 202 + running job，需轮询 job 状态直到终态）。 */
+export function startModelGroup(group: ControlGroupId): Promise<ModelControlJob> {
+  return request<ModelControlJob>("POST", "/api/models/control/groups/" + group + "/up");
+}
+
+/** 实时控制：关闭一组服务（后端调用现成 -down 脚本）。 */
+export function stopModelGroup(group: ControlGroupId): Promise<ModelControlJob> {
+  return request<ModelControlJob>("POST", "/api/models/control/groups/" + group + "/down");
+}
+
+/** 实时控制：查询 job 状态（running 时每 600ms 轮询，output_tail 实时增长）。 */
+export function fetchModelControlJob(jobId: string, signal?: AbortSignal): Promise<ModelControlJob> {
+  return request<ModelControlJob>(
+    "GET",
+    "/api/models/control/jobs/" + encodeURIComponent(jobId),
+    undefined,
+    signal,
+  );
+}
+
+/** 实时控制：现场 flag 文件解锁状态（页面每 2s 轮询；源码常量只作构建默认值）。 */
+export function fetchControlUnlock(signal?: AbortSignal): Promise<{ enabled: boolean }> {
+  return request<{ enabled: boolean }>("GET", "/api/models/control/unlock", undefined, signal);
+}
+
+/** SPA 构建指纹（F-001 §6.8）：前端每 30s 比对 token，变化后 reload（任务中延后、?demo=1 只提示）。 */
+export interface AppBuildInfo {
+  token: string | null;
+  size: number | null;
+  mtime: number | null;
+  error?: string | null;
+}
+
+export function fetchAppBuild(signal?: AbortSignal): Promise<AppBuildInfo> {
+  return request<AppBuildInfo>("GET", "/api/app/build", undefined, signal);
+}
+
 /* ---------------- 民警 ---------------- */
 
 export function fetchStaffList(q: string, signal?: AbortSignal): Promise<ItemsResponse<StaffBrief>> {
@@ -147,7 +186,7 @@ export function fetchAreaDetail(areaId: string, signal?: AbortSignal): Promise<A
 /* ---------------- 罪犯 ---------------- */
 
 export function fetchInmates(
-  params: { q?: string; area_id?: string | null },
+  params: { q?: string; area_id?: string | null; cell_id?: string | null },
   signal?: AbortSignal,
 ): Promise<ItemsResponse<InmateWithDevices>> {
   return request<ItemsResponse<InmateWithDevices>>("GET", "/api/inmates" + buildQuery(params), undefined, signal);
@@ -362,6 +401,8 @@ export interface DevicePayload {
   ip_address: string;
   node_id?: string | null;
   area_id?: string | null;
+  /** 设备所在监室（床位级设备；前端由 监区→监室→床位 级联带出）。 */
+  cell_id?: string | null;
   inmate_id?: string | null;
   location?: string | null;
   model?: string | null;
@@ -591,39 +632,6 @@ export interface DemoEvidence {
 /** context_refs 是 core.clues 的 JSONB，前端按"防御性渲染"处理，不约束具体键。 */
 export type DemoContextRef = Record<string, unknown>;
 
-/** GET /api/demo/cases 列表项。 */
-export interface DemoCaseItem {
-  clue_id: string;
-  ts: number;
-  level: number | null;
-  risk_dir: string;
-  risk_label: string;
-  room: string | null;
-  inmate_name: string | null;
-  chair_summary: string;
-  context_refs: DemoContextRef[];
-  grade_status: string;
-  demo: boolean;
-  evidence: DemoEvidence[];
-}
-
-export interface DemoCasesResponse {
-  items: DemoCaseItem[];
-  total: number;
-}
-
-/** 演示案例列表（后台只读；limit 默认 50，后端上限 200）。 */
-export function fetchDemoCases(limit = 50, signal?: AbortSignal): Promise<DemoCasesResponse> {
-  return request<DemoCasesResponse>(
-    "GET",
-    "/api/demo/cases" + buildQuery({ limit: String(limit) }),
-    undefined,
-    signal,
-  );
-}
-
-/* ---------------- 黑话规则（P5：只读语料） ---------------- */
-
 export interface SlangFestivalCondition {
   name: string;
   offset_days?: number[] | null;
@@ -666,4 +674,212 @@ export interface SlangRulesResponse {
 /** 黑话规则只读列表（语料文件缺失/损坏时后端降级返回 warnings，不会 5xx）。 */
 export function fetchSlangRules(signal?: AbortSignal): Promise<SlangRulesResponse> {
   return request<SlangRulesResponse>("GET", "/api/rules/slang", undefined, signal);
+}
+
+/* ---------------- 8501 ⇄ 8502 大屏切换（shell） ---------------- */
+
+/** 后台（管理端）默认端口。 */
+export const ADMIN_PORT = 8501;
+/** 大屏默认端口。 */
+export const SCREEN_PORT = 8502;
+
+export interface PortalSwitchTarget {
+  /** 目标端口。 */
+  port: number;
+  /** 来源端，写进 ?from=，供目标端展示返回路径。 */
+  from: "8501" | "8502";
+}
+
+/**
+ * 当前入口端口 → 对端端口映射。
+ * 生产（8501/8502）、本地 preview（8081/8082）、vite dev（5173/5174）都要能互相跳，
+ * 否则用 8081 打开后台时会拼出 localhost:8502 → 拒绝访问。
+ */
+const PORT_SWITCH: Record<string, { screen: number; admin: number }> = {
+  "8501": { screen: 8502, admin: 8501 },
+  "8502": { screen: 8502, admin: 8501 },
+  "8081": { screen: 8082, admin: 8081 },
+  "8082": { screen: 8082, admin: 8081 },
+  "5173": { screen: 5174, admin: 5173 },
+  "5174": { screen: 5174, admin: 5173 },
+};
+
+function currentPort(): string {
+  if (typeof window === "undefined") return "";
+  return window.location.port || (window.location.protocol === "https:" ? "443" : "80");
+}
+
+/** 环境变量覆盖（SSH 隧道/反向代理等端口不在映射表时用）。 */
+function envOrigin(key: "VITE_SCREEN_ORIGIN" | "VITE_ADMIN_ORIGIN"): string {
+  try {
+    const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+    return (env && env[key]) || "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 生成同标签页切换地址：<当前协议>://<当前 host>:<对端端口>/?from=<from>。
+ *
+ * 端口按 PORT_SWITCH 映射（8501↔8502、8081↔8082、5173↔5174）；
+ * 不在映射表时优先用 VITE_SCREEN_ORIGIN / VITE_ADMIN_ORIGIN，最后回退默认端口。
+ * 无 window（构建期/SSR/单测）时回退 127.0.0.1；IPv6 字面量按 URL 规范加方括号。
+ */
+export function buildPortalSwitchUrl(target: PortalSwitchTarget): string {
+  const fallbackHost = "127.0.0.1";
+  const loc = typeof window === "undefined" ? null : window.location;
+  const raw = (loc && loc.hostname) || fallbackHost;
+  const host = raw.includes(":") && !raw.startsWith("[") ? "[" + raw + "]" : raw;
+  const protocol = (loc && loc.protocol) || "http:";
+  return protocol + "//" + host + ":" + target.port + "/?from=" + target.from;
+}
+
+/** 后台 → 大屏。 */
+export function buildScreenSwitchUrl(): string {
+  const override = envOrigin("VITE_SCREEN_ORIGIN");
+  if (override) return override.replace(/\/$/, "") + "/?from=8501";
+  const mapped = PORT_SWITCH[currentPort()];
+  return buildPortalSwitchUrl({ port: mapped ? mapped.screen : SCREEN_PORT, from: "8501" });
+}
+
+/** 大屏 → 后台，供大屏端复用。 */
+export function buildAdminSwitchUrl(): string {
+  const override = envOrigin("VITE_ADMIN_ORIGIN");
+  if (override) return override.replace(/\/$/, "") + "/?from=8502";
+  const mapped = PORT_SWITCH[currentPort()];
+  return buildPortalSwitchUrl({ port: mapped ? mapped.admin : ADMIN_PORT, from: "8502" });
+}
+
+/* ---------------- 服务拆分（8501 六开关 / 套餐 / 一致性） ---------------- */
+
+/**
+ * 服务运行态（合同 §5：`GET /api/services` 的 state 字段）。
+ * starting / stopping 对应 systemd 的 activating / deactivating；探测失败或未安装为 unknown。
+ */
+export type ServiceState = "running" | "stopped" | "starting" | "stopping" | "failed" | "unknown";
+
+/**
+ * `GET /api/services` 单项（字段严格按合同 §5，`plan/服务拆分-接口合同-2026-12-16.md` §5）。
+ * port 为 null 表示注册表未配置端口；backend 仅 llm/asr/emotion/vector 有意义（cuda/hygon/ascend/cpu）。
+ */
+export interface ServiceInfo {
+  id: string;
+  state: ServiceState;
+  host: string;
+  port: number | null;
+  healthy: boolean;
+  backend: string | null;
+  requires: string[];
+  always_on: boolean;
+}
+
+/** `POST /api/services/{id}/start|stop` 的 202 响应：异步 job，只保证 job_id（其余为兼容可选字段）。 */
+export interface ServiceControlAccepted {
+  job_id: string;
+  service?: string;
+  action?: "start" | "stop";
+  state?: string;
+}
+
+/** 套餐档位（合同 §5：small 小监狱 / standard 标准 / big 大监狱 / custom 自定义）。 */
+export type ServicePreset = "small" | "standard" | "big" | "custom";
+
+/** `POST /api/services/preset` 请求体（只写期望状态，不启停）。 */
+export interface ServicePresetPayload {
+  preset: ServicePreset;
+  services: string[];
+}
+
+/** `POST /api/services/preset` 响应：回显套餐与期望服务列表，**不代表已启停**（合同 §5 + 需求 §3）。 */
+export interface ServicePresetResult {
+  ok?: boolean;
+  preset?: ServicePreset;
+  expected?: string[];
+  /** AI-1 实际响应（build/ai1-spec/INTERFACE.md §6.1）：期望上线 / 期望关闭的 id 列表。 */
+  on?: string[];
+  off?: string[];
+  file?: string;
+}
+
+/** `GET /api/services/consistency`：期望（service_expected.yaml）与实际状态差异（合同 §5）。 */
+export interface ServicesConsistency {
+  expected: string[];
+  actual: string[];
+}
+
+/**
+ * 服务列表与状态（合同 §5，8501 六开关的数据源）。
+ *
+ * 先按 mock JSON 开发（AI-5 任务书 §2「先用 mock JSON 开发」）；AI-1 的
+ * `app/portal/api/services.py` 上线后本 client 即直连，无需改动 UI。
+ * 页面按 2s 轮询，切页/卸载时用同一个 AbortSignal 取消在途请求。
+ */
+export function fetchServices(signal?: AbortSignal): Promise<ServiceInfo[]> {
+  return request<ServiceInfo[]>("GET", "/api/services", undefined, signal);
+}
+
+/** 模型卡片子行（7B 主判 / 4B 复核），来自 `GET /api/services/models`，真实探测 /v1/models。 */
+export interface ModelCardInfo {
+  id: string;
+  service: string;
+  name: string;
+  role: string;
+  host: string;
+  port: number;
+  model: string;
+  healthy: boolean;
+  error: string;
+}
+
+/** 语义卡片的模型子行；不是独立服务，不参与启停。 */
+export function fetchModelCards(signal?: AbortSignal): Promise<ModelCardInfo[]> {
+  return request<ModelCardInfo[]>("GET", "/api/services/models", undefined, signal);
+}
+
+/**
+ * 启动单个服务：`POST /api/services/{id}/start` → 202 + {job_id}。
+ * 接口本身不等待 job 结束；always_on 服务由后端以 409（E_SERVICE_ALWAYS_ON）拒绝。
+ */
+export function startService(serviceId: string): Promise<ServiceControlAccepted> {
+  return request<ServiceControlAccepted>("POST", "/api/services/" + encodeURIComponent(serviceId) + "/start");
+}
+
+/** 关闭单个服务：`POST /api/services/{id}/stop`，响应同 startService；常开服务不可关（UI 灰置）。 */
+export function stopService(serviceId: string): Promise<ServiceControlAccepted> {
+  return request<ServiceControlAccepted>("POST", "/api/services/" + encodeURIComponent(serviceId) + "/stop");
+}
+
+/**
+ * 应用套餐：`POST /api/services/preset` body {preset, services}。
+ * 只写期望状态（config/service_expected.yaml）并回显 expected，**不启动/停止任何服务**（合同 §5 + 需求 §3）。
+ */
+export function applyPreset(preset: ServicePreset, services: string[]): Promise<ServicePresetResult> {
+  const payload: ServicePresetPayload = { preset, services };
+  return request<ServicePresetResult>("POST", "/api/services/preset", payload);
+}
+
+/** 期望状态 vs 实际状态（合同 §5，供六开关页一致性提示；建议 30s 轮询一次）。 */
+export function fetchServicesConsistency(signal?: AbortSignal): Promise<ServicesConsistency> {
+  return request<ServicesConsistency>("GET", "/api/services/consistency", undefined, signal);
+}
+
+/**
+ * 启停 job 快照（AI-1 `GET /api/services/jobs/{job_id}`，INTERFACE.md §1.9 / §6.1）：
+ * 命令终端用它展示真实 systemctl 输出；旧后端没有该端点时页面自动退回状态轮询。
+ */
+export interface ServiceJob {
+  job_id: string;
+  action: "start" | "stop" | string;
+  services: string[];
+  state: "queued" | "running" | "succeeded" | "failed" | string;
+  started_at: number;
+  finished_at: number | null;
+  output: string[];
+  error: string | null;
+}
+
+/** 查询启停 job（600ms 轮询 output 增量，供命令终端跟随真实脚本输出）。 */
+export function fetchServiceJob(jobId: string, signal?: AbortSignal): Promise<ServiceJob> {
+  return request<ServiceJob>("GET", "/api/services/jobs/" + encodeURIComponent(jobId), undefined, signal);
 }

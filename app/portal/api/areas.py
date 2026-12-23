@@ -179,7 +179,8 @@ def area_detail(area_id: str, request: Request, user: CurrentUser) -> dict:
         raise PortalError("E_NOT_FOUND", "监区不存在或已删除", 404)
     return {
         "area": area,
-        "staff": common.list_staff(db, area_id=area_id),
+        "staff": common.list_staff(db, area_id=area_id, user=user),
+        "cells": common.list_cells(db, area_id=area_id),
         "inmates": common.list_inmates(db, area_id=area_id),
         "devices": common.list_devices(db, area_id=area_id),
     }

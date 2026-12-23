@@ -7,7 +7,7 @@
 1. 节点 PCM 先做轻量高通（默认 80 Hz，可配置/可关，不做重降噪）；
 2. 按固定帧长（默认 30 ms）喂 EnergyTrigger（双门限 + 预录环形缓冲，复用
    edge/trigger.py，不重复实现门限算法）；
-3. 有声就继续累积，连续安静 utterance_silence_s 秒（默认 5 s）才收尾；最长
+3. 有声就继续累积，连续安静 utterance_silence_s 秒（默认 1.5 s）才收尾；最长
    utterance_max_s（默认 30 s，安全上限）由 EnergyTrigger 封顶并标 truncated；
    起始帧还要高于绝对门限 start_min_db（由 ingest.silence_abs_db 映射，默认
    -35 dBFS），远处/低能量音源不会开启新句子；片段进行中帧 RMS 低于绝对静音门限
@@ -46,7 +46,7 @@ class UtteranceParams:
 
     sample_rate: int = 16000
     frame_ms: int = 30
-    silence_s: float = 5.0      # 连续安静多久算一句结束
+    silence_s: float = 1.5      # 连续安静多久算一句结束
     pre_roll_s: float = 0.8     # 句首回听（0.5~1 s）
     tail_s: float = 0.5         # 上报音频保留的句尾静音（只影响音频长度，不影响断句）
     min_s: float = 1.0          # 短于该时长的碎片丢弃

@@ -24,7 +24,7 @@ curl -s http://192.168.1.142:8080/openapi.json | python3 -c \
   "import sys,json;d=json.load(sys.stdin)['paths'];[print(m.upper(),p) for p in sorted(d) for m in d[p]]"
 ```
 
-当前规模：**20 个路径 / 23 个操作**（22 个 HTTP 业务接口 + 根路径提示），另有 1 个 WebSocket `/v1/push/stream`（不在 OpenAPI 中）。
+当前规模：**24 个路径 / 28 个 HTTP 操作**（含根路径提示），另有 1 个 WebSocket `/v1/push/stream`（不在 OpenAPI 中）。
 
 ## 1. 版本策略
 
@@ -301,6 +301,41 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 
 响应：`201`，返回 `{ "ok": true, "data": { "accepted": true, "clue_id": "C-000123" } }`。
 
+### 3.7 meta.acoustic_channel（边缘声学通道扩展，可选）
+
+边缘对每个整句（4 s）估计「电话窄带 300–3400 Hz / 手机音质 / 对讲回声」，命中时在事件 `meta` 里附带。
+`meta` 是契约自由字段，本扩展不改顶层结构；老中心忽略，新中心缺失即降级（见下方兼容说明）。
+
+```json
+{
+  "meta": {
+    "edge_version": "0.1.0",
+    "acoustic_channel": {
+      "schema": 1,
+      "tag": "phone_call",
+      "confidence": 0.9,
+      "evidence": {"narrowband": 1.0, "mobile_quality": 1.0, "intercom_echo": 0.0},
+      "echo_delay_s": 0.3
+    }
+  }
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `schema` | int | ✓ | 结构版本，当前 `1`；未知版本按「无提示」降级 |
+| `tag` | enum | ✓ | 当前只有 `phone_call`（电话/对讲通道） |
+| `confidence` | float | ✓ | 综合置信度 0–1（中心兼容 0–100 写法） |
+| `evidence.narrowband` | float | | 300–3400 Hz 窄带证据 0–1 |
+| `evidence.mobile_quality` | float | | 3.4 kHz 陡滚降/手机音质证据 0–1 |
+| `evidence.intercom_echo` | float | | 对讲回声（160–640 ms 延迟副本）证据 0–1 |
+| `echo_delay_s` | float | | 回声延迟（秒），回声不明显时省略 |
+
+> 兼容与降级：字段缺失（旧边缘未升级 / 开关关闭 / 静音 / 非电话）时，中心按**纯内容判断**，
+> 不报错、不阻断；`schema` 未知、`tag` 未知、`confidence` 非法同样忽略。`phone_call` 只是
+> 判级侧的场景强提示，不单独定罪、不直接改级。实现与现场标定见
+> [声学通道标签-实现](../plan/声学通道标签-实现-2026-12-15.md)。
+
 ## 4. 中心 REST 接口
 
 | 方法 | 路径 | 说明 | 认证 |
@@ -333,7 +368,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 | `level` | int | 1 / 2 / 3 |
 | `status` | enum | `new` / `reviewing` / `closed` / `dismissed` |
 | `evidence` | array | 见 5.1 |
-| `votes` | object | 见 5.2 |
+| `votes` | object | 见 5.2（v3 `context` 路径为空；`per_utterance` 回滚路径有三员投票） |
 | `suggested_action` | string | 建议复核点，措辞必须是建议而非指令 |
 | `is_conclusion` | bool | 恒为 `false` |
 | `suppressed` | bool | 黑话命中但语义判断为正常语境时为 `true`：**未生成线索、不留存**；此时 `clue_id` 为 null |
@@ -406,7 +441,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 ## 附录 A：完整接口清单（2026-11-27 校对）
 
 > 本附录由运行中的服务 `/openapi.json` 导出并人工校对，**与代码一致**。
-> 早期本文只记录了 4 个核心接口；2026-11-28 复核：**22 个 HTTP 业务接口 + 1 个 WebSocket**（20 个路径 / 23 个操作，含根路径）。
+> 早期本文只记录了 4 个核心接口；2026-12-08 复核：**28 个 HTTP 操作 + 1 个 WebSocket**（24 个路径，含根路径）。
 
 ### A.1 全部路径
 
@@ -425,7 +460,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 | GET | `/v1/rules` | 读当前词库与阈值版本；含 `slang_entries`（当前生效黑话条目，内置 + 下发） |
 | GET | `/v1/suppressed` | 黑话留档（命中黑话但语义正常，不计线索）；参数 `limit`/`node_id`/`since_s`，返回 `items` + `counts_by_term` |
 | GET | `/v1/schedule` | 读取生效作息表（监室级 → 默认），返回 `schedule` + `source`（rule/default）+ `version` |
-| POST | `/v1/schedule` | 保存作息表（热更新，立即影响黑话时段判断）；**写接口仅本机可调**，局域网 403 |
+| POST | `/v1/schedule` | 保存作息表（热更新）；**写接口仅本机可调**，局域网 403。v3 `context` 路径时间不参与判级，作息表仅供展示与旧 `per_utterance` 路径使用 |
 | POST | `/v1/rules` | 发布新词库/阈值版本（热更新）；**写接口仅本机可调**，局域网其它 IP 返回 403 |
 | GET | `/v1/stream` | SSE 实时流（新线索与级别变更） |
 | POST | `/v1/staff` | 新增/更新人员（角色、联系方式、在岗） |
@@ -452,7 +487,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 | `audio` | object | ✓ | `clip_ref` / `duration_ms` / `energy_db` / `data_b64` |
 | `kws` | array | | `[{word, conf, offset_ms}]` |
 | `aed` | array | | `[{event, conf}]`，`event` ∈ `scream`/`impact`/`glass_break`/`metal_scrape` |
-| `meta` | object | | 任意附加字段 |
+| `meta` | object | | 任意附加字段（含可选声学通道扩展 `acoustic_channel`，见 §3.7） |
 
 **StaffIn（`POST /v1/staff`）**
 
@@ -504,7 +539,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `type` | string | `text` / `audio` / `image` |
+| `type` | string | `text` / `audio`（`image` 不接受） |
 | `text` | string | `type=text` 时的文本 |
 | `audio.data_b64` | string | `type=audio` 时的 base64 音频（16k 单声道） |
 | `node_id` | string | 模拟节点编号 |
@@ -569,7 +604,7 @@ INGEST node=cell-07-bed-01 ip=192.168.1.156 bytes=273128 elapsed_ms=1832.4 kws=2
 |---|---|
 | 校验 | `lights_out` / `wake` 必须是 `HH:MM`，否则 400 `E_INVALID_PAYLOAD` |
 | 生效 | 立即（流水线 10 秒缓存），存 `rules` 表 `kind=schedule`，可回滚历史版本 |
-| 用途 | 黑话命中且触发时刻落在该监室熄灯时段 → 至少 L2 推送 |
+| 用途 | 展示监室作息；v3 `context` 路径时间/作息不参与打分与定级（历史 `per_utterance` 路径曾用于黑话时段判断） |
 | 优先级 | 监室配置 > `default` > 内置 21:00–06:00 |
 
 ### A.5 写接口权限模型（2026-11-27 明确）

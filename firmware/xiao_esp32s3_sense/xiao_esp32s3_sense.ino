@@ -16,8 +16,8 @@
 #include <WebServer.h>   // 板载 HTTP 状态页（ESP32 没有 SSH，用 /status 代替）
 
 // ---------------- 配置 ----------------
-static const char *WIFI_SSID = "go2x";
-static const char *WIFI_PASS = "go2x123!";
+static const char *WIFI_SSID = "xb";
+static const char *WIFI_PASS = "xb123456!";
 static const char *EDGE_URL  = "http://192.168.1.156:8765/v1/node/audio";
 static const char *NODE_ID   = "cell-07-bed-01";
 
@@ -68,6 +68,7 @@ static char g_rid[48] = {0};             // 边缘返回的 request_id
 static uint32_t g_triggers = 0;          // 累计触发次数
 static uint32_t g_uploads = 0;           // 累计成功上报次数
 static int g_last_code = 0;              // 最近一次 HTTP 状态码
+static volatile bool g_rec_enabled = true;  // 远程录音开关：/recording?enabled=0|1（false 时只读麦克风不上传）
 static WebServer g_web(80);              // 状态页：http://<板子IP>/status
 
 // ---------------- 异步上传（双核）----------------
@@ -461,6 +462,7 @@ void setup() {
     json += "\"chunk_ms\":" + String(CHUNK_MS) + ",";
     json += "\"chunks\":" + String(g_chunks) + ",";
     json += "\"trigger_hint\":" + String(g_trigger_hint) + ",";
+    json += "\"recording\":" + String(g_rec_enabled ? "true" : "false") + ",";
     json += "\"last_http_code\":" + String(g_last_code) + ",";
     json += "\"up_dropped\":" + String(g_up_dropped) + ",";
     json += "\"up_queue_waiting\":" + String((unsigned)g_up_q ? uxQueueMessagesWaiting(g_up_q) : 0);
@@ -538,6 +540,24 @@ void setup() {
   });
 
   // 重启必须显式确认，避免浏览器预取/误触：GET /reboot?confirm=1
+  // 远程录音开关：GET /recording?enabled=0|1（不带参数只查询）
+  //   enabled=0/false/off -> 暂停采集上传（仍读 I2S 防溢出，但不缓存、不上传）
+  //   enabled=1/true/on   -> 恢复采集
+  g_web.on("/recording", []() {
+    if (g_web.hasArg("enabled")) {
+      String v = g_web.arg("enabled");
+      v.toLowerCase();
+      g_rec_enabled = !(v == "0" || v == "false" || v == "off");
+      if (!g_rec_enabled) {
+        g_clip_len = 0;   // 丢弃未满一片的缓冲，避免恢复后补传旧音频
+        g_streak = 0;
+        g_trigger_hint = 0;
+      }
+      Serial.printf("[rec] 录音开关 -> %s\n", g_rec_enabled ? "on" : "off");
+    }
+    String body = String("{\"ok\":true,\"recording\":") + (g_rec_enabled ? "true" : "false") + "}";
+    g_web.send(200, "application/json", body);
+  });
   g_web.on("/reboot", []() {
     if (!g_web.hasArg("confirm") || g_web.arg("confirm") != "1") {
       g_web.send(400, "application/json", "{\"error\":\"need /reboot?confirm=1\"}");
@@ -565,6 +585,8 @@ void loop() {
   }
   static int16_t frame[FRAME_SAMPLES];
   if (!i2s.readBytes((char *)frame, sizeof(frame))) { delay(2); return; }
+  // 远程关闭录音：继续读 I2S（防止 DMA 溢出），但不做能量/缓存/上传
+  if (!g_rec_enabled) { delay(1); return; }
   size_t got = FRAME_SAMPLES;
   // 先高通（去低频轰鸣），再做能量判断与缓冲
   for (size_t i = 0; i < got; i++) {

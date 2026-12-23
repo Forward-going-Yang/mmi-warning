@@ -44,10 +44,10 @@ export function levelMeta(level: Level | null | undefined) {
 /* ---------------- 偏离三态（相对个人正常基线） ---------------- */
 
 /** 与后端 message.emotion 契约一致：只承认「亢奋 / 低落 / 正常」三态。 */
-export type DeviationLabel = "亢奋" | "低落" | "正常";
+export type DeviationLabel = "亢奋" | "低落" | "正常" | "未评估";
 
 export interface DeviationMeta {
-  key: "high" | "low" | "normal";
+  key: "high" | "low" | "normal" | "unassessed";
   label: DeviationLabel;
   color: string;
   bg: string;

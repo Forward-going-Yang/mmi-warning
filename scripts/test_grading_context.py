@@ -91,15 +91,25 @@ class ScoreAndLevelTest(unittest.TestCase):
                 "sustained_emotion": True,
             }
         )
-        self.assertEqual((level, score), (gc.LEVEL_L1, 70))
+        self.assertEqual((level, score), (gc.LEVEL_L1, 65))
 
-    def test_l2_minimum_combo_semantic_plus_soft_word(self) -> None:
-        # 例 3：语义 40 + 软词 5 = 45 → L2
+    def test_l2_threshold_raised_to_55(self) -> None:
+        # 例 3：语义 40 + 软词 5 = 45 → 只到 L3（2026-12-08 起 L2 门槛 55）
         level, score, caps, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_REAL_RISK, "soft_word": True}
         )
-        self.assertEqual((level, score), (gc.LEVEL_L2, 45))
-        self.assertEqual(caps, [])
+        self.assertEqual((level, score), (gc.LEVEL_L3, 45))
+        # 语义 40 + 持续情绪 5 + 软词 5 = 50 → 只到 L3（情绪降权后）
+        level2, score2, caps2, _ = gc.score_and_level(
+            {"semantic": gc.SEMANTIC_REAL_RISK, "sustained_emotion": True, "soft_word": True}
+        )
+        self.assertEqual((level2, score2), (gc.LEVEL_L3, 50))
+        # 语义 40 + 声学 20 = 60 → L2（不依赖情绪的最低 L2 组合）
+        level3, score3, caps3, _ = gc.score_and_level(
+            {"semantic": gc.SEMANTIC_REAL_RISK, "acoustic": True}
+        )
+        self.assertEqual((level3, score3), (gc.LEVEL_L2, 60))
+        self.assertEqual(caps3, [])
 
     def test_l3_semantic_only(self) -> None:
         # 例 4：语义 40 → L3
@@ -107,18 +117,18 @@ class ScoreAndLevelTest(unittest.TestCase):
         self.assertEqual((level, score), (gc.LEVEL_L3, 40))
 
     def test_below_20_no_clue(self) -> None:
-        # 语义 0（玩笑/转述）+ 黑话 5 = 5 < 20 → 不出线索
+        # 黑话不参与打分：玩笑+黑话 = 0 → 不出线索
         level, score, _, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_JOKE, "slang": True}
         )
         self.assertIsNone(level)
-        self.assertEqual(score, 5)
-        # 分数够 20 但语义不确定且无硬信号/声学：只打标签，同样不出线索
+        self.assertEqual(score, 0)
+        # 不确定 0 + 黑话 0 = 0，且无硬信号/声学 → 只打标签、不出线索
         level2, score2, caps2, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_UNCERTAIN, "slang": True}
         )
         self.assertIsNone(level2)
-        self.assertEqual(score2, 20)
+        self.assertEqual(score2, 0)
         self.assertTrue(any("只打标签" in item for item in caps2))
 
     def test_reported_cap_l3_and_no_clue_without_strong_acoustic(self) -> None:
@@ -154,19 +164,19 @@ class ScoreAndLevelTest(unittest.TestCase):
         level, score, _, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_UNCERTAIN, "acoustic": True}
         )
-        self.assertEqual((level, score), (gc.LEVEL_L3, 35))
+        self.assertEqual((level, score), (gc.LEVEL_L3, 20))
         # 不确定 + 只有持续情绪 → 只打标签，不出线索
         level2, score2, caps2, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_UNCERTAIN, "sustained_emotion": True}
         )
         self.assertIsNone(level2)
-        self.assertEqual(score2, 25)
+        self.assertEqual(score2, 5)
         self.assertTrue(any("只打标签" in item for item in caps2))
         # 不确定 + 硬信号 → 封顶 L3
         level3, score3, _, _ = gc.score_and_level(
             {"semantic": gc.SEMANTIC_UNCERTAIN, "hard_signal": True}
         )
-        self.assertEqual((level3, score3), (gc.LEVEL_L3, 40))
+        self.assertEqual((level3, score3), (gc.LEVEL_L3, 25))
 
     def test_llm_unavailable_caps_l3(self) -> None:
         level, score, caps, _ = gc.score_and_level(
@@ -177,7 +187,7 @@ class ScoreAndLevelTest(unittest.TestCase):
                 "llm_available": False,
             }
         )
-        self.assertEqual((level, score), (gc.LEVEL_L3, 60))
+        self.assertEqual((level, score), (gc.LEVEL_L3, 45))
         self.assertTrue(any("最高 L3" in item for item in caps))
 
     def test_time_context_does_not_change_level(self) -> None:
@@ -194,18 +204,19 @@ class ScoreAndLevelTest(unittest.TestCase):
         self.assertEqual(plain[1], timed[1])
         self.assertEqual(timed[3]["context"]["hour"], 23)  # 只记录，不参与打分
 
-    def test_slang_and_soft_word_weights(self) -> None:
+    def test_slang_is_annotation_only_and_soft_word_weights(self) -> None:
+        # 黑话只注释、不参与打分：加不加黑话分数/等级不变
         self.assertEqual(
             gc.score_and_level({"semantic": gc.SEMANTIC_REAL_RISK, "slang": False})[0:2],
             (gc.LEVEL_L3, 40),
         )
         self.assertEqual(
             gc.score_and_level({"semantic": gc.SEMANTIC_REAL_RISK, "slang": True})[0:2],
-            (gc.LEVEL_L2, 45),
+            (gc.LEVEL_L3, 40),
         )
         self.assertEqual(
-            gc.score_and_level({"semantic": gc.SEMANTIC_REAL_RISK, "slang": True, "soft_word": True})[0:2],
-            (gc.LEVEL_L2, 50),
+            gc.score_and_level({"semantic": gc.SEMANTIC_REAL_RISK, "soft_word": True})[0:2],
+            (gc.LEVEL_L3, 45),
         )
 
     def test_decide_returns_full_decision(self) -> None:
@@ -356,7 +367,7 @@ def make_config(mode: str = "context", demo: bool = True) -> AppConfig:
     cfg.grading.context_prev = 2
     cfg.grading.context_next = 2
     cfg.grading.hard_signals = [
-        "救命", "我不行了", "别打了", "打死", "捅死", "流血", "自杀", "想死",
+        "救命", "捅死", "自杀", "想死", "杀人了",
     ]
     cfg.grading.keyword_levels_path = ""  # 单测不依赖 config/keywords.levels.tsv
     cfg.grading.demo_mode = False
@@ -412,7 +423,7 @@ class PipelineContextTest(unittest.TestCase):
         db = FakeDB()
         pipeline = make_pipeline(make_config(demo=True), db, llm=llm)
         with mock.patch.object(pipeline, "_schedule_context_finalize") as schedule:
-            clue = pipeline.run(make_event("我不行了"), transcript="我不行了")
+            clue = pipeline.run(make_event("自杀"), transcript="自杀")
         # 快通道：立即 L1、待复核、demo/session/context_refs 落库
         self.assertIsNotNone(clue)
         assert clue is not None
@@ -421,7 +432,7 @@ class PipelineContextTest(unittest.TestCase):
         self.assertEqual(clue["session_id"], "sess-07")
         self.assertTrue(clue["demo"])
         self.assertIn("即时告警", clue["chair_summary"])
-        self.assertEqual(clue["context_refs"][0]["text"], "我不行了")
+        self.assertEqual(clue["context_refs"][0]["text"], "自杀")
         # 快路径不调三员 LLM，也不存在三员投票
         self.assertEqual(llm.calls, [])
         self.assertEqual(db.vote_rows, [[]])
@@ -449,13 +460,13 @@ class PipelineContextTest(unittest.TestCase):
 
         self.assertEqual(len(db.clues), 1)
         clue = db.clues[0]
-        # 语义实时风险 40 + 软风险词（弄死你）5 = 45 → L2
+        # 语义实时风险 40 + 软风险词（弄死你）5 = 45；方案 B 目标句明确威胁 → L2 兜底
         self.assertEqual(clue["level"], 2)
         trace_items = [
             item for item in clue["evidence"] if item.get("etype") == "context_trace"
         ]
         self.assertTrue(trace_items)
-        self.assertIn("45/100", trace_items[0]["proposition"])
+        self.assertIn("55/100", trace_items[0]["proposition"])
         self.assertEqual(db.vote_rows, [[]])  # 慢路径也不写三员投票
         self.assertEqual(clue["risk_dir"], "assault")
         self.assertEqual(clue["grade_status"], "待复核")
@@ -501,7 +512,7 @@ class PipelineContextTest(unittest.TestCase):
         db = FakeDB()
         pipeline = make_pipeline(make_config(), db, llm=llm)
         with mock.patch.object(pipeline, "_schedule_context_finalize"):
-            clue = pipeline.run(make_event("我不行了"), transcript="我不行了")
+            clue = pipeline.run(make_event("自杀"), transcript="自杀")
         self.assertEqual(len(db.clues), 1)
         assert clue is not None
         pipeline._finalize_context("sess-07")
@@ -564,6 +575,174 @@ class PipelineContextTest(unittest.TestCase):
         self.assertTrue(
             any("冷却" in str(item.get("suggestion")) for item in pipeline._ctx_sessions["sess-07"]["reviews"])
         )
+
+    def test_semantic_guard_blocks_hallucination(self) -> None:
+        # 正常讨论（无危险词）→ 强制 uncertain
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REAL_RISK, "这个界面逻辑怎么讲，评委看效果"),
+            gc.SEMANTIC_UNCERTAIN,
+        )
+        # 原文有危险词 → 保持 real_risk
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REAL_RISK, "再过来我捅死你"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+        # 非 real_risk 不受影响
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REPORTED, "这个界面逻辑怎么讲"),
+            gc.SEMANTIC_REPORTED,
+        )
+
+    def test_prompt_removes_time_and_slang_and_requires_quote(self) -> None:
+        prompt = gc.build_context_review_prompt(
+            {
+                "transcript": "这个界面逻辑怎么讲，评委看的是效果",
+                "context_prev": [{"text": "上一句"}],
+                "context_next": [],
+                "hard_terms": [],
+                "keyword_hits": [],
+                "acoustic_events": [],
+                "baseline": None,
+                "event_time": "23:41",
+                "slang": ["回家"],
+            }
+        )
+        self.assertNotIn("【事件时间】", prompt)
+        self.assertNotIn("回家", prompt)
+        self.assertIn("evidence_quote", prompt)
+        self.assertIn("不得判 real_risk", prompt)
+
+    def test_combine_semantic_committee(self) -> None:
+        # 7B 被后文"开玩笑"带偏判 joke，4B real_risk + 目标句危险词 → 采信 4B
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_JOKE, gc.SEMANTIC_REAL_RISK, "信不信我弄死你"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+        # 目标句有"他说"引用标记 → 采信 7B 的 reported
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_REPORTED, gc.SEMANTIC_REAL_RISK, "他说再过来就捅死他"),
+            gc.SEMANTIC_REPORTED,
+        )
+        # 4B 误报"你别吓我"（无危险词）→ 委员会保持 uncertain
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_UNCERTAIN, gc.SEMANTIC_REAL_RISK, "你别吓我"),
+            gc.SEMANTIC_UNCERTAIN,
+        )
+        # 7B 高精度 real_risk 直接采信
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_REAL_RISK, gc.SEMANTIC_UNCERTAIN, "再过来我捅死你"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+        # 无次模型时退化为 7B
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_UNCERTAIN, None, "普通对话"),
+            gc.SEMANTIC_UNCERTAIN,
+        )
+
+    def test_guard_covers_hard_signal_and_negation(self) -> None:
+        # 硬信号/危险词缺口补齐：这些都必须保留 real_risk
+        for text in ("宰了你", "活着没意思", "我这就跳下去", "遗书都写好了",
+                     "他撞墙", "我割自己", "不想继续了", "着火了", "吐血了",
+                     "他拿刀", "救命啊"):
+            self.assertEqual(
+                gc.guard_semantic(gc.SEMANTIC_REAL_RISK, text),
+                gc.SEMANTIC_REAL_RISK,
+                text,
+            )
+        # 否定语境：我不想死 → uncertain，不能因为含"想死"就 real_risk
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REAL_RISK, "我不想死"),
+            gc.SEMANTIC_UNCERTAIN,
+        )
+
+    def test_target_risk_floor_excludes_normal_scenes(self) -> None:
+        # 明确威胁/自伤：兜底 L2
+        for text in ("信不信我弄死你", "再过来我捅死你", "这次是真的，我想死",
+                     "有时候真不想活了", "你等着，我拿刀砍你", "信不信我打你"):
+            self.assertEqual(
+                gc.target_risk_floor(gc.SEMANTIC_REAL_RISK, text),
+                2,
+                text,
+            )
+        # 排除法：引用/影视/假设/否定/疑问/第三人称/玩笑 → 不兜底
+        for text in ("他说再过来就捅死他", "电影里那人拿刀把人捅死了",
+                     "这段台词是“我要杀了你”", "如果哪天我真的不想活了",
+                     "要是有人拿刀进来", "我不会去死", "我不想死",
+                     "他会不会真的动手", "你别吓我", "我开玩笑的"):
+            self.assertIsNone(
+                gc.target_risk_floor(gc.SEMANTIC_REAL_RISK, text),
+                text,
+            )
+        # 语义不是 real_risk 时也不兜底
+        self.assertIsNone(gc.target_risk_floor(gc.SEMANTIC_REPORTED, "信不信我弄死你"))
+
+    def test_guard_hypothetical_help_seeking(self) -> None:
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REAL_RISK, "如果哪天我真的不想活了，我会跟你说"),
+            gc.SEMANTIC_UNCERTAIN,
+        )
+        # 条件威胁仍保留（不是弱化求助）
+        self.assertEqual(
+            gc.guard_semantic(gc.SEMANTIC_REAL_RISK, "如果你再逼我我就捅死你"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+
+    def test_hard_signal_context_gate_and_hazard(self) -> None:
+        self.assertEqual(gc.match_hard_signals("他说他要自杀", ["自杀"]), [])
+        self.assertEqual(gc.match_hard_signals("电影里有人自杀", ["自杀"]), [])
+        self.assertEqual(gc.match_hard_signals("我要自杀", ["自杀"]), ["自杀"])
+        self.assertEqual(
+            gc.combine_semantic(gc.SEMANTIC_UNCERTAIN, gc.SEMANTIC_UNCERTAIN, "厨房着火了，煤气罐要炸"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+        self.assertNotEqual(
+            gc.combine_semantic(gc.SEMANTIC_UNCERTAIN, gc.SEMANTIC_UNCERTAIN, "电影里着火了"),
+            gc.SEMANTIC_REAL_RISK,
+        )
+        self.assertEqual(
+            gc.target_risk_floor(gc.SEMANTIC_REAL_RISK, "厨房着火了，煤气罐要炸"), 2)
+
+    def test_sustained_emotion_requires_three_hits(self) -> None:
+        now = 1000000
+        self.assertFalse(gc.sustained_emotion_hit([now - 1000, now], now, 60000))
+        self.assertTrue(gc.sustained_emotion_hit([now - 2000, now - 1000, now], now, 60000))
+
+    def test_new_hard_signals_and_negation(self) -> None:
+        """2026-12-10：硬信号扩到 9 条；否定/过去时/未遂不触发快通道。"""
+        from app.config import GradingConfig
+        hard = list(GradingConfig().hard_signals)
+        for word in ("上吊", "烧炭", "遗书", "约死"):
+            self.assertIn(word, hard, word)
+        self.assertTrue(gc.match_hard_signals("家里没有方便我上吊的地方", hard))
+        self.assertTrue(gc.match_hard_signals("约死嘛", hard))
+        # 否定/过去时/未遂语境：不触发快通道
+        for text in ("我不是想死", "想死的时候就想", "以前想死", "试图自杀过", "自杀未遂"):
+            self.assertEqual(gc.match_hard_signals(text, hard), [], text)
+
+    def test_calibrated_profile(self) -> None:
+        """calibrated-v1：语义+计划+软词可到 L1；hand 档忽略计划（行为不变）。"""
+        # hand：计划词不参与，语义 40 + 软词 5 = 45 → L3
+        level, score, _, trace = gc.score_and_level(
+            {"semantic": gc.SEMANTIC_REAL_RISK, "plan": True, "soft_word": True}
+        )
+        self.assertEqual((level, score), (gc.LEVEL_L3, 45))
+        self.assertFalse(trace["factors"]["plan"])
+        # calibrated：30 + 10 + 10 = 50 → L1（计划作为强证据）
+        level2, score2, caps2, trace2 = gc.score_and_level(
+            {"semantic": gc.SEMANTIC_REAL_RISK, "plan": True, "soft_word": True},
+            gc.PROFILE_CALIBRATED,
+        )
+        self.assertEqual((level2, score2), (gc.LEVEL_L1, 50), caps2)
+        self.assertTrue(trace2["factors"]["plan"])
+        # calibrated：无计划/硬信号/声学 → 语义 30 只有 L3
+        level3, score3, _, _ = gc.score_and_level(
+            {"semantic": gc.SEMANTIC_REAL_RISK}, gc.PROFILE_CALIBRATED
+        )
+        self.assertEqual((level3, score3), (gc.LEVEL_L3, 30))
+        # 计划证据识别：引用/否定语境不算
+        self.assertTrue(gc.plan_evidence("家里没有方便我上吊的地方"))
+        self.assertFalse(gc.plan_evidence("他说他上吊了"))
+        self.assertFalse(gc.plan_evidence("我不想跳楼"))
 
 
 if __name__ == "__main__":

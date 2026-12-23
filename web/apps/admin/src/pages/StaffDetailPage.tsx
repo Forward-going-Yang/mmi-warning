@@ -10,8 +10,9 @@ import { EmptyState } from "../components/EmptyState";
 import { AreaChips, PersonCell } from "../components/badges";
 import { InmateTable } from "../components/InmateTable";
 import { DeviceTable } from "../components/DeviceTable";
-import { fetchStaffDetail } from "../lib/portal";
+import { fetchStaffDetail } from "../lib/manageApi";
 import { genderLabel, maskPhone, staffRoleLabel } from "../lib/labels";
+import "../styles/manage.css";
 
 export function StaffDetailPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -24,12 +25,14 @@ export function StaffDetailPage() {
   });
 
   const detail = staffQuery.data;
+  /** 非 root 返回脱敏详情（masked=true），姓名/警号/手机为后端脱敏值。 */
+  const masked = staffQuery.data?.masked === true;
 
   const breadcrumb = (
     <Breadcrumb
       className="page-breadcrumb"
       items={[
-        { title: <Link to="/manage/staff">民警管理</Link> },
+        { title: <Link to="/manage/staff">狱警管理</Link> },
         { title: detail ? detail.name : id || "详情" },
       ]}
     />
@@ -39,7 +42,7 @@ export function StaffDetailPage() {
     return (
       <div className="page-stack">
         {breadcrumb}
-        <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="民警详情加载失败" />
+        <ErrorAlert error={staffQuery.error} onRetry={() => staffQuery.refetch()} title="狱警详情加载失败" />
       </div>
     );
   }
@@ -63,7 +66,7 @@ export function StaffDetailPage() {
     { key: "role", label: "职务", children: staffRoleLabel(detail.role) },
     {
       key: "phone",
-      label: "电话",
+      label: "手机",
       children: detail.phone ? <span className="mono">{maskPhone(detail.phone)}</span> : "-",
     },
     {
@@ -141,6 +144,7 @@ export function StaffDetailPage() {
           <span className="detail-title">
             <PersonCell name={detail.name} />
             <span className="muted mono detail-title-sub">{detail.police_no}</span>
+            {masked ? <Tag className="manage-mask-tag" color="blue">脱敏</Tag> : null}
           </span>
         }
         subtitle={
@@ -150,6 +154,7 @@ export function StaffDetailPage() {
             <span>管理 {detail.areas.length} 个监区</span>
             <span>罪犯 {detail.inmate_count} 人</span>
             <span>设备 {detail.device_count} 台（在线 {detail.online_device_count}）</span>
+            {masked ? <span className="warn-text">脱敏视图：姓名 / 警号 / 手机已脱敏，编辑需 root</span> : null}
           </>
         }
         extra={
@@ -164,6 +169,7 @@ export function StaffDetailPage() {
           <span className="panel-title">
             <IdcardOutlined /> 身份信息
           </span>
+          {masked ? <span className="panel-head-extra muted">姓名 / 警号 / 手机为后端脱敏值（masked=true）</span> : null}
         </div>
         <Descriptions bordered size="middle" column={{ xs: 1, sm: 2, lg: 3 }} items={baseItems} />
       </div>
@@ -178,7 +184,7 @@ export function StaffDetailPage() {
           </span>
         </div>
         {detail.areas.length === 0 ? (
-          <EmptyState text="该民警暂未管理监区" />
+          <EmptyState text="该狱警暂未管理监区" />
         ) : (
           <Collapse
             className="area-collapse"
@@ -186,7 +192,7 @@ export function StaffDetailPage() {
             items={collapseItems}
           />
         )}
-        <div className="hint-line">展开监区可查看罪犯表，点击罪犯行左侧箭头可展开其绑定设备，实现「民警 → 监区 → 罪犯 → 设备」逐级下钻。</div>
+        <div className="hint-line">展开监区可查看罪犯表，点击罪犯行左侧箭头可展开其绑定设备，实现「狱警 → 监区 → 罪犯 → 设备」逐级下钻。</div>
       </div>
     </div>
   );

@@ -29,7 +29,7 @@
 | wscf-api.service | .142 | 判级流水线 + REST/SSE | 0.0.0.0:8080 | active / enabled |
 | postgresql.service | .156 | 唯一数据库 | 127.0.0.1:5432 | active / enabled |
 | wscf-portal-admin / screen | .156 | portal 后台 / 大屏 | 8501 / 8502 | active / enabled |
-| wscf-portal-ingest | .156 | SQLite（过渡）→ PG 同步 | - | active / enabled |
+| wscf-portal-ingest | .156 | `core` → `public` 投影同步 | - | active / enabled |
 | wscf-edge / wscf-edge-ingest | .156 | 边缘识别 / 节点音频接入 | 8765 | active / enabled |
 | wscf-console（旧 Streamlit） | - | 已停用 | - | disabled |
 
@@ -428,38 +428,7 @@ timeout 10 git ls-remote https://github.com/astral-sh/uv   # 无输出/超时 = 
 
 **预防**：部署前一次性列出"需要哪些系统包"，能在官方仓库的一次性装齐；设计上尽量不依赖 AUR。
 
-### 3.9 wscf-api 重启失败：`table events already exists`
-
-**现象**：重启 8080 失败，`logs/api.err.log`（或 journalctl）里是
-
-```
-sqlite3.OperationalError: table events already exists
-ERROR:    Application startup failed. Exiting.
-```
-
-**原因**：`app/db.py` 的建表 DDL 没写 `IF NOT EXISTS`（docstring 声称"幂等"，实现不是）。第一次启动建库成功，之后只要 `data/wscf.db` 还在，再次启动必然在 `conn.executescript(SCHEMA_SQL)` 处失败。
-
-**判断**
-
-```bash
-grep -n 'CREATE TABLE' ~/wscf/app/db.py | head -3        # 没有 IF NOT EXISTS 即确诊
-ls -l ~/wscf/config/data/wscf.db*                        # 旧库存在
-tail -30 ~/wscf/logs/api.err.log                         # 报错原文
-```
-
-**处理**
-
-- 演示期（可丢历史数据）：把旧库挪走再启动，服务会自动重建空库。
-```bash
-cd ~/wscf
-mv config/data/wscf.db  config/data/wscf.db.bak-$(date +%s)
-rm -f config/data/wscf.db-wal config/data/wscf.db-shm
-```
-- 正式修法是改 DDL 为 `CREATE TABLE IF NOT EXISTS`（含索引），属代码变更，需走仓库提交，不在本手册范围。
-
-**预防**：重启/升级前先 `cp config/data/wscf.db` 备份；该问题已记入 usage.md §8 的待修清单，修好后删掉本节。
-
-### 3.10 vLLM 引擎崩溃：`EngineDeadError`，原因是 API 进程抢显存
+### 3.9 vLLM 引擎崩溃：`EngineDeadError`，原因是 API 进程抢显存
 
 **现象**：推理请求返回 500，journalctl 里 `vllm.v1.engine.exceptions.EngineDeadError: EngineCore encountered an issue`，随后 `vllm.service: Deactivated successfully`。同时 `curl /v1/health` 返回 `llm:false, ready:false`。
 

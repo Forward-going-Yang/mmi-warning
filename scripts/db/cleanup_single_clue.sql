@@ -1,0 +1,11 @@
+BEGIN;
+DELETE FROM core.acks WHERE push_id IN (SELECT push_id FROM core.pushes WHERE clue_id='C-000751');
+DELETE FROM core.pushes WHERE clue_id='C-000751';
+DELETE FROM core.votes WHERE clue_id='C-000751';
+DELETE FROM core.evidence WHERE clue_id='C-000751';
+DELETE FROM core.ledger WHERE clue_id='C-000751';
+DELETE FROM public.verdict WHERE clue_id='C-000751';
+DELETE FROM core.clues WHERE clue_id='C-000751';
+DELETE FROM public.message WHERE clue_id='C-000751';
+DELETE FROM core.events WHERE event_id='SIM-1797327163018-a452f8';
+COMMIT;

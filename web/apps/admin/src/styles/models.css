@@ -1,8 +1,9 @@
 /* ============================================================
-   模型上线页（v2）
-   - 进入页面 6 张卡片默认「未上线」（红），不自动请求 / 不轮询
-   - 点击「上线」后播放扫描动画 → force=1 真实探测 → 绿「已上线」/ 红「上线失败」
-   - 顶部四块统计默认「待检测」，首次检测后展示真实数据，可手动刷新
+   模型上线页（v2 + F-001 实时控制）
+   - 页面进入即静默探测 + 页面可见时每 3s 轮询（隐藏暂停），卡片只展示真实探测结果
+   - 默认不渲染控制按钮；现场 flag 文件解锁后每卡一个按钮（上线 / 关闭），组内联动
+   - 组 job 执行中沿用 mdl-scan 扫描；成功绿色冲击环，失败红光抖动 + 真实尾行输出
+   - 解锁 HUD 扫描、6 卡 40ms 错峰上膛、右下命令终端；reduced-motion 统一降级
    颜色沿用 styles.css 的暗色主题变量（红 #e5544b / 黄 #e8a33d / 绿 #2fbf8f）。
    ============================================================ */
 
@@ -10,7 +11,8 @@
 
 .mdl-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* §6.8：整体 / 中心 / 边缘 + 两张 GPU 卡并排 */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -588,5 +590,567 @@
   .mdl-card.mdl-online .mdl-dot {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ============================================================
+   F-001 实时控制（LIVE CONTROL）
+   - 解锁 HUD 全屏扫描 850ms + LIVE CONTROL / UNLOCKED 文案
+   - 6 卡 40ms 错峰「上膛」
+   - 启动沿用 .mdl-scan / .mdl-progress（由 is-ctrl-running 触发，见页面）
+   - 成功：绿色冲击环 900ms + 卡片辉光 + 顶部计数滚动
+   - 失败：200ms 红光 + 3px 抖动（真实 output_tail 尾 5 行在卡片 detail 区）
+   - 命令终端：右下抽屉，等宽字体，滚动真实 output_tail
+   新增动画只动 transform / opacity；reduced-motion 在文件末尾统一降级。
+   ============================================================ */
+
+/* ------------------------------ 组任务执行中（沿用扫描动效） ------------------------------ */
+
+.mdl-card.is-ctrl-running {
+  --mdl-accent: var(--blue);
+  border-color: rgba(63, 140, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(63, 140, 255, 0.12), 0 18px 44px -36px rgba(63, 140, 255, 0.95);
+}
+
+.mdl-card.is-ctrl-running::after {
+  opacity: 0.22;
+}
+
+.mdl-chip.mdl-chip-group {
+  color: #9fd3ff;
+  border-color: rgba(63, 140, 255, 0.32);
+  background: rgba(63, 140, 255, 0.08);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------ 成功 / 失败特效 ------------------------------ */
+
+.mdl-card.is-ctrl-success {
+  border-color: rgba(47, 191, 143, 0.6);
+}
+
+.mdl-ctrl-glow {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 38%, rgba(47, 191, 143, 0.34), transparent 64%);
+  opacity: 0;
+  animation: mdl-ctrl-glow 0.9s ease-out forwards;
+}
+
+.mdl-impact {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: 180px;
+  height: 180px;
+  margin: -90px 0 0 -90px;
+  border-radius: 50%;
+  border: 2px solid rgba(47, 191, 143, 0.72);
+  box-shadow: 0 0 34px rgba(47, 191, 143, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.4);
+  animation: mdl-impact 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.mdl-card.is-ctrl-failed {
+  border-color: rgba(255, 94, 108, 0.62);
+  animation: mdl-ctrl-shake 0.2s ease;
+}
+
+.mdl-ctrl-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 94, 108, 0.3), transparent 70%);
+  opacity: 0;
+  animation: mdl-ctrl-flash 0.2s ease-out forwards;
+}
+
+/* 失败真实输出：卡片 detail 区内保留换行 / 限高截断（不伪造成功） */
+
+.mdl-joberr {
+  position: relative;
+  z-index: 1;
+  margin-top: 10px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(229, 84, 75, 0.34);
+  background: rgba(229, 84, 75, 0.07);
+}
+
+.mdl-joberr-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 168, 160, 0.92);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mdl-joberr-tail {
+  margin: 6px 0 0;
+  padding: 0;
+  color: rgba(255, 168, 160, 0.82);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 84px;
+  overflow: hidden;
+}
+
+.mdl-joberr-empty {
+  margin-top: 5px;
+  color: rgba(255, 168, 160, 0.65);
+  font-size: 11px;
+}
+
+/* ------------------------------ 一键上线失败条 ------------------------------ */
+
+.mdl-batch.is-failed {
+  border-color: rgba(229, 84, 75, 0.4);
+  background: rgba(229, 84, 75, 0.07);
+  color: rgba(255, 168, 160, 0.9);
+}
+
+/* 批量执行中 / 结束后的失败组列表（一键全关 best-effort 可能多组） */
+.mdl-batch-fails {
+  color: rgba(255, 168, 160, 0.92);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* ------------------------------ 顶部计数滚动 ------------------------------ */
+
+.mdl-stat.is-rolling .mdl-stat-value {
+  animation: mdl-count-roll 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ------------------------------ 解锁 HUD ------------------------------ */
+
+.mdl-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: mdl-hud-fade 0.88s ease forwards;
+}
+
+.mdl-hud-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 16vh;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(63, 140, 255, 0.12) 38%,
+    rgba(45, 216, 240, 0.72) 50%,
+    rgba(63, 140, 255, 0.12) 62%,
+    transparent 100%
+  );
+  transform: translateY(-30vh);
+  animation: mdl-hud-scan 0.85s cubic-bezier(0.3, 0.7, 0.3, 1) forwards;
+}
+
+.mdl-hud-frame {
+  position: absolute;
+  inset: 14px;
+  border: 1px solid rgba(63, 140, 255, 0.35);
+  border-radius: 18px;
+  opacity: 0;
+  transform: scale(0.985);
+  animation: mdl-hud-frame 0.88s ease forwards;
+}
+
+.mdl-hud-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 34px;
+  border-radius: 16px;
+  border: 1px solid rgba(63, 140, 255, 0.35);
+  background: rgba(6, 12, 22, 0.72);
+  box-shadow: 0 30px 90px -40px rgba(63, 140, 255, 0.9);
+  opacity: 0;
+  transform: scale(0.92);
+  animation: mdl-hud-text 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.mdl-hud-kicker {
+  color: #9fd3ff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+}
+
+.mdl-hud-title {
+  color: #e9f6ff;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  text-shadow: 0 0 26px rgba(63, 140, 255, 0.75);
+}
+
+/* ------------------------------ 卡片上膛（40ms 错峰） ------------------------------ */
+
+.mdl-card.is-arming {
+  animation: mdl-arm 0.46s cubic-bezier(0.2, 0.8, 0.25, 1.1) backwards;
+  animation-delay: calc(var(--mdl-arm-index, 0) * 40ms);
+}
+
+/* ------------------------------ 命令终端抽屉 ------------------------------ */
+
+.mdl-term {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 44px));
+  max-height: 46vh;
+  border-radius: 12px;
+  border: 1px solid rgba(63, 140, 255, 0.38);
+  background: linear-gradient(160deg, rgba(10, 17, 28, 0.97), rgba(6, 11, 19, 0.98));
+  box-shadow: 0 28px 70px -28px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(63, 140, 255, 0.08);
+  overflow: hidden;
+  transform-origin: right bottom;
+  animation: mdl-term-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mdl-term-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px 9px 13px;
+  border-bottom: 1px solid rgba(36, 50, 71, 0.9);
+  background: rgba(19, 27, 40, 0.7);
+}
+
+.mdl-term-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mdl-term-led[data-state="running"] {
+  background: var(--blue);
+  box-shadow: 0 0 10px rgba(63, 140, 255, 0.85);
+}
+
+.mdl-term-led[data-state="succeeded"] {
+  background: var(--green);
+  box-shadow: 0 0 10px rgba(47, 191, 143, 0.85);
+}
+
+.mdl-term-led[data-state="failed"] {
+  background: var(--red);
+  box-shadow: 0 0 10px rgba(229, 84, 75, 0.85);
+}
+
+.mdl-term-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c6d6e9;
+  font-size: 12px;
+}
+
+.mdl-term-state {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 17px;
+  letter-spacing: 0.08em;
+}
+
+.mdl-term-state[data-state="running"] {
+  color: #9fd3ff;
+}
+
+.mdl-term-state[data-state="succeeded"] {
+  color: var(--green);
+}
+
+.mdl-term-state[data-state="failed"] {
+  color: var(--red);
+}
+
+.mdl-term-close {
+  flex-shrink: 0;
+  color: #7d8fa8 !important;
+}
+
+.mdl-term-body {
+  margin: 0;
+  padding: 10px 13px 12px;
+  min-height: 92px;
+  max-height: calc(46vh - 78px);
+  overflow: auto;
+  color: #9fd3ff;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mdl-term-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.mdl-term-body::-webkit-scrollbar-thumb {
+  background: rgba(63, 140, 255, 0.25);
+  border-radius: 4px;
+}
+
+.mdl-term-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 13px 9px;
+  border-top: 1px solid rgba(36, 50, 71, 0.7);
+  color: #5c6f89;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+/* ------------------------------ 实时控制动画帧 ------------------------------ */
+
+@keyframes mdl-ctrl-glow {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mdl-impact {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.42);
+  }
+  70% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes mdl-ctrl-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes mdl-ctrl-flash {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mdl-count-roll {
+  0% {
+    opacity: 0.3;
+    transform: translateY(38%);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-7%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mdl-hud-fade {
+  0% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mdl-hud-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(-30vh);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.9;
+    transform: translateY(115vh);
+  }
+}
+
+@keyframes mdl-hud-frame {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes mdl-hud-text {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+}
+
+@keyframes mdl-arm {
+  0% {
+    opacity: 0.35;
+    transform: translateY(16px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mdl-term-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ------------------------------ 小屏适配 ------------------------------ */
+
+@media (max-width: 820px) {
+  .mdl-term {
+    right: 10px;
+    bottom: 10px;
+    width: calc(100vw - 20px);
+    max-height: 44vh;
+  }
+  .mdl-hud {
+    padding: 0 16px;
+  }
+  .mdl-hud-title {
+    font-size: 22px;
+  }
+  .mdl-hud-text {
+    padding: 16px 20px;
+  }
+}
+
+/* ------------------------------ reduced-motion 统一降级为状态文字 ------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  /* 解锁：不扫描，直接静态显示 LIVE CONTROL / UNLOCKED 状态文字 */
+  .mdl-hud {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .mdl-hud-scan,
+  .mdl-hud-frame {
+    display: none !important;
+  }
+  .mdl-hud-text {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  /* 成功 / 失败只看文字与颜色，不做冲击环 / 抖动 / 滚动 */
+  .mdl-impact,
+  .mdl-ctrl-glow,
+  .mdl-ctrl-flash {
+    display: none !important;
+  }
+  .mdl-card.is-ctrl-success,
+  .mdl-card.is-ctrl-failed,
+  .mdl-card.is-arming,
+  .mdl-stat.is-rolling .mdl-stat-value {
+    animation: none !important;
+    transition: none !important;
+  }
+  .mdl-term {
+    animation: none !important;
   }
 }
